@@ -2,6 +2,7 @@ const express = require("express");
 const { R } = require("redbean-node");
 const Monitor = require("../model/monitor");
 const Maintenance = require("../model/maintenance");
+const dayjs = require("dayjs");
 const apicache = require("../modules/apicache");
 const { apiAuth, requireWrite } = require("../auth");
 const { UptimeCalculator } = require("../uptime-calculator");
@@ -1849,6 +1850,25 @@ async function readMaintenanceLinks(maintenanceIDs) {
 }
 
 /**
+ * The running and next occurrence as ISO 8601 instants.
+ *
+ * The model reports recurring and cron occurrences as instants already, but a
+ * single window's slot is its stored wall-clock dates. Those are resolved in the
+ * window's timezone here so every strategy answers in the same form.
+ * @param {object} json the model's toJSON output
+ * @param {string} strategy the window's strategy
+ * @returns {Array<{startDate: string, endDate: string}>} timeslots
+ */
+function maintenanceTimeslots(json, strategy) {
+    const slots = json.timeslotList ?? [];
+    if (strategy !== "single") {
+        return slots;
+    }
+    const instant = (value) => (value ? dayjs.tz(storedMaintenanceDateTime(value), json.timezone).toISOString() : null);
+    return slots.map((slot) => ({ startDate: instant(slot.startDate), endDate: instant(slot.endDate) }));
+}
+
+/**
  * Project a maintenance window.
  *
  * Status and upcoming timeslots come from the scheduled bean when there is one:
@@ -1884,7 +1904,7 @@ async function maintenanceToAPI(bean, links) {
         daysOfMonth: applies.has("daysOfMonth") ? json.daysOfMonth : null,
         cron: applies.has("cron") ? bean.cron : null,
         durationMinutes: strategy === "cron" || strategy.startsWith("recurring-") ? json.durationMinutes : null,
-        timeslots: json.timeslotList ?? [],
+        timeslots: maintenanceTimeslots(json, strategy),
         monitorIds: links.monitorIds,
         statusPageIds: links.statusPageIds,
     };
@@ -3481,6 +3501,7 @@ module.exports.internals = {
     notificationToAPI,
     parseMaintenanceBody,
     MAINTENANCE_STRATEGIES,
+    MAINTENANCE_INPUT_FIELDS: [ ...MAINTENANCE_COMMON_FIELDS, ...MAINTENANCE_SCHEDULE_FIELDS ],
     buildOpenAPI,
     readCertificates,
     uptimePointToAPI,

@@ -31,13 +31,17 @@ Create the key in **Settings → API Keys**. Leave it read-only unless the agent
 With a read-only key, only read tools are advertised. The API still refuses writes even if a client tries them.
 
 Read tools cover overview, active incidents, recent changes, monitors, tags,
-maintenances, notification channels, proxies, Docker hosts, remote browsers, AI
+maintenance windows (list and by id), notification channels, proxies, Docker hosts, remote browsers, AI
 credential summaries, and Web3 networks. Credentials in those records are never
 returned.
 
-Write tools (`create_monitor`, `update_monitor`) appear only when the key may
-write. They accept the same types as the [REST API](rest-api.md). Notification
-channel writes exist in REST but are not MCP tools. **Deleting is not offered.**
+Write tools appear only when the key may write: `create_monitor` and
+`update_monitor`, which accept the same types as the [REST API](rest-api.md), and
+`create_maintenance`, `update_maintenance`, `pause_maintenance`,
+`resume_maintenance` and `delete_maintenance` for
+[maintenance windows](rest-api.md#maintenance-windows). Notification channel
+writes exist in REST but are not MCP tools. **Deleting monitors is not offered**;
+deleting a maintenance window is, because that can only make monitors louder.
 
 Install details and the full tool list: [`mcp-server/README.md`](../../mcp-server/README.md).
 

@@ -350,11 +350,30 @@ describe("/api/v1/maintenances", () => {
         assert.strictEqual(body.data.status, "scheduled");
         assert.strictEqual(body.data.startDate, startDate);
         assert.strictEqual(body.data.endDate, endDate);
-        assert.strictEqual(body.data.timeslots.length, 1);
+        assert.deepStrictEqual(
+            body.data.timeslots,
+            [ { startDate: `${startDate}:00.000Z`, endDate: `${endDate}:00.000Z` } ],
+            "a single window's timeslot should be an instant, like every other strategy's"
+        );
         assert.deepStrictEqual(body.data.monitorIds, []);
 
         const { body: read } = await call("GET", `/api/v1/maintenances/${body.data.id}`);
         assert.deepStrictEqual(read.data, body.data, "reading back describes a different window");
+    });
+
+    it("resolves a single window's timeslot in its own timezone", async () => {
+        const { body } = await call("POST", "/api/v1/maintenances", {
+            title: "Shanghai window",
+            strategy: "single",
+            timezone: "Asia/Shanghai",
+            startDate: "2027-03-01T08:00",
+            endDate: "2027-03-01T09:00",
+        });
+
+        assert.deepStrictEqual(body.data.timeslots, [
+            { startDate: "2027-03-01T00:00:00.000Z", endDate: "2027-03-01T01:00:00.000Z" },
+        ]);
+        assert.strictEqual(body.data.startDate, "2027-03-01T08:00", "the stored wall-clock value should be returned unchanged");
     });
 
     it("creates a recurring weekday window with a generated schedule", async () => {

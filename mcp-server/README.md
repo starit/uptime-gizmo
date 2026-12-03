@@ -29,7 +29,7 @@ export UPTIME_GIZMO_API_KEY=uk1_...
 Create the key in **Settings → API Keys**. **Leave it read-only** unless this
 agent genuinely needs to change your monitoring. New keys default to read-only.
 
-With a read-only key the server offers thirteen read tools and does not advertise
+With a read-only key the server offers fifteen read tools and does not advertise
 the writing ones. That is a convenience, not the control: the API refuses a
 mutating request from a read-only key regardless of what this server offers.
 
@@ -63,15 +63,17 @@ Always available:
 | `list_monitors` | Monitor configuration, paginated |
 | `get_monitor` | One monitor by id |
 | `list_tags` | Tags |
-| `list_maintenances` | Maintenance windows |
+| `list_maintenances` | Maintenance windows, their status, and the monitors each one silences |
+| `get_maintenance` | One maintenance window by id |
 | `list_notification_channels` | Which channels exist and are active — whether an alert has anywhere to go |
 | `list_proxies` | Proxies by protocol, host, port and username |
 | `list_docker_hosts` | Docker hosts by name and connection type |
 | `list_remote_browsers` | Remote browsers by name |
+| `list_ai_credentials` | Saved AI credentials by id, name, provider and model — where `llmCredentialId` comes from |
 | `list_web3_networks` | Configured EVM chains by id, name and chain id — where `web3NetworkId` comes from |
 
-None of those five return the credential they carry: a notification config, a
-proxy password, a daemon address, a browser endpoint, an RPC URL.
+None of them return the credential a record carries: a notification config, a
+proxy password, a daemon address, a browser endpoint, an AI key, an RPC URL.
 
 Offered only when the key may write:
 
@@ -79,6 +81,11 @@ Offered only when the key may write:
 | --- | --- |
 | `create_monitor` | Begins checking a target; its first result may notify |
 | `update_monitor` | Restarts the monitor; may change whether it alerts |
+| `create_maintenance` | Silences its monitors while active; a `manual` window does so at once |
+| `update_maintenance` | Restarts the schedule; may silence more or fewer monitors |
+| `pause_maintenance` | Its monitors alert normally again; the window is kept |
+| `resume_maintenance` | Silences its monitors again whenever the window applies |
+| `delete_maintenance` | Its monitors alert normally again; the schedule is lost |
 
 `create_monitor` accepts the same types as `POST /api/v1/monitors`. The list is
 the `enum` on `MonitorInput.type` in `/api/v1/openapi.json`; repeating it here
@@ -95,9 +102,17 @@ at 18 decimals is past what a double represents exactly.
 Every tool description states its side effects, so a model can weigh
 consequences before calling.
 
-**Deleting is deliberately absent.** An agent that can delete a monitor can
-silently stop monitoring production, and the failure is invisible precisely
+For a deployment, create a `manual` window over the affected `monitorIds` before
+starting, and pause or delete it when finished. The maintenance tools take the
+same body as `POST /api/v1/maintenances`: which schedule fields are required
+depends on `strategy`, and dates are local wall-clock times without an offset.
+
+**Deleting monitors is deliberately absent.** An agent that can delete a monitor
+can silently stop monitoring production, and the failure is invisible precisely
 because monitoring is what stopped. Creating and updating are recoverable.
+Deleting a maintenance window is offered because it fails the other way: it can
+only make monitors louder. The quiet risk is creating or resuming a window, and
+those tools say so.
 
 ## Bounds
 

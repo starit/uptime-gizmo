@@ -122,3 +122,27 @@ describe("MCP monitor fields agree with the REST allow-list", () => {
         assert.deepStrictEqual(offered, DNS_RESOLVE_TYPES);
     });
 });
+
+describe("MCP maintenance tools agree with the REST body", () => {
+    const source = fs.readFileSync(MCP_SOURCE, "utf8");
+
+    it("strategies are exactly the ones the API accepts", () => {
+        const start = source.indexOf("const MAINTENANCE_STRATEGIES = [");
+        assert.notStrictEqual(start, -1, "MAINTENANCE_STRATEGIES is no longer in the MCP server");
+        const offered = [ ...source.slice(start).split("];")[0].matchAll(/"([^"]+)"/g) ].map((match) => match[1]);
+
+        assert.deepStrictEqual(offered, internals.MAINTENANCE_STRATEGIES);
+    });
+
+    /*
+     * Both directions at once. A name MCP offers that the API does not know is
+     * refused as an unknown field on every call; a field the API accepts that
+     * MCP lacks is a window an agent cannot fully describe.
+     */
+    it("offers exactly the fields the API accepts", () => {
+        const offered = propertyNames(source, "const MAINTENANCE_PROPERTIES = {");
+        assert.ok(offered.length > 0, "no properties were found; the declaration has moved");
+
+        assert.deepStrictEqual([ ...offered ].sort(), [ ...internals.MAINTENANCE_INPUT_FIELDS ].sort());
+    });
+});

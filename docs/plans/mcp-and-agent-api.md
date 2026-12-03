@@ -251,6 +251,15 @@ The writing tools follow the create-and-update rule above:
 | --- | --- | --- | --- |
 | `create_monitor` | `POST /monitors` | yes | begins checking a target |
 | `update_monitor` | `PATCH /monitors/:id` | yes | may change alerting |
+| `create_maintenance` | `POST /maintenances` | yes | suppresses alerts for its window |
+| `update_maintenance` | `PATCH /maintenances/:id` | yes | may suppress more or fewer alerts |
+| `pause_maintenance` | `POST /maintenances/:id/pause` | yes | alerts resume |
+| `resume_maintenance` | `POST /maintenances/:id/resume` | yes | suppresses alerts again |
+| `delete_maintenance` | `DELETE /maintenances/:id` | yes | alerts resume; the schedule is lost |
+
+Deleting a maintenance window is the one delete offered: it can only make
+monitors louder, the opposite of the silent failure that rules out deleting a
+monitor.
 
 Deliberately absent from the first release: deleting monitors, deleting history,
 editing notification channels, and anything touching API keys or users.

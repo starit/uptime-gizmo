@@ -151,9 +151,19 @@ const READ_TOOLS = [
     {
         name: "list_maintenances",
         description:
-            "List maintenance windows. A monitor inside an active window may be intentionally quiet rather than broken. Side effects: none.",
+            "List maintenance windows with their status, next timeslots and the monitors they cover. A monitor whose id is in an under-maintenance window's monitorIds is intentionally quiet rather than broken. Side effects: none.",
         inputSchema: { type: "object", properties: {} },
         run: () => api("/api/v1/maintenances"),
+    },
+    {
+        name: "get_maintenance",
+        description: "Get one maintenance window by id, with its schedule, status, timeslots and links. Side effects: none.",
+        inputSchema: {
+            type: "object",
+            properties: { id: { type: "integer" } },
+            required: [ "id" ],
+        },
+        run: ({ id }) => api(`/api/v1/maintenances/${encodeURIComponent(id)}`),
     },
     {
         name: "list_notification_channels",
@@ -360,11 +370,88 @@ const CREATE_MONITOR_TYPES = [
 ];
 
 /*
- * Writing tools. Create and update only.
+ * Copy of MAINTENANCE_STRATEGIES in server/routers/v1-router.js.
+ * test-mcp-monitor-fields asserts they match.
+ */
+const MAINTENANCE_STRATEGIES = [
+    "manual",
+    "single",
+    "recurring-interval",
+    "recurring-weekday",
+    "recurring-day-of-month",
+    "cron",
+];
+
+/*
+ * Fields of a maintenance window, shared by create and update. Every name is
+ * one the REST body accepts; test-mcp-monitor-fields asserts the two sets are
+ * the same. Which schedule fields apply depends on strategy, and the API
+ * refuses one that does not, so the descriptions say which strategy each is for.
+ */
+const MAINTENANCE_PROPERTIES = {
+    title: { type: "string", description: "At most 150 characters." },
+    description: { type: "string" },
+    strategy: {
+        type: "string",
+        enum: MAINTENANCE_STRATEGIES,
+        description:
+            "manual: silences its monitors whenever active, until paused or deleted. single: once, from startDate to endDate. recurring-interval: every intervalDay days between startTime and endTime. recurring-weekday: on the listed weekdays. recurring-day-of-month: on the listed days of the month. cron: at each cron match, for durationMinutes.",
+    },
+    active: { type: "boolean", description: "Defaults to true. An active window is scheduled at once." },
+    timezone: {
+        type: "string",
+        description: "IANA timezone such as Europe/Berlin, or SAME_AS_SERVER (the default) to follow the instance setting.",
+    },
+    startDate: {
+        type: [ "string", "null" ],
+        description: "single (required), recurring and cron (optional first day): local wall-clock time YYYY-MM-DDTHH:mm in the window's timezone. No seconds, no Z, no offset — those are refused. null clears it.",
+    },
+    endDate: {
+        type: [ "string", "null" ],
+        description: "single (required, after startDate), recurring and cron (optional last day): same format as startDate. null clears it.",
+    },
+    startTime: { type: "string", description: "Recurring strategies: HH:mm each occurrence starts." },
+    endTime: { type: "string", description: "Recurring strategies: HH:mm each occurrence ends. Earlier than startTime means the next day." },
+    intervalDay: { type: "integer", description: "recurring-interval: days between occurrences, 1 to 3650." },
+    weekdays: {
+        type: "array",
+        items: { type: "integer", minimum: 0, maximum: 6 },
+        uniqueItems: true,
+        description: "recurring-weekday: 0 is Sunday, 6 is Saturday.",
+    },
+    daysOfMonth: {
+        type: "array",
+        items: { type: [ "integer", "string" ] },
+        uniqueItems: true,
+        description: "recurring-day-of-month: days 1 to 31, or \"lastDay1\" for the last day of the month.",
+    },
+    cron: { type: "string", description: "cron: a five-field cron expression, such as \"30 3 * * *\"." },
+    durationMinutes: { type: "integer", description: "cron: how long each occurrence lasts, in minutes." },
+    monitorIds: {
+        type: "array",
+        items: { type: "integer" },
+        uniqueItems: true,
+        description: "Monitors the window silences, from list_monitors. Replaces the current set when given; omit to leave it.",
+    },
+    statusPageIds: {
+        type: "array",
+        items: { type: "integer" },
+        uniqueItems: true,
+        description: "Status pages that announce the window. Replaces the current set when given; omit to leave it.",
+    },
+};
+
+/*
+ * Writing tools.
  *
- * Deleting is deliberately absent: an agent that can delete a monitor can
+ * Deleting a monitor is deliberately absent: an agent that can delete one can
  * silently stop monitoring production, and the failure is invisible precisely
  * because monitoring is what stopped. Creating and updating are recoverable.
+ *
+ * Deleting a maintenance window is offered, because it fails in the opposite
+ * direction: removing a window can only make monitors louder. The quiet risk
+ * with windows is creating or resuming one, which is why those descriptions
+ * spell out what goes silent.
  */
 const WRITE_TOOLS = [
     {
@@ -423,6 +510,64 @@ const WRITE_TOOLS = [
             const { id, ...body } = args;
             return api(`/api/v1/monitors/${encodeURIComponent(id)}`, { method: "PATCH", body });
         },
+    },
+    {
+        name: "create_maintenance",
+        description:
+            "Create a maintenance window. Requires title and strategy. For a deployment, use strategy manual with the affected monitorIds, then pause_maintenance or delete_maintenance when the work is done. Side effects: while the window is active its monitors record maintenance instead of down and send no alerts, so a real outage inside it goes unreported; a manual window does this immediately and indefinitely. Linked status pages show the window publicly.",
+        inputSchema: {
+            type: "object",
+            properties: MAINTENANCE_PROPERTIES,
+            required: [ "title", "strategy" ],
+        },
+        run: (args) => api("/api/v1/maintenances", { method: "POST", body: args }),
+    },
+    {
+        name: "update_maintenance",
+        description:
+            "Change a maintenance window. Only the fields supplied are altered; the result is checked as a whole. monitorIds and statusPageIds replace the current sets when given. Side effects: the schedule restarts, and adding monitors or widening the window silences more alerts.",
+        inputSchema: {
+            type: "object",
+            properties: { id: { type: "integer" }, ...MAINTENANCE_PROPERTIES },
+            required: [ "id" ],
+        },
+        run: (args) => {
+            const { id, ...body } = args;
+            return api(`/api/v1/maintenances/${encodeURIComponent(id)}`, { method: "PATCH", body });
+        },
+    },
+    {
+        name: "pause_maintenance",
+        description:
+            "Deactivate a maintenance window so its monitors are checked and alert normally again. The window and its schedule are kept and can be resumed. Idempotent. Side effects: a monitor that is down will start alerting.",
+        inputSchema: {
+            type: "object",
+            properties: { id: { type: "integer" } },
+            required: [ "id" ],
+        },
+        run: ({ id }) => api(`/api/v1/maintenances/${encodeURIComponent(id)}/pause`, { method: "POST" }),
+    },
+    {
+        name: "resume_maintenance",
+        description:
+            "Reactivate a paused maintenance window. Idempotent. Side effects: its monitors stop alerting whenever the window is in effect — for a manual window, immediately.",
+        inputSchema: {
+            type: "object",
+            properties: { id: { type: "integer" } },
+            required: [ "id" ],
+        },
+        run: ({ id }) => api(`/api/v1/maintenances/${encodeURIComponent(id)}/resume`, { method: "POST" }),
+    },
+    {
+        name: "delete_maintenance",
+        description:
+            "Delete a maintenance window and its links. Prefer pause_maintenance for a recurring window a person set up: deleting loses its schedule. Side effects: its monitors are checked and alert normally again; monitors themselves are untouched.",
+        inputSchema: {
+            type: "object",
+            properties: { id: { type: "integer" } },
+            required: [ "id" ],
+        },
+        run: ({ id }) => api(`/api/v1/maintenances/${encodeURIComponent(id)}`, { method: "DELETE" }),
     },
 ];
 
