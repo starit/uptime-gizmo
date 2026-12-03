@@ -172,7 +172,7 @@ Each row includes `status`, `time`, `ping`, `message`, `important`, and
 | `GET /api/v1/monitors` | Cursor-paginated monitor configuration |
 | `GET /api/v1/monitors/{id}` | One monitor |
 | `GET /api/v1/tags` | Tags |
-| `GET /api/v1/maintenances` | Maintenance windows; read-only |
+| `GET /api/v1/maintenances` | Maintenance windows with status, next timeslots, and links; see [Maintenance windows](#maintenance-windows) |
 | `GET /api/v1/status-pages` | Status pages; read-only |
 | `GET /api/v1/notifications` | Channel id, name, provider type, enabled state, and default state |
 | `GET /api/v1/notification-providers` | Live provider names and, where available, form field definitions |
@@ -333,6 +333,80 @@ list and attachment responses so they can be found and enabled again.
 There is no REST endpoint to send a test notification in beta.5; use the normal
 notification dialog when validating provider credentials.
 
+## Maintenance windows
+
+A maintenance window marks its monitors as intentionally quiet: checks record
+status `3` instead of alerting, and linked status pages announce the window.
+
+| Method and path | Behaviour |
+| --- | --- |
+| `GET /api/v1/maintenances` | Every window you own, ordered by title |
+| `GET /api/v1/maintenances/{id}` | One window |
+| `POST /api/v1/maintenances` | Create; an active window is scheduled at once |
+| `PATCH /api/v1/maintenances/{id}` | Partial update, checked as a whole after merging |
+| `DELETE /api/v1/maintenances/{id}` | Stop the schedule and remove the window and its links |
+| `POST /api/v1/maintenances/{id}/pause` | Set `active: false`; idempotent |
+| `POST /api/v1/maintenances/{id}/resume` | Set `active: true`; idempotent |
+
+`strategy` decides which schedule fields are required. Sending a field the
+strategy does not use is refused rather than ignored:
+
+| `strategy` | Required | Optional |
+| --- | --- | --- |
+| `manual` | — | — |
+| `single` | `startDate`, `endDate` | — |
+| `recurring-interval` | `startTime`, `endTime`, `intervalDay` | `startDate`, `endDate` |
+| `recurring-weekday` | `startTime`, `endTime`, `weekdays` | `startDate`, `endDate` |
+| `recurring-day-of-month` | `startTime`, `endTime`, `daysOfMonth` | `startDate`, `endDate` |
+| `cron` | `cron`, `durationMinutes` | `startDate`, `endDate` |
+
+- `startDate` and `endDate` are wall-clock times in the window's timezone, written
+  `YYYY-MM-DDTHH:mm`. A value with seconds, `Z`, or an offset is refused instead
+  of being converted, because converting it could move the window.
+- `timezone` is an IANA name such as `Europe/Berlin`, or `SAME_AS_SERVER` (the
+  default) to follow the instance setting. Responses also give
+  `effectiveTimezone`, with `SAME_AS_SERVER` resolved.
+- `startTime` and `endTime` are `HH:mm`. An end earlier than the start means the
+  next day, so `23:30`–`01:00` lasts 90 minutes.
+- `weekdays` uses `0` for Sunday through `6` for Saturday. `daysOfMonth` takes
+  `1`–`31` and `"lastDay1"` for the last day of the month.
+- `monitorIds` and `statusPageIds` replace the existing links when sent and leave
+  them alone when omitted. Every monitor must be yours.
+
+A manual window puts its monitors under maintenance as soon as it is active.
+Create one at the start of a deployment and delete or pause it when you finish:
+
+```bash
+curl -sS -u "api:$UPTIME_GIZMO_API_KEY" -H "Content-Type: application/json" \
+  -d '{
+    "title": "Deploy api v2.4",
+    "strategy": "manual",
+    "monitorIds": [12, 13]
+  }' \
+  "$UPTIME_GIZMO_URL/api/v1/maintenances"
+```
+
+A one-off window scheduled ahead of time:
+
+```bash
+curl -sS -u "api:$UPTIME_GIZMO_API_KEY" -H "Content-Type: application/json" \
+  -d '{
+    "title": "Database upgrade",
+    "strategy": "single",
+    "timezone": "Europe/Berlin",
+    "startDate": "2026-12-12T02:00",
+    "endDate": "2026-12-12T04:00",
+    "monitorIds": [12],
+    "statusPageIds": [1]
+  }' \
+  "$UPTIME_GIZMO_URL/api/v1/maintenances"
+```
+
+`status` is `inactive`, `scheduled`, `under-maintenance`, or `ended`.
+`timeslots` lists the running and next occurrence as ISO 8601 instants. Windows
+created here appear in **Maintenance** in the interface and can be edited there,
+and the reverse is also true. Edits are last-write-wins.
+
 ## High-count load check
 
 `extra/stress-create-monitors.mjs` creates a group and a batch of mixed supported
@@ -351,7 +425,6 @@ Run with `--help` for all options.
 
 ## Not in `/api/v1` yet
 
-- Writing maintenance windows.
 - Creating or editing status pages and their incidents.
 - Writing proxies, Docker hosts, remote browsers, Web3 networks, or AI
   credentials.

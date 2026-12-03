@@ -1,12 +1,12 @@
 ---
 name: uptime-gizmo-status
-version: 1.1.0
+version: 1.2.0
 description: Read the state of an Uptime Gizmo instance over its HTTP API — what is being monitored, what is broken and for how long, what changed recently, and which notification channels, proxies and maintenance windows exist. Use when asked whether something is up or down, why a service was unreachable, what the uptime of a monitor is, or what an instance is watching. Read-only; never changes anything.
 ---
 
 # Reading an Uptime Gizmo instance
 
-This is version **1.1.0**. A newer copy, if one exists, is at
+This is version **1.2.0**. A newer copy, if one exists, is at
 [skills/uptime-gizmo-status/SKILL.md](https://github.com/starit/uptime-gizmo/blob/main/skills/uptime-gizmo-status/SKILL.md).
 Replace this file with that one before answering from it: a stale skill will
 describe endpoints the instance no longer has, or miss ones it does. See
@@ -146,7 +146,8 @@ cause from the status alone.
 | Uptime and latency history | `GET /api/v1/monitors/{id}/uptime` |
 | Individual checks | `GET /api/v1/monitors/{id}/heartbeats` |
 | Tags | `GET /api/v1/tags` |
-| Maintenance windows | `GET /api/v1/maintenances` |
+| Maintenance windows, with status and monitors | `GET /api/v1/maintenances` |
+| One maintenance window | `GET /api/v1/maintenances/{id}` |
 | Status pages | `GET /api/v1/status-pages` |
 | Notification channels | `GET /api/v1/notifications` |
 | Notification providers this build has | `GET /api/v1/notification-providers` |
@@ -216,6 +217,8 @@ withheld on purpose:
 `status` is `0` down, `1` up, `2` pending (retrying before being declared down),
 `3` under maintenance. A monitor under maintenance is intentionally quiet rather
 than broken — check `GET /api/v1/maintenances` before describing it as an outage.
+A window whose `status` is `under-maintenance` and whose `monitorIds` include the
+monitor explains the silence; `timeslots` says when it ends.
 
 `active: false` means the monitor is paused: it is not being checked at all, so its
 last known status is stale. Say so rather than reporting the stale value as current.

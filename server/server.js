@@ -433,6 +433,33 @@ let needSetup = false;
             // depending on which parts of a socket they happen to use.
             notifyMonitorChanged: (userID, monitorID) => server.sendUpdateMonitorIntoList({ userID }, monitorID),
             notifyMonitorDeleted: (userID, monitorID) => server.sendDeleteMonitorFromList({ userID }, monitorID),
+            liveMaintenance: (maintenanceID) => server.getMaintenance(maintenanceID),
+            scheduleMaintenance: async (bean) => {
+                const previous = server.maintenanceList[bean.id];
+                if (previous && previous !== bean) {
+                    previous.stop();
+                }
+                server.maintenanceList[bean.id] = bean;
+                if (bean.active) {
+                    await bean.run(true);
+                } else {
+                    bean.stop();
+                }
+            },
+            unscheduleMaintenance: (maintenanceID) => {
+                const live = server.maintenanceList[maintenanceID];
+                if (live) {
+                    live.stop();
+                    delete server.maintenanceList[maintenanceID];
+                }
+            },
+            // A window changes which monitors are under maintenance, and each
+            // monitor's entry carries that flag, so both lists are resent — the
+            // same refresh the edit form asks for after saving.
+            notifyMaintenanceChanged: async (userID) => {
+                await server.sendMaintenanceListByUserID(userID);
+                await server.sendMonitorList({ userID });
+            },
         })
     );
 

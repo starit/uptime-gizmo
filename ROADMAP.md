@@ -31,14 +31,16 @@ areas of planned work and may change as the project develops.
   busy integration cannot be throttled by someone else's failed logins.
 - A full-width monitor inventory with search, filtering, sorting, bulk actions,
   responsive cards, and per-monitor history display controls.
+- Maintenance windows over the API: created, updated, deleted, paused, and
+  resumed, with their monitor and status-page links, across every scheduling
+  strategy the interface offers.
 - Administrator configuration export and replace import across SQLite,
   MariaDB, and MySQL. It preserves target accounts and authentication while
   intentionally omitting history and filesystem state.
 
 ## Short-term
 
-- Finish the write side of the HTTP API: maintenance windows and status-page
-  incidents.
+- Finish the write side of the HTTP API: status-page incidents.
 - Proxies and integrations over the API. Notification channels answered the
   question of how a credential is accepted — the settings go in and never come
   back out — and the same answer should carry to these.

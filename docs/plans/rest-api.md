@@ -438,15 +438,15 @@ Do not log request bodies for endpoints that can contain passwords, tokens, noti
 
 ## Implementation status
 
-Counted against the inventory above, as of the second write batch.
+Counted against the inventory above, as of the maintenance write batch.
 
 | Resource | Done | Not yet |
 | --- | --- | --- |
-| Monitors | list, get, create, update, delete, pause, resume | heartbeats, statistics, events, clearing events, clearing heartbeats |
+| Monitors | list, get, create, update, delete, pause, resume, heartbeats, uptime series | statistics, events, clearing events, clearing heartbeats |
 | Tags | list, create, update, delete, attach, detach | — |
-| Maintenance | list | get, create, update, delete, pause, resume, monitor and status-page links |
+| Maintenance | list, get, create, update, delete, pause, resume, monitor and status-page links | — |
 | Status pages | list | get, create, update, delete, all incident routes |
-| Notifications | list | create, update, delete, test |
+| Notifications | list, create, update, delete, attach, detach | test |
 | API keys | — | all five |
 | Proxies, Docker hosts, remote browsers | list | create, update, delete, test |
 
@@ -509,6 +509,28 @@ row did not contain.
 **Unknown paths under the prefix answer 404 in JSON.** They previously fell
 through to the single-page-app catch-all and returned 200 with a page of HTML,
 which a program cannot distinguish from success.
+
+**Maintenance links travel in the window's body.** The inventory proposed
+`PUT /maintenances/:id/monitors` and `/status-pages`. They became `monitorIds`
+and `statusPageIds` on create and update instead, replacing the set when sent
+and left alone when omitted, so a deployment can open a window over its monitors
+in one call rather than three that can fail part way.
+
+**Maintenance bodies are explicit and checked per strategy.** The socket path
+takes the edit form's shape (`dateRange`, `timeRange` objects, `timezoneOption`).
+The API takes flat named fields, translates them into that shape, and hands it to
+`Maintenance.jsonToBean`, so cron generation and date checks have one
+implementation. A field the chosen strategy does not use is refused when sent;
+one left in storage by an earlier strategy is ignored. Dates are wall-clock
+values without an offset, matching how the form stores them; an offset is refused
+rather than converted. A refused PATCH is tried on a scratch bean first, so it
+cannot leave the scheduled window half-changed in memory.
+
+**Maintenance writes go through the live scheduler.** A monitor asks the bean in
+the server's `maintenanceList` whether it is under maintenance, so a window only
+written to the database would never take effect. Writes hand the bean to a hook
+`server.js` supplies, which registers it and runs or stops its schedule, and the
+maintenance and monitor lists are resent to open browsers.
 
 **The OpenAPI document is generated from the field tables**, so it cannot
 describe a field the code lacks or miss one it has. A test compares its paths

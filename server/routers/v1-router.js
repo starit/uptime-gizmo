@@ -1,6 +1,7 @@
 const express = require("express");
 const { R } = require("redbean-node");
 const Monitor = require("../model/monitor");
+const Maintenance = require("../model/maintenance");
 const apicache = require("../modules/apicache");
 const { apiAuth, requireWrite } = require("../auth");
 const { UptimeCalculator } = require("../uptime-calculator");
@@ -35,15 +36,33 @@ let lifecycle = {
      */
     notifyMonitorChanged: async () => {},
     notifyMonitorDeleted: async () => {},
+    /*
+     * Maintenance windows run as cron jobs on beans held in the server's
+     * maintenanceList, and that in-memory bean is what a monitor asks when it
+     * checks whether it is under maintenance. A window written only to the
+     * database would never take effect, so writes hand the bean over here.
+     *
+     * liveMaintenance returns the scheduled bean for an id, or null.
+     * scheduleMaintenance registers a bean and runs it if active, stopping it
+     * otherwise. unscheduleMaintenance stops and forgets one. Without a server
+     * (in tests) none of them do anything, and reads fall back to the database.
+     */
+    liveMaintenance: () => null,
+    scheduleMaintenance: async () => {},
+    unscheduleMaintenance: () => {},
+    notifyMaintenanceChanged: async () => {},
 };
 
 /**
- * Supply the monitor lifecycle functions this router needs.
- * @param {object} hooks startMonitor and restartMonitor
+ * Supply the lifecycle functions this router needs.
+ *
+ * Merged over the defaults, so a caller supplying only some of them leaves the
+ * rest as harmless no-ops rather than undefined.
+ * @param {object} hooks monitor and maintenance lifecycle functions
  * @returns {object} the configured router
  */
 router.useLifecycle = function (hooks) {
-    lifecycle = hooks;
+    lifecycle = { ...lifecycle, ...hooks };
     return router;
 };
 
@@ -1490,26 +1509,625 @@ router.get(
     })
 );
 
+/*
+ * Maintenance windows.
+ *
+ * The body is a flat, explicit description of one window, translated into the
+ * shape the edit form sends and handed to Maintenance.jsonToBean. That keeps a
+ * single implementation of cron generation and date checks for both paths, so
+ * a window written here is editable in the interface and the reverse.
+ *
+ * Which fields apply depends on the strategy. A field the strategy does not use
+ * is refused when the request sends it, because silently storing a startTime on
+ * a single window reads to the caller as though it did something. Fields left
+ * over in storage from an earlier strategy are ignored rather than refused, so a
+ * PATCH that only changes the strategy does not have to clear them first.
+ *
+ * Dates and times are wall-clock values in the window's own timezone, without an
+ * offset, the same as the form stores them. A "Z" or "+08:00" is refused rather
+ * than converted, since converting would quietly move the window by however far
+ * the instance's timezone setting is from UTC.
+ */
+const MAINTENANCE_STRATEGIES = [
+    "manual",
+    "single",
+    "recurring-interval",
+    "recurring-weekday",
+    "recurring-day-of-month",
+    "cron",
+];
+
+const MAINTENANCE_FIELDS_BY_STRATEGY = {
+    "manual": [],
+    "single": [ "startDate", "endDate" ],
+    "recurring-interval": [ "startDate", "endDate", "startTime", "endTime", "intervalDay" ],
+    "recurring-weekday": [ "startDate", "endDate", "startTime", "endTime", "weekdays" ],
+    "recurring-day-of-month": [ "startDate", "endDate", "startTime", "endTime", "daysOfMonth" ],
+    "cron": [ "startDate", "endDate", "cron", "durationMinutes" ],
+};
+
+const MAINTENANCE_SCHEDULE_FIELDS = [
+    "startDate",
+    "endDate",
+    "startTime",
+    "endTime",
+    "intervalDay",
+    "weekdays",
+    "daysOfMonth",
+    "cron",
+    "durationMinutes",
+];
+
+const MAINTENANCE_COMMON_FIELDS = [ "title", "description", "strategy", "active", "timezone", "monitorIds", "statusPageIds" ];
+
+// The last day of the month is the only "from the end" option cron can express;
+// the form offers no others either.
+const MAINTENANCE_LAST_DAY = "lastDay1";
+const MAINTENANCE_MAX_LINKS = 1000;
+const MAINTENANCE_MAX_DURATION_MINUTES = 525600;
+
+/**
+ * Read a wall-clock date and time.
+ * @param {any} value the supplied value
+ * @param {string} name API field name, for error messages
+ * @returns {string} the value as YYYY-MM-DDTHH:mm
+ * @throws {Error} when it is not a real date and time without an offset
+ */
+function parseMaintenanceDateTime(value, name) {
+    const match = typeof value === "string" && /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})$/.exec(value);
+    if (!match) {
+        throw new Error(`${name} must be a local date and time like 2026-12-05T02:00, without seconds or an offset`);
+    }
+    const [ year, month, day, hour, minute ] = match.slice(1).map(Number);
+    const date = new Date(Date.UTC(year, month - 1, day, hour, minute));
+    if (
+        date.getUTCFullYear() !== year
+        || date.getUTCMonth() !== month - 1
+        || date.getUTCDate() !== day
+        || date.getUTCHours() !== hour
+        || date.getUTCMinutes() !== minute
+    ) {
+        throw new Error(`${name} is not a real date and time`);
+    }
+    return `${match[1]}-${match[2]}-${match[3]}T${match[4]}:${match[5]}`;
+}
+
+/**
+ * Read a time of day.
+ * @param {any} value the supplied value
+ * @param {string} name API field name, for error messages
+ * @returns {{hours: number, minutes: number}} the time in the form's shape
+ * @throws {Error} when it is not HH:mm
+ */
+function parseMaintenanceTime(value, name) {
+    const match = typeof value === "string" && /^([01]\d|2[0-3]):([0-5]\d)$/.exec(value);
+    if (!match) {
+        throw new Error(`${name} must be a time of day like 02:00`);
+    }
+    return { hours: Number(match[1]), minutes: Number(match[2]) };
+}
+
+/**
+ * Check a timezone name.
+ * @param {any} value the supplied value
+ * @returns {string} the timezone, or SAME_AS_SERVER
+ * @throws {Error} when the runtime does not know it
+ */
+function parseMaintenanceTimezone(value) {
+    if (value === "SAME_AS_SERVER") {
+        return value;
+    }
+    if (typeof value !== "string" || !value) {
+        throw new Error("timezone must be an IANA timezone name such as Europe/Berlin, or SAME_AS_SERVER");
+    }
+    try {
+        new Intl.DateTimeFormat("en-US", { timeZone: value });
+    } catch (e) {
+        throw new Error(`timezone ${value} is not a timezone this server knows`);
+    }
+    return value;
+}
+
+/**
+ * Read a list of distinct positive integer ids.
+ * @param {any} value the supplied value
+ * @param {string} name API field name, for error messages
+ * @returns {number[]} the ids
+ * @throws {Error} when it is not such a list
+ */
+function parseIdList(value, name) {
+    if (!Array.isArray(value)) {
+        throw new Error(`${name} must be an array of ids`);
+    }
+    if (value.length > MAINTENANCE_MAX_LINKS) {
+        throw new Error(`${name} may hold at most ${MAINTENANCE_MAX_LINKS} ids`);
+    }
+    const ids = value.map((id) => (Number.isInteger(id) && id > 0 ? id : NaN));
+    if (ids.some(Number.isNaN)) {
+        throw new Error(`${name} must contain positive integer ids`);
+    }
+    if (new Set(ids).size !== ids.length) {
+        throw new Error(`${name} must not repeat an id`);
+    }
+    return ids;
+}
+
+/**
+ * Read a stored wall-clock date back into the API's format.
+ * @param {any} value a start_date or end_date column
+ * @returns {string|null} YYYY-MM-DDTHH:mm, or null
+ */
+function storedMaintenanceDateTime(value) {
+    if (value === null || value === undefined || value === "") {
+        return null;
+    }
+    if (value instanceof Date) {
+        // A DATETIME column some drivers hand back as a Date built in the
+        // process's local time from the stored wall-clock value.
+        const pad = (n) => String(n).padStart(2, "0");
+        return `${value.getFullYear()}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}T${pad(value.getHours())}:${pad(value.getMinutes())}`;
+    }
+    return String(value).replace(" ", "T").slice(0, 16);
+}
+
+/**
+ * Turn a maintenance body into the object the edit form would send.
+ *
+ * For a PATCH, `current` is the stored window in API form and `body` is merged
+ * over it; only fields the request itself sends are held to the strategy.
+ * @param {object} body request body
+ * @param {object|null} current the stored window in API form, for a PATCH
+ * @returns {{form: object, monitorIds: (number[]|undefined), statusPageIds: (number[]|undefined)}} the form object and any links to replace
+ * @throws {Error} when the body does not describe a usable window
+ */
+function parseMaintenanceBody(body, current = null) {
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+        throw new Error("A JSON object body is required");
+    }
+
+    const known = new Set([ ...MAINTENANCE_COMMON_FIELDS, ...MAINTENANCE_SCHEDULE_FIELDS ]);
+    const unknown = Object.keys(body).filter((name) => !known.has(name));
+    if (unknown.length > 0) {
+        throw new Error(`Unknown field${unknown.length > 1 ? "s" : ""}: ${unknown.join(", ")}`);
+    }
+    if (current && Object.keys(body).length === 0) {
+        throw new Error("No writable fields were supplied");
+    }
+
+    const merged = { ...(current ?? {}), ...body };
+    const strategy = merged.strategy;
+    if (!MAINTENANCE_STRATEGIES.includes(strategy)) {
+        throw new Error(`strategy must be one of ${MAINTENANCE_STRATEGIES.join(", ")}`);
+    }
+    const applies = new Set(MAINTENANCE_FIELDS_BY_STRATEGY[strategy]);
+
+    const misplaced = MAINTENANCE_SCHEDULE_FIELDS.filter(
+        (name) => name in body && body[name] !== null && !applies.has(name)
+    );
+    if (misplaced.length > 0) {
+        throw new Error(`${misplaced.join(", ")} ${misplaced.length > 1 ? "do" : "does"} not apply to a ${strategy} window`);
+    }
+
+    if (typeof merged.title !== "string" || !merged.title.trim()) {
+        throw new Error("title is required");
+    }
+    if (merged.title.trim().length > 150) {
+        throw new Error("title must be at most 150 characters");
+    }
+    const description = merged.description ?? "";
+    if (typeof description !== "string") {
+        throw new Error("description must be a string");
+    }
+    const active = merged.active ?? true;
+    if (typeof active !== "boolean") {
+        throw new Error("active must be a boolean");
+    }
+    const timezone = parseMaintenanceTimezone(merged.timezone ?? "SAME_AS_SERVER");
+
+    const form = {
+        title: merged.title.trim(),
+        description,
+        strategy,
+        active,
+        timezoneOption: timezone,
+        dateRange: [ null, null ],
+        timeRange: [ null, null ],
+        weekdays: [],
+        daysOfMonth: [],
+        intervalDay: null,
+        cron: null,
+        durationMinutes: null,
+    };
+
+    const value = (name) => (applies.has(name) ? merged[name] ?? null : null);
+
+    if (applies.has("startDate")) {
+        const start = value("startDate") === null ? null : parseMaintenanceDateTime(value("startDate"), "startDate");
+        const end = value("endDate") === null ? null : parseMaintenanceDateTime(value("endDate"), "endDate");
+        if (strategy === "single" && (!start || !end)) {
+            throw new Error("A single window needs both startDate and endDate");
+        }
+        if (start && end && end <= start) {
+            throw new Error("endDate must be after startDate");
+        }
+        form.dateRange = [ start, end ];
+    }
+
+    if (applies.has("startTime")) {
+        if (value("startTime") === null || value("endTime") === null) {
+            throw new Error(`A ${strategy} window needs startTime and endTime`);
+        }
+        form.timeRange = [
+            parseMaintenanceTime(value("startTime"), "startTime"),
+            parseMaintenanceTime(value("endTime"), "endTime"),
+        ];
+        if (value("startTime") === value("endTime")) {
+            throw new Error("endTime must differ from startTime; a window that crosses midnight ends on the next day");
+        }
+    }
+
+    if (strategy === "recurring-interval") {
+        const intervalDay = value("intervalDay");
+        if (!Number.isInteger(intervalDay) || intervalDay < 1 || intervalDay > 3650) {
+            throw new Error("intervalDay must be a whole number of days between 1 and 3650");
+        }
+        form.intervalDay = intervalDay;
+    }
+
+    if (strategy === "recurring-weekday") {
+        const weekdays = value("weekdays");
+        if (
+            !Array.isArray(weekdays)
+            || weekdays.length === 0
+            || weekdays.some((day) => !Number.isInteger(day) || day < 0 || day > 6)
+            || new Set(weekdays).size !== weekdays.length
+        ) {
+            throw new Error("weekdays must list one or more distinct days, 0 for Sunday through 6 for Saturday");
+        }
+        form.weekdays = [ ...weekdays ].sort((a, b) => a - b);
+    }
+
+    if (strategy === "recurring-day-of-month") {
+        const days = value("daysOfMonth");
+        if (
+            !Array.isArray(days)
+            || days.length === 0
+            || days.some((day) => day !== MAINTENANCE_LAST_DAY && (!Number.isInteger(day) || day < 1 || day > 31))
+            || new Set(days).size !== days.length
+        ) {
+            throw new Error(`daysOfMonth must list one or more distinct days from 1 to 31, or "${MAINTENANCE_LAST_DAY}" for the last day`);
+        }
+        form.daysOfMonth = [ ...days ];
+    }
+
+    if (strategy === "cron") {
+        const cron = value("cron");
+        if (typeof cron !== "string" || !cron.trim()) {
+            throw new Error("A cron window needs a cron expression");
+        }
+        const durationMinutes = value("durationMinutes");
+        if (!Number.isInteger(durationMinutes) || durationMinutes < 1 || durationMinutes > MAINTENANCE_MAX_DURATION_MINUTES) {
+            throw new Error(`durationMinutes must be a whole number between 1 and ${MAINTENANCE_MAX_DURATION_MINUTES}`);
+        }
+        form.cron = cron.trim();
+        form.durationMinutes = durationMinutes;
+    }
+
+    return {
+        form,
+        monitorIds: body.monitorIds === undefined ? undefined : parseIdList(body.monitorIds, "monitorIds"),
+        statusPageIds: body.statusPageIds === undefined ? undefined : parseIdList(body.statusPageIds, "statusPageIds"),
+    };
+}
+
+/**
+ * Read which monitors and status pages each window is linked to.
+ * @param {number[]} maintenanceIDs the windows to look up
+ * @returns {Promise<Map<number, {monitorIds: number[], statusPageIds: number[]}>>} links by window id
+ */
+async function readMaintenanceLinks(maintenanceIDs) {
+    const links = new Map(maintenanceIDs.map((id) => [ Number(id), { monitorIds: [], statusPageIds: [] } ]));
+    if (maintenanceIDs.length === 0) {
+        return links;
+    }
+    const placeholders = maintenanceIDs.map(() => "?").join(", ");
+    const monitors = await R.getAll(
+        `SELECT maintenance_id, monitor_id FROM monitor_maintenance WHERE maintenance_id IN (${placeholders}) ORDER BY monitor_id`,
+        maintenanceIDs
+    );
+    for (const row of monitors) {
+        links.get(Number(row.maintenance_id))?.monitorIds.push(Number(row.monitor_id));
+    }
+    const pages = await R.getAll(
+        `SELECT maintenance_id, status_page_id FROM maintenance_status_page WHERE maintenance_id IN (${placeholders}) ORDER BY status_page_id`,
+        maintenanceIDs
+    );
+    for (const row of pages) {
+        links.get(Number(row.maintenance_id))?.statusPageIds.push(Number(row.status_page_id));
+    }
+    return links;
+}
+
+/**
+ * Project a maintenance window.
+ *
+ * Status and upcoming timeslots come from the scheduled bean when there is one:
+ * a recurring window only knows whether it is running from the cron job the
+ * server holds, and a bean freshly read from the database would report unknown.
+ * @param {object} bean the window as stored
+ * @param {{monitorIds: number[], statusPageIds: number[]}} links its links
+ * @returns {Promise<object>} API projection
+ */
+async function maintenanceToAPI(bean, links) {
+    const live = lifecycle.liveMaintenance(bean.id);
+    const json = await (live ?? bean).toJSON();
+    const strategy = bean.strategy;
+    const applies = new Set(MAINTENANCE_FIELDS_BY_STRATEGY[strategy] ?? []);
+    const time = (value) => (value ? String(value).slice(0, 5) : null);
+
+    return {
+        id: Number(bean.id),
+        title: bean.title,
+        description: bean.description ?? "",
+        strategy,
+        active: Boolean(bean.active),
+        status: json.status,
+        timezone: bean.timezone || "SAME_AS_SERVER",
+        effectiveTimezone: json.timezone,
+        timezoneOffset: json.timezoneOffset,
+        startDate: applies.has("startDate") ? storedMaintenanceDateTime(bean.start_date) : null,
+        endDate: applies.has("endDate") ? storedMaintenanceDateTime(bean.end_date) : null,
+        startTime: applies.has("startTime") ? time(bean.start_time) : null,
+        endTime: applies.has("endTime") ? time(bean.end_time) : null,
+        intervalDay: applies.has("intervalDay") ? bean.interval_day : null,
+        weekdays: applies.has("weekdays") ? json.weekdays : null,
+        daysOfMonth: applies.has("daysOfMonth") ? json.daysOfMonth : null,
+        cron: applies.has("cron") ? bean.cron : null,
+        durationMinutes: strategy === "cron" || strategy.startsWith("recurring-") ? json.durationMinutes : null,
+        timeslots: json.timeslotList ?? [],
+        monitorIds: links.monitorIds,
+        statusPageIds: links.statusPageIds,
+    };
+}
+
+/**
+ * Check that linked monitors and status pages exist and may be used.
+ *
+ * Monitors must belong to the caller, for the same reason as a group parent:
+ * otherwise a key could put another account's monitors into maintenance and
+ * silence their alerts. Status pages are instance-wide, so existing is enough.
+ * @param {number[]|undefined} monitorIds monitors to link, if being replaced
+ * @param {number[]|undefined} statusPageIds status pages to link, if being replaced
+ * @param {number|null} userID the authenticated principal
+ * @returns {Promise<void>}
+ * @throws {Error} naming the first id that cannot be used
+ */
+async function assertMaintenanceLinks(monitorIds, statusPageIds, userID) {
+    if (monitorIds?.length) {
+        const owned = new Set((await R.getCol(
+            `SELECT id FROM monitor WHERE user_id = ? AND id IN (${monitorIds.map(() => "?").join(", ")})`,
+            [ userID, ...monitorIds ]
+        )).map(Number));
+        const missing = monitorIds.filter((id) => !owned.has(id));
+        if (missing.length > 0) {
+            throw new Error(`monitorIds must name monitors you own; not found: ${missing.join(", ")}`);
+        }
+    }
+    if (statusPageIds?.length) {
+        const existing = new Set((await R.getCol(
+            `SELECT id FROM status_page WHERE id IN (${statusPageIds.map(() => "?").join(", ")})`,
+            statusPageIds
+        )).map(Number));
+        const missing = statusPageIds.filter((id) => !existing.has(id));
+        if (missing.length > 0) {
+            throw new Error(`statusPageIds must name existing status pages; not found: ${missing.join(", ")}`);
+        }
+    }
+}
+
+/**
+ * Replace a window's links where the request supplied them.
+ * @param {number} maintenanceID the window
+ * @param {number[]|undefined} monitorIds monitors to link, or undefined to leave them
+ * @param {number[]|undefined} statusPageIds status pages to link, or undefined to leave them
+ * @returns {Promise<void>}
+ */
+async function replaceMaintenanceLinks(maintenanceID, monitorIds, statusPageIds) {
+    if (monitorIds !== undefined) {
+        await R.exec("DELETE FROM monitor_maintenance WHERE maintenance_id = ?", [ maintenanceID ]);
+        for (const monitorID of monitorIds) {
+            await R.exec("INSERT INTO monitor_maintenance (monitor_id, maintenance_id) VALUES (?, ?)", [ monitorID, maintenanceID ]);
+        }
+    }
+    if (statusPageIds !== undefined) {
+        await R.exec("DELETE FROM maintenance_status_page WHERE maintenance_id = ?", [ maintenanceID ]);
+        for (const statusPageID of statusPageIds) {
+            await R.exec("INSERT INTO maintenance_status_page (status_page_id, maintenance_id) VALUES (?, ?)", [ statusPageID, maintenanceID ]);
+        }
+    }
+}
+
+/**
+ * Find a window the caller owns, answering 404 when there is none.
+ *
+ * Returns the scheduled bean when the server holds one, so that changing it
+ * changes the object whose cron job is running rather than a copy beside it.
+ * @param {express.Request} req Express request
+ * @param {express.Response} res Express response
+ * @returns {Promise<object|null>} the window, or null once a 404 has been sent
+ */
+async function ownedMaintenance(req, res) {
+    const stored = await R.findOne("maintenance", " id = ? AND user_id = ? ", [
+        req.params.id,
+        req.principal?.estateID ?? null,
+    ]);
+    if (!stored) {
+        res.status(404).json({ ok: false, error: { code: "not_found", message: "No such maintenance window" } });
+        return null;
+    }
+    return lifecycle.liveMaintenance(stored.id) ?? stored;
+}
+
+/**
+ * Store a window's state after a change and tell anyone watching.
+ * @param {object} bean the window
+ * @returns {Promise<void>}
+ */
+async function settleMaintenance(bean) {
+    await lifecycle.scheduleMaintenance(bean);
+    // Status pages cache the maintenance state they show.
+    apicache.clear();
+    await lifecycle.notifyMaintenanceChanged(bean.user_id);
+}
+
+/**
+ * Answer with one window in API form.
+ * @param {express.Response} res Express response
+ * @param {object} bean the window
+ * @param {number} status HTTP status to answer with
+ * @returns {Promise<void>}
+ */
+async function sendMaintenance(res, bean, status = 200) {
+    const links = await readMaintenanceLinks([ Number(bean.id) ]);
+    res.status(status).json({ ok: true, data: await maintenanceToAPI(bean, links.get(Number(bean.id))) });
+}
+
 router.get(
     "/api/v1/maintenances",
     apiAuth,
     route(async (req, res) => {
-        const rows = await R.getAll(
-            "SELECT id, title, description, strategy, active FROM maintenance WHERE user_id = ? ORDER BY title",
-            [ req.principal?.estateID ?? null ]
-        );
-        res.json({
-            ok: true,
-            data: rows.map((row) => ({
-                id: row.id,
-                title: row.title,
-                description: row.description,
-                strategy: row.strategy,
-                active: Boolean(row.active),
-            })),
-        });
+        const beans = await R.find("maintenance", " user_id = ? ORDER BY title, id ", [ req.principal?.estateID ?? null ]);
+        const links = await readMaintenanceLinks(beans.map((bean) => Number(bean.id)));
+        const data = [];
+        for (const bean of beans) {
+            data.push(await maintenanceToAPI(bean, links.get(Number(bean.id))));
+        }
+        res.json({ ok: true, data });
     })
 );
+
+router.get(
+    "/api/v1/maintenances/:id",
+    apiAuth,
+    route(async (req, res) => {
+        const bean = await ownedMaintenance(req, res);
+        if (bean) {
+            await sendMaintenance(res, bean);
+        }
+    })
+);
+
+router.post(
+    "/api/v1/maintenances",
+    apiAuth,
+    requireWrite,
+    route(async (req, res) => {
+        const userID = req.principal?.estateID ?? null;
+        let parsed;
+        let bean;
+        try {
+            parsed = parseMaintenanceBody(req.body);
+            await assertMaintenanceLinks(parsed.monitorIds, parsed.statusPageIds, userID);
+            bean = await Maintenance.jsonToBean(R.dispense("maintenance"), parsed.form);
+        } catch (e) {
+            badRequest(res, e);
+            return;
+        }
+
+        bean.user_id = userID;
+        await R.store(bean);
+        await replaceMaintenanceLinks(bean.id, parsed.monitorIds, parsed.statusPageIds);
+        await settleMaintenance(bean);
+        await sendMaintenance(res, bean, 201);
+    })
+);
+
+router.patch(
+    "/api/v1/maintenances/:id",
+    apiAuth,
+    requireWrite,
+    route(async (req, res) => {
+        const bean = await ownedMaintenance(req, res);
+        if (!bean) {
+            return;
+        }
+
+        const userID = req.principal?.estateID ?? null;
+        let parsed;
+        try {
+            const links = await readMaintenanceLinks([ Number(bean.id) ]);
+            const current = await maintenanceToAPI(bean, links.get(Number(bean.id)));
+            parsed = parseMaintenanceBody(req.body, current);
+            await assertMaintenanceLinks(parsed.monitorIds, parsed.statusPageIds, userID);
+            // jsonToBean assigns field by field and can throw part way, on a
+            // cron it cannot parse. Trying it on a scratch bean first keeps a
+            // refused body from leaving the scheduled window half-changed.
+            await Maintenance.jsonToBean(R.dispense("maintenance"), parsed.form);
+        } catch (e) {
+            badRequest(res, e);
+            return;
+        }
+
+        await Maintenance.jsonToBean(bean, parsed.form);
+        await R.store(bean);
+        await replaceMaintenanceLinks(bean.id, parsed.monitorIds, parsed.statusPageIds);
+        await settleMaintenance(bean);
+        await sendMaintenance(res, bean);
+    })
+);
+
+router.delete(
+    "/api/v1/maintenances/:id",
+    apiAuth,
+    requireWrite,
+    route(async (req, res) => {
+        const bean = await ownedMaintenance(req, res);
+        if (!bean) {
+            return;
+        }
+
+        const id = Number(bean.id);
+        lifecycle.unscheduleMaintenance(id);
+        // The links cascade on databases that enforce foreign keys; deleting
+        // them first does not depend on that.
+        await R.exec("DELETE FROM monitor_maintenance WHERE maintenance_id = ?", [ id ]);
+        await R.exec("DELETE FROM maintenance_status_page WHERE maintenance_id = ?", [ id ]);
+        await R.exec("DELETE FROM maintenance WHERE id = ? AND user_id = ?", [ id, req.principal?.estateID ?? null ]);
+        apicache.clear();
+        await lifecycle.notifyMaintenanceChanged(bean.user_id);
+        res.json({ ok: true, data: { deleted: [ id ] } });
+    })
+);
+
+/*
+ * Pause and resume flip `active`, as the interface's buttons do. Idempotent:
+ * asking for the state a window is already in returns it without restarting
+ * its schedule. Registered as two literal routes rather than in a loop so the
+ * route guard test, which reads this file, can see both.
+ */
+/**
+ * Build the handler that moves a window into one active state.
+ * @param {boolean} active the state to move it to
+ * @returns {Function} express handler
+ */
+function setMaintenanceActive(active) {
+    return async (req, res) => {
+        const bean = await ownedMaintenance(req, res);
+        if (!bean) {
+            return;
+        }
+        if (Boolean(bean.active) !== active) {
+            bean.active = active;
+            await R.store(bean);
+            await settleMaintenance(bean);
+        }
+        await sendMaintenance(res, bean);
+    };
+}
+
+router.post("/api/v1/maintenances/:id/pause", apiAuth, requireWrite, route(setMaintenanceActive(false)));
+
+router.post("/api/v1/maintenances/:id/resume", apiAuth, requireWrite, route(setMaintenanceActive(true)));
 
 /**
  * Check a proposed parent group.
@@ -2239,6 +2857,94 @@ function buildOpenAPI() {
     const monitorIdParam = pathParam("monitorId");
     const tagIdParam = pathParam("tagId");
 
+    const maintenanceRef = { $ref: "#/components/schemas/MaintenanceWindow" };
+    const localDateTime = (description) => ({
+        type: "string",
+        nullable: true,
+        example: "2026-12-05T02:00",
+        description: `${description} Wall-clock time in the window's timezone, YYYY-MM-DDTHH:mm, without an offset.`,
+    });
+    const timeOfDay = (description) => ({ type: "string", nullable: true, example: "02:00", description: `${description} HH:mm.` });
+    const maintenanceInputProperties = {
+        title: { type: "string", description: "At most 150 characters." },
+        description: { type: "string" },
+        strategy: {
+            type: "string",
+            enum: [ ...MAINTENANCE_STRATEGIES ],
+            description:
+                "manual: under maintenance whenever active. single: one window from startDate to endDate. "
+                + "recurring-interval: every intervalDay days. recurring-weekday: on the listed weekdays. "
+                + "recurring-day-of-month: on the listed days of the month. cron: at each cron match, for durationMinutes.",
+        },
+        active: { type: "boolean", default: true },
+        timezone: {
+            type: "string",
+            default: "SAME_AS_SERVER",
+            example: "Europe/Berlin",
+            description: "An IANA timezone name, or SAME_AS_SERVER to follow the instance's timezone setting.",
+        },
+        startDate: localDateTime("Required for single. For recurring and cron windows, the first day the schedule applies."),
+        endDate: localDateTime("Required for single. For recurring and cron windows, when the schedule stops."),
+        startTime: timeOfDay("Recurring strategies: when each occurrence starts."),
+        endTime: timeOfDay("Recurring strategies: when each occurrence ends; earlier than startTime means the next day."),
+        intervalDay: { type: "integer", minimum: 1, maximum: 3650, nullable: true, description: "recurring-interval: days between occurrences." },
+        weekdays: {
+            type: "array",
+            nullable: true,
+            items: { type: "integer", minimum: 0, maximum: 6 },
+            uniqueItems: true,
+            description: "recurring-weekday: 0 is Sunday, 6 is Saturday.",
+        },
+        daysOfMonth: {
+            type: "array",
+            nullable: true,
+            items: { description: `A day from 1 to 31, or "${MAINTENANCE_LAST_DAY}" for the last day of the month.` },
+            uniqueItems: true,
+            description: "recurring-day-of-month: the days each occurrence falls on.",
+        },
+        cron: { type: "string", nullable: true, example: "30 3 * * *", description: "cron: a five-field cron expression." },
+        durationMinutes: {
+            type: "integer",
+            minimum: 1,
+            maximum: MAINTENANCE_MAX_DURATION_MINUTES,
+            nullable: true,
+            description: "cron: how long each occurrence lasts.",
+        },
+        monitorIds: {
+            type: "array",
+            items: { type: "integer" },
+            maxItems: MAINTENANCE_MAX_LINKS,
+            uniqueItems: true,
+            description: "Monitors this window silences. Each must be yours. Replaces the existing set when sent.",
+        },
+        statusPageIds: {
+            type: "array",
+            items: { type: "integer" },
+            maxItems: MAINTENANCE_MAX_LINKS,
+            uniqueItems: true,
+            description: "Status pages that announce this window. Replaces the existing set when sent.",
+        },
+    };
+    const maintenanceProperties = {
+        id: { type: "integer" },
+        ...maintenanceInputProperties,
+        status: {
+            type: "string",
+            enum: [ "inactive", "scheduled", "under-maintenance", "ended", "unknown" ],
+            description: "Where the window stands now. unknown means a recurring window the server has not scheduled.",
+        },
+        effectiveTimezone: { type: "string", description: "The timezone actually in use, with SAME_AS_SERVER resolved." },
+        timezoneOffset: { type: "string", example: "+01:00" },
+        timeslots: {
+            type: "array",
+            description: "The running and next occurrence, as ISO 8601 instants. Empty for manual windows.",
+            items: {
+                type: "object",
+                properties: { startDate: { type: "string", format: "date-time" }, endDate: { type: "string", format: "date-time" } },
+            },
+        },
+    };
+
     return {
         openapi: "3.1.0",
         info: {
@@ -2281,6 +2987,9 @@ function buildOpenAPI() {
                     properties: { notificationID: { type: "integer" } },
                 },
                 StatusPage: { type: "object", properties: schemaFor(STATUS_PAGE_FIELDS).read },
+                MaintenanceWindow: { type: "object", properties: maintenanceProperties },
+                MaintenanceInput: { type: "object", required: [ "title", "strategy" ], properties: maintenanceInputProperties },
+                MaintenancePatch: { type: "object", properties: maintenanceInputProperties },
             },
         },
         paths: {
@@ -2651,7 +3360,77 @@ function buildOpenAPI() {
                 },
             },
             "/api/v1/maintenances": {
-                get: { summary: "List maintenance windows", security: authed, responses: { 200: { description: "Maintenance windows" } } },
+                get: {
+                    summary: "List maintenance windows",
+                    description: "Every window the caller owns, ordered by title, with its current status, next timeslots and links.",
+                    security: authed,
+                    responses: { 200: { description: "Maintenance windows", content: envelope({ type: "array", items: maintenanceRef }) } },
+                },
+                post: {
+                    summary: "Create a maintenance window",
+                    description:
+                        "Which schedule fields are required depends on strategy; a field the strategy does not use is refused. "
+                        + "Dates and times are wall-clock values in the window's timezone, without an offset. An active window "
+                        + "starts its schedule immediately, and a manual one puts its monitors under maintenance at once. "
+                        + "Requires a key that is not read-only.",
+                    security: authed,
+                    requestBody: requestBody({ $ref: "#/components/schemas/MaintenanceInput" }),
+                    responses: {
+                        201: { description: "Created", content: envelope(maintenanceRef) },
+                        400: { description: "The body was refused" },
+                        403: { description: "The key is read-only" },
+                    },
+                },
+            },
+            "/api/v1/maintenances/{id}": {
+                get: {
+                    summary: "Get one maintenance window",
+                    security: authed,
+                    parameters: [ idParam ],
+                    responses: { 200: { description: "Maintenance window", content: envelope(maintenanceRef) }, 404: { description: "No such maintenance window" } },
+                },
+                patch: {
+                    summary: "Update a maintenance window",
+                    description:
+                        "Partial: the body is merged over the stored window and the result is checked as a whole. "
+                        + "monitorIds and statusPageIds, when sent, replace the existing links. Send null to clear an optional date. "
+                        + "Requires a key that is not read-only.",
+                    security: authed,
+                    parameters: [ idParam ],
+                    requestBody: requestBody({ $ref: "#/components/schemas/MaintenancePatch" }),
+                    responses: {
+                        200: { description: "Updated", content: envelope(maintenanceRef) },
+                        400: { description: "The body was refused" },
+                        403: { description: "The key is read-only" },
+                        404: { description: "No such maintenance window" },
+                    },
+                },
+                delete: {
+                    summary: "Delete a maintenance window",
+                    description: "Stops its schedule and removes its monitor and status-page links. The monitors themselves are untouched.",
+                    security: authed,
+                    parameters: [ idParam ],
+                    responses: { 200: { description: "Deleted" }, 403: { description: "The key is read-only" }, 404: { description: "No such maintenance window" } },
+                },
+            },
+            "/api/v1/maintenances/{id}/pause": {
+                post: {
+                    summary: "Pause a maintenance window",
+                    description:
+                        "Sets active to false and stops the schedule, so its monitors are checked normally again. Idempotent.",
+                    security: authed,
+                    parameters: [ idParam ],
+                    responses: { 200: { description: "The window, now inactive", content: envelope(maintenanceRef) }, 404: { description: "No such maintenance window" } },
+                },
+            },
+            "/api/v1/maintenances/{id}/resume": {
+                post: {
+                    summary: "Resume a maintenance window",
+                    description: "Sets active to true and starts the schedule again. Idempotent.",
+                    security: authed,
+                    parameters: [ idParam ],
+                    responses: { 200: { description: "The window, now active", content: envelope(maintenanceRef) }, 404: { description: "No such maintenance window" } },
+                },
             },
         },
     };
@@ -2700,6 +3479,8 @@ module.exports.internals = {
     parseWith,
     parseNotificationBody,
     notificationToAPI,
+    parseMaintenanceBody,
+    MAINTENANCE_STRATEGIES,
     buildOpenAPI,
     readCertificates,
     uptimePointToAPI,
