@@ -37,6 +37,9 @@ let lifecycle = {
      */
     notifyMonitorChanged: async () => {},
     notifyMonitorDeleted: async () => {},
+    // Resends the notification channel list, as the socket handlers do after
+    // adding, editing or deleting a channel.
+    notifyNotificationsChanged: async () => {},
     /*
      * Maintenance windows run as cron jobs on beans held in the server's
      * maintenanceList, and that in-memory bean is what a monitor asks when it
@@ -1179,6 +1182,36 @@ router.get(
  * Tags and maintenance windows, read-only. Both are small, bounded sets that an
  * agent needs to interpret a monitor's state.
  */
+/**
+ * Push the monitors carrying a tag to whoever owns them.
+ *
+ * Tags are instance-wide, so a tag edited through one account's key can sit on
+ * monitors another account owns. Each monitor is announced to its own owner;
+ * announcing it to the caller would reach nobody when the two differ, because
+ * the list helper only finds monitors belonging to the user it is given.
+ * @param {Array<{monitor_id: number, user_id: number}>} rows monitors and their owners
+ * @returns {Promise<void>}
+ */
+async function notifyTaggedMonitors(rows) {
+    for (const row of rows) {
+        await lifecycle.notifyMonitorChanged(row.user_id, row.monitor_id);
+    }
+}
+
+/**
+ * Read which monitors carry a tag, and who owns each.
+ * @param {number} tagID the tag
+ * @returns {Promise<Array<{monitor_id: number, user_id: number}>>} one row per monitor
+ */
+async function monitorsWithTag(tagID) {
+    return R.getAll(
+        `SELECT DISTINCT mt.monitor_id, m.user_id
+           FROM monitor_tag mt JOIN monitor m ON m.id = mt.monitor_id
+          WHERE mt.tag_id = ?`,
+        [ tagID ]
+    );
+}
+
 router.get(
     "/api/v1/tags",
     apiAuth,
@@ -1236,6 +1269,10 @@ router.patch(
             bean[column] = value;
         }
         await R.store(bean);
+
+        // Each monitor's entry carries its tags' names and colours, so a
+        // rename or recolour is a change to every monitor wearing the tag.
+        await notifyTaggedMonitors(await monitorsWithTag(bean.id));
 
         const saved = await R.findOne("tag", " id = ? ", [ bean.id ]);
         res.json({ ok: true, data: tagToAPI(saved) });
@@ -1361,6 +1398,7 @@ router.post(
         }
 
         const bean = await Notification.save(settings, null, req.principal?.estateID ?? null);
+        await lifecycle.notifyNotificationsChanged(req.principal?.estateID ?? null);
         const saved = await R.findOne("notification", " id = ? ", [ bean.id ]);
         res.status(201).json({ ok: true, data: notificationToAPI(saved) });
     })
@@ -1407,6 +1445,7 @@ router.patch(
             existing.id,
             req.principal?.estateID ?? null
         );
+        await lifecycle.notifyNotificationsChanged(req.principal?.estateID ?? null);
         const saved = await R.findOne("notification", " id = ? ", [ bean.id ]);
         res.json({ ok: true, data: notificationToAPI(saved) });
     })
@@ -1430,6 +1469,7 @@ router.delete(
         }
 
         await Notification.delete(existing.id, req.principal?.estateID ?? null);
+        await lifecycle.notifyNotificationsChanged(req.principal?.estateID ?? null);
         res.json({ ok: true, data: { deleted: [ Number(existing.id) ] } });
     })
 );
@@ -2734,13 +2774,9 @@ router.delete(
             return;
         }
 
-        const affected = await R.getAll("SELECT DISTINCT monitor_id FROM monitor_tag WHERE tag_id = ?", [ bean.id ]);
+        const affected = await monitorsWithTag(bean.id);
         await R.trash(bean);
-
-        const userID = req.principal?.estateID ?? null;
-        for (const row of affected) {
-            await lifecycle.notifyMonitorChanged(userID, row.monitor_id);
-        }
+        await notifyTaggedMonitors(affected);
 
         res.json({ ok: true, data: { deleted: Number(req.params.id), detachedFrom: affected.length } });
     })

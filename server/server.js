@@ -433,6 +433,7 @@ let needSetup = false;
             // depending on which parts of a socket they happen to use.
             notifyMonitorChanged: (userID, monitorID) => server.sendUpdateMonitorIntoList({ userID }, monitorID),
             notifyMonitorDeleted: (userID, monitorID) => server.sendDeleteMonitorFromList({ userID }, monitorID),
+            notifyNotificationsChanged: (userID) => sendNotificationList({ userID }),
             liveMaintenance: (maintenanceID) => server.getMaintenance(maintenanceID),
             scheduleMaintenance: async (bean) => {
                 const previous = server.maintenanceList[bean.id];
