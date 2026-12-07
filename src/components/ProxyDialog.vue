@@ -126,6 +126,7 @@
 import Confirm from "./Confirm.vue";
 import GizmoButton from "./gizmo/GizmoButton.vue";
 import GizmoDialog from "./gizmo/GizmoDialog.vue";
+import { REQUEST_TIMEOUT_MS } from "../socket-request-timeouts.ts";
 
 interface ProxyDraft {
     active: boolean;
@@ -148,6 +149,7 @@ interface SocketResult {
 
 interface ProxyRoot {
     getSocket: () => { emit: (event: string, ...args: unknown[]) => void };
+    emitWithTimeout: (timeout: number, event: string, ...args: unknown[]) => void;
     proxyList: ProxyDraft[];
     toastRes: (result: SocketResult) => void;
 }
@@ -248,7 +250,7 @@ export default {
             }
             this.processing = true;
             const root = this.$root as unknown as ProxyRoot;
-            root.getSocket().emit("addProxy", this.proxy, this.id, (res: SocketResult) => {
+            root.emitWithTimeout(REQUEST_TIMEOUT_MS, "addProxy", this.proxy, this.id, (res: SocketResult) => {
                 root.toastRes(res);
                 this.processing = false;
                 if (res.ok) {
@@ -265,7 +267,7 @@ export default {
             }
             this.processing = true;
             const root = this.$root as unknown as ProxyRoot;
-            root.getSocket().emit("deleteProxy", this.id, (res: SocketResult) => {
+            root.emitWithTimeout(REQUEST_TIMEOUT_MS, "deleteProxy", this.id, (res: SocketResult) => {
                 root.toastRes(res);
                 this.processing = false;
                 if (res.ok) {

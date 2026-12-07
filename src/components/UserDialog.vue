@@ -63,6 +63,7 @@
 <script>
 import GizmoButton from "./gizmo/GizmoButton.vue";
 import GizmoDialog from "./gizmo/GizmoDialog.vue";
+import { REQUEST_TIMEOUT_MS } from "../socket-request-timeouts.ts";
 
 /*
  * Creating an account, and setting someone else's password.
@@ -149,9 +150,9 @@ export default {
             };
 
             if (this.mode === "create") {
-                this.$root.getSocket().emit("addUser", this.draft, done);
+                this.$root.emitWithTimeout(REQUEST_TIMEOUT_MS, "addUser", this.draft, done);
             } else {
-                this.$root.getSocket().emit("resetUserPassword", this.userID, this.draft.password, done);
+                this.$root.emitWithTimeout(REQUEST_TIMEOUT_MS, "resetUserPassword", this.userID, this.draft.password, done);
             }
         },
     },

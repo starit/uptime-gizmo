@@ -120,6 +120,7 @@ import Confirm from "./Confirm.vue";
 import GizmoButton from "./gizmo/GizmoButton.vue";
 import GizmoDialog from "./gizmo/GizmoDialog.vue";
 import HiddenInput from "./HiddenInput.vue";
+import { REQUEST_TIMEOUT_MS } from "../socket-request-timeouts.ts";
 
 export default {
     components: {
@@ -183,7 +184,7 @@ export default {
                  * deliberately carries no RPC URL, because the URL is the
                  * credential. The form is the one place it is needed.
                  */
-                this.$root.getSocket().emit("getWeb3Network", this.id, (res) => {
+                this.$root.emitWithTimeout(REQUEST_TIMEOUT_MS, "getWeb3Network", this.id, (res) => {
                     if (res.ok) {
                         this.network = res.network;
                     } else {
@@ -216,7 +217,7 @@ export default {
         submit() {
             this.processing = true;
             this.saveError = "";
-            this.$root.getSocket().emit("addWeb3Network", this.network, this.id, (res) => {
+            this.$root.emitWithTimeout(REQUEST_TIMEOUT_MS, "addWeb3Network", this.network, this.id, (res) => {
                 this.processing = false;
                 if (res.ok) {
                     this.$root.toastRes(res);
@@ -238,7 +239,7 @@ export default {
         deleteConfirm() {
             this.processing = true;
             this.saveError = "";
-            this.$root.getSocket().emit("getWeb3NetworkDeleteImpact", this.id, (res) => {
+            this.$root.emitWithTimeout(REQUEST_TIMEOUT_MS, "getWeb3NetworkDeleteImpact", this.id, (res) => {
                 this.processing = false;
                 if (!res.ok) {
                     this.saveError = res.msg;
@@ -259,7 +260,7 @@ export default {
         deleteNetwork() {
             this.processing = true;
             this.deleteImpact = null;
-            this.$root.getSocket().emit("deleteWeb3Network", this.id, (res) => {
+            this.$root.emitWithTimeout(REQUEST_TIMEOUT_MS, "deleteWeb3Network", this.id, (res) => {
                 this.processing = false;
                 this.$root.toastRes(res);
                 if (res.ok) {

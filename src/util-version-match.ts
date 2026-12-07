@@ -35,3 +35,19 @@ export function frontendBackendVersionsMatch(backendVersion: unknown, frontendVe
     const stamped = backendVersion.match(NIGHTLY_STAMP);
     return Boolean(stamped && stamped[1] === frontendVersion);
 }
+
+/**
+ * Whether the server now reports a different version from the last one this
+ * page saw, meaning it was upgraded under an open page that should reload.
+ *
+ * The server leaves the version out until a connection has logged in, so a
+ * missing value says nothing about a change. Treating it as one reloaded the
+ * page on every reconnect, which on a phone is every return to a tab whose
+ * connection dropped in the background.
+ * @param lastKnown Last version this page saw, if any
+ * @param reported Version in the latest server info, if any
+ * @returns Should the page reload?
+ */
+export function serverVersionChanged(lastKnown: unknown, reported: unknown): boolean {
+    return Boolean(lastKnown) && Boolean(reported) && lastKnown !== reported;
+}

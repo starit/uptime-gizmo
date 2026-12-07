@@ -71,6 +71,7 @@
 import Confirm from "./Confirm.vue";
 import GizmoButton from "./gizmo/GizmoButton.vue";
 import GizmoDialog from "./gizmo/GizmoDialog.vue";
+import { PROBE_TIMEOUT_MS, REQUEST_TIMEOUT_MS } from "../socket-request-timeouts.ts";
 
 export default {
     components: {
@@ -120,7 +121,7 @@ export default {
                 return;
             }
             this.processing = true;
-            this.$root.getSocket().emit("addRemoteBrowser", this.remoteBrowser, this.id, (res) => {
+            this.$root.emitWithTimeout(REQUEST_TIMEOUT_MS, "addRemoteBrowser", this.remoteBrowser, this.id, (res) => {
                 this.$root.toastRes(res);
                 this.processing = false;
                 if (res.ok) {
@@ -136,7 +137,7 @@ export default {
                 return;
             }
             this.processing = true;
-            this.$root.getSocket().emit("testRemoteBrowser", this.remoteBrowser, (res) => {
+            this.$root.emitWithTimeout(PROBE_TIMEOUT_MS, "testRemoteBrowser", this.remoteBrowser, (res) => {
                 this.$root.toastRes(res);
                 this.processing = false;
             });
@@ -146,7 +147,7 @@ export default {
                 return;
             }
             this.processing = true;
-            this.$root.getSocket().emit("deleteRemoteBrowser", this.id, (res) => {
+            this.$root.emitWithTimeout(REQUEST_TIMEOUT_MS, "deleteRemoteBrowser", this.id, (res) => {
                 this.$root.toastRes(res);
                 this.processing = false;
                 if (res.ok) {

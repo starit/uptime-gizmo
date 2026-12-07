@@ -81,6 +81,7 @@
 import Confirm from "./Confirm.vue";
 import GizmoButton from "./gizmo/GizmoButton.vue";
 import GizmoDialog from "./gizmo/GizmoDialog.vue";
+import { REQUEST_TIMEOUT_MS } from "../socket-request-timeouts.ts";
 
 export default {
     name: "IncidentManageModal",
@@ -144,7 +145,7 @@ export default {
                 return;
             }
             this.processing = true;
-            this.$root.getSocket().emit("editIncident", this.slug, this.incidentId, this.form, (res) => {
+            this.$root.emitWithTimeout(REQUEST_TIMEOUT_MS, "editIncident", this.slug, this.incidentId, this.form, (res) => {
                 this.processing = false;
                 this.$root.toastRes(res);
                 if (res.ok) {
@@ -158,7 +159,7 @@ export default {
                 return;
             }
             this.processing = true;
-            this.$root.getSocket().emit("deleteIncident", this.slug, this.pendingDeleteIncident.id, (res) => {
+            this.$root.emitWithTimeout(REQUEST_TIMEOUT_MS, "deleteIncident", this.slug, this.pendingDeleteIncident.id, (res) => {
                 this.processing = false;
                 this.$root.toastRes(res);
                 if (res.ok) {

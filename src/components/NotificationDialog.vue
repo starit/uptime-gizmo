@@ -127,6 +127,8 @@ import NotificationFormList from "./notifications";
 import NotificationFormHost from "./NotificationFormHost.vue";
 import GizmoButton from "./gizmo/GizmoButton.vue";
 import GizmoDialog from "./gizmo/GizmoDialog.vue";
+import { PROBE_TIMEOUT_MS, REQUEST_TIMEOUT_MS } from "../socket-request-timeouts.ts";
+
 
 export default {
     components: {
@@ -461,7 +463,7 @@ export default {
                 return;
             }
             this.processing = true;
-            this.$root.getSocket().emit("addNotification", this.notification, this.id, (res) => {
+            this.$root.emitWithTimeout(REQUEST_TIMEOUT_MS, "addNotification", this.notification, this.id, (res) => {
                 this.$root.toastRes(res);
                 this.processing = false;
 
@@ -485,7 +487,7 @@ export default {
                 return;
             }
             this.processing = true;
-            this.$root.getSocket().emit("testNotification", this.notification, (res) => {
+            this.$root.emitWithTimeout(PROBE_TIMEOUT_MS, "testNotification", this.notification, (res) => {
                 this.$root.toastRes(res);
                 this.processing = false;
             });
@@ -500,7 +502,7 @@ export default {
                 return;
             }
             this.processing = true;
-            this.$root.getSocket().emit("deleteNotification", this.id, (res) => {
+            this.$root.emitWithTimeout(REQUEST_TIMEOUT_MS, "deleteNotification", this.id, (res) => {
                 this.$root.toastRes(res);
                 this.processing = false;
 

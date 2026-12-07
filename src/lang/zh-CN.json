@@ -1052,6 +1052,7 @@
     "Go back to home page.": "返回到首页。",
     "No tags found.": "未找到标签。",
     "Lost connection to the socket server.": "与 socket 服务器的连接丢失。",
+    "socketNoResponse": "服务器没有响应，连接可能已断开。请先确认更改是否已保存，再重试。",
     "Cannot connect to the socket server.": "无法连接到 socket 服务器。",
     "SIGNL4": "SIGNL4",
     "SIGNL4 Webhook URL": "SIGNL4 Webhook 地址",

@@ -84,6 +84,7 @@
 import Confirm from "./Confirm.vue";
 import GizmoButton from "./gizmo/GizmoButton.vue";
 import GizmoDialog from "./gizmo/GizmoDialog.vue";
+import { PROBE_TIMEOUT_MS, REQUEST_TIMEOUT_MS } from "../socket-request-timeouts.ts";
 
 interface DockerHostDraft {
     dockerDaemon: string;
@@ -99,6 +100,7 @@ interface SocketResult {
 }
 
 interface DockerHostRoot {
+    emitWithTimeout: (timeout: number, event: string, ...args: unknown[]) => void;
     dockerHostList: DockerHostDraft[];
     getSocket: () => {
         emit: (event: string, ...args: unknown[]) => void;
@@ -167,7 +169,7 @@ export default {
             }
             this.processing = true;
             const root = this.$root as unknown as DockerHostRoot;
-            root.getSocket().emit("addDockerHost", this.dockerHost, this.id, (res: SocketResult) => {
+            root.emitWithTimeout(REQUEST_TIMEOUT_MS, "addDockerHost", this.dockerHost, this.id, (res: SocketResult) => {
                 root.toastRes(res);
                 this.processing = false;
                 if (res.ok) {
@@ -184,7 +186,7 @@ export default {
             }
             this.processing = true;
             const root = this.$root as unknown as DockerHostRoot;
-            root.getSocket().emit("testDockerHost", this.dockerHost, (res: SocketResult) => {
+            root.emitWithTimeout(PROBE_TIMEOUT_MS, "testDockerHost", this.dockerHost, (res: SocketResult) => {
                 root.toastRes(res);
                 this.processing = false;
             });
@@ -195,7 +197,7 @@ export default {
             }
             this.processing = true;
             const root = this.$root as unknown as DockerHostRoot;
-            root.getSocket().emit("deleteDockerHost", this.id, (res: SocketResult) => {
+            root.emitWithTimeout(REQUEST_TIMEOUT_MS, "deleteDockerHost", this.id, (res: SocketResult) => {
                 root.toastRes(res);
                 this.processing = false;
                 if (res.ok) {

@@ -144,6 +144,7 @@ import Tag from "./Tag.vue";
 import VueMultiselect from "vue-multiselect";
 import { colorOptions } from "../util-frontend";
 import { getMonitorRelativeURL } from "../util.ts";
+import { REQUEST_TIMEOUT_MS } from "../socket-request-timeouts.ts";
 
 export default {
     components: {
@@ -330,7 +331,7 @@ export default {
             if (this.tag.id == null) {
                 await this.addTagAsync(this.tag).then((res) => {
                     if (!res.ok) {
-                        this.$root.toastRes(res.msg);
+                        this.$root.toastRes(res);
                         editResult = false;
                     } else {
                         this.tag.id = res.tag.id;
@@ -340,6 +341,7 @@ export default {
             }
 
             if (!editResult) {
+                this.processing = false;
                 return;
             }
 
@@ -365,7 +367,7 @@ export default {
                     });
             }
 
-            this.$root.getSocket().emit("editTag", this.tag, (res) => {
+            this.$root.emitWithTimeout(REQUEST_TIMEOUT_MS, "editTag", this.tag, (res) => {
                 this.$root.toastRes(res);
                 this.processing = false;
 
@@ -436,7 +438,7 @@ export default {
          */
         addTagAsync(newTag) {
             return new Promise((resolve) => {
-                this.$root.getSocket().emit("addTag", newTag, resolve);
+                this.$root.emitWithTimeout(REQUEST_TIMEOUT_MS, "addTag", newTag, resolve);
             });
         },
 
@@ -447,7 +449,7 @@ export default {
          */
         deleteTagAsync(tagId) {
             return new Promise((resolve) => {
-                this.$root.getSocket().emit("deleteTag", tagId, resolve);
+                this.$root.emitWithTimeout(REQUEST_TIMEOUT_MS, "deleteTag", tagId, resolve);
             });
         },
 
@@ -460,7 +462,7 @@ export default {
          */
         addMonitorTagAsync(tagId, monitorId, value) {
             return new Promise((resolve) => {
-                this.$root.getSocket().emit("addMonitorTag", tagId, monitorId, value, resolve);
+                this.$root.emitWithTimeout(REQUEST_TIMEOUT_MS, "addMonitorTag", tagId, monitorId, value, resolve);
             });
         },
         /**
@@ -472,7 +474,7 @@ export default {
          */
         deleteMonitorTagAsync(tagId, monitorId, value) {
             return new Promise((resolve) => {
-                this.$root.getSocket().emit("deleteMonitorTag", tagId, monitorId, value, resolve);
+                this.$root.emitWithTimeout(REQUEST_TIMEOUT_MS, "deleteMonitorTag", tagId, monitorId, value, resolve);
             });
         },
     },

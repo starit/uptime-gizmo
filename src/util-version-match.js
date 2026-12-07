@@ -9,7 +9,7 @@
 // Frontend uses util-version-match.ts
 */
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.frontendBackendVersionsMatch = void 0;
+exports.serverVersionChanged = exports.frontendBackendVersionsMatch = void 0;
 const NIGHTLY_STAMP = /^(.*)-nightly-\d{14}$/;
 function frontendBackendVersionsMatch(backendVersion, frontendVersion) {
     if (!backendVersion) {
@@ -25,3 +25,7 @@ function frontendBackendVersionsMatch(backendVersion, frontendVersion) {
     return Boolean(stamped && stamped[1] === frontendVersion);
 }
 exports.frontendBackendVersionsMatch = frontendBackendVersionsMatch;
+function serverVersionChanged(lastKnown, reported) {
+    return Boolean(lastKnown) && Boolean(reported) && lastKnown !== reported;
+}
+exports.serverVersionChanged = serverVersionChanged;

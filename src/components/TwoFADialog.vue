@@ -110,6 +110,7 @@ import Confirm from "./Confirm.vue";
 import GizmoButton from "./gizmo/GizmoButton.vue";
 import GizmoDialog from "./gizmo/GizmoDialog.vue";
 import VueQrcode from "vue-qrcode";
+import { REQUEST_TIMEOUT_MS } from "../socket-request-timeouts.ts";
 
 interface SocketResult {
     msg: string;
@@ -121,6 +122,7 @@ interface SocketResult {
 
 interface TwoFARoot {
     getSocket: () => { emit: (event: string, ...args: unknown[]) => void };
+    emitWithTimeout: (timeout: number, event: string, ...args: unknown[]) => void;
     toastError: (message: string) => void;
     toastRes: (result: SocketResult) => void;
 }
@@ -187,7 +189,7 @@ export default {
             }
             this.processing = true;
             const root = this.$root as unknown as TwoFARoot;
-            root.getSocket().emit("prepare2FA", this.currentPassword, (res: SocketResult) => {
+            root.emitWithTimeout(REQUEST_TIMEOUT_MS, "prepare2FA", this.currentPassword, (res: SocketResult) => {
                 this.processing = false;
                 if (res.ok) {
                     this.uri = res.uri ?? null;
@@ -204,7 +206,7 @@ export default {
             }
             this.processing = true;
             const root = this.$root as unknown as TwoFARoot;
-            root.getSocket().emit("save2FA", this.currentPassword, (res: SocketResult) => {
+            root.emitWithTimeout(REQUEST_TIMEOUT_MS, "save2FA", this.currentPassword, (res: SocketResult) => {
                 this.processing = false;
                 if (res.ok) {
                     root.toastRes(res);
@@ -223,7 +225,7 @@ export default {
             }
             this.processing = true;
             const root = this.$root as unknown as TwoFARoot;
-            root.getSocket().emit("disable2FA", this.currentPassword, (res: SocketResult) => {
+            root.emitWithTimeout(REQUEST_TIMEOUT_MS, "disable2FA", this.currentPassword, (res: SocketResult) => {
                 this.processing = false;
                 if (res.ok) {
                     root.toastRes(res);
@@ -242,7 +244,7 @@ export default {
             }
             this.processing = true;
             const root = this.$root as unknown as TwoFARoot;
-            root.getSocket().emit("verifyToken", this.token, this.currentPassword, (res: SocketResult) => {
+            root.emitWithTimeout(REQUEST_TIMEOUT_MS, "verifyToken", this.token, this.currentPassword, (res: SocketResult) => {
                 this.processing = false;
                 if (res.ok) {
                     this.tokenValid = Boolean(res.valid);
