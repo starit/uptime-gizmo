@@ -12,7 +12,7 @@
 </template>
 
 <script>
-import { safeTagColor } from "../../tag-color.js";
+import { safeTagColor } from "../../tag-color.ts";
 
 export default {
     props: {

@@ -545,7 +545,7 @@ import {
     monitorSearchHaystack,
     monitorTargetLabel,
     monitorTypeLabel,
-} from "../monitor-identity.js";
+} from "../monitor-identity.ts";
 import { getMonitorRelativeURL } from "../util.ts";
 
 const LAYOUT_STORAGE_KEY = "monitorInventoryLayout";

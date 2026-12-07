@@ -631,6 +631,9 @@
     .gizmo-dialog__description:not(:last-child) { margin-bottom: 0.75rem; }
 
     .gizmo-form-stack { display: grid; gap: 1rem; }
+    /* Grid items default to min-width: auto, so one unbroken value (a monitor
+       name, a URL) widened the whole form past its dialog on a phone. */
+    .gizmo-form-stack > * { min-width: 0; }
     .gizmo-dialog-copy { margin: 0; color: var(--color-text-muted); }
     .gizmo-dialog-field-row { display: flex; align-items: center; gap: 1rem; }
     .gizmo-dialog-field-row__primary { min-width: 0; flex: 1 1 auto; }
@@ -921,7 +924,8 @@
     .gizmo-input-group > :last-child { border-start-end-radius: var(--radius-sm); border-end-end-radius: var(--radius-sm); }
     .gizmo-input-group__text { display: inline-flex; align-items: center; padding: 0.5rem 0.75rem; border: 1px solid var(--color-border); background: var(--color-surface-subtle); color: var(--color-text-muted); font-size: 0.875rem; }
     .gizmo-list-group { display: grid; overflow: hidden; padding: 0; border: 1px solid var(--color-border); border-radius: var(--radius-sm); background: var(--color-surface); list-style: none; }
-    .gizmo-list-group__item { padding: 0.625rem 0.75rem; border-bottom: 1px solid var(--color-border); }
+    /* min-width: 0 lets a grid row shrink below an unbroken name so it wraps instead of being clipped. */
+    .gizmo-list-group__item { min-width: 0; padding: 0.625rem 0.75rem; border-bottom: 1px solid var(--color-border); }
     .gizmo-list-group__item:last-child { border-bottom: 0; }
     .gizmo-action-group { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
     .gizmo-choice-input { position: absolute; opacity: 0; pointer-events: none; }

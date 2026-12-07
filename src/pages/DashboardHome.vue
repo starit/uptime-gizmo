@@ -89,7 +89,7 @@
                             :key="index"
                             :class="{ 'gizmo-mobile-event-row': $root.windowWidth <= 550 }"
                         >
-                            <td v-if="showGroupColumn">
+                            <td v-if="showGroupColumn" class="group-column">
                                 <router-link
                                     v-if="getGroupName(beat.monitorID)"
                                     :to="`/dashboard/${getGroupId(beat.monitorID)}`"
@@ -524,6 +524,15 @@ export default {
 .heartbeat-msg {
     overflow-wrap: anywhere;
     white-space: normal;
+}
+
+/* Same for names: in an auto-layout table a cell's longest word is its
+   minimum width, so one unbroken monitor name took most of the row, crushed
+   the message column and put a horizontal scroll inside the panel. Dates and
+   status badges keep normal wrapping. */
+td.group-column,
+td.name-column {
+    overflow-wrap: anywhere;
 }
 
 .gizmo-pagination {

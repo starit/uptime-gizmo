@@ -1,5 +1,26 @@
+/**
+ * src modules compiled by tsconfig-backend.json: each has a .ts source the
+ * frontend imports and a CommonJS .js build the backend requires.
+ */
+const SHARED_COMMONJS_BUILDS = [
+    "util",
+    "badge-constants",
+    "llm-providers",
+    "util-version-match",
+    "tag-color",
+    "monitor-identity",
+];
+
 module.exports = {
-    ignorePatterns: ["test/*.js", "server/modules/*", "src/util.js", "src/llm-providers.js"],
+    ignorePatterns: [
+        "test/*.js",
+        "server/modules/*",
+        "src/util.js",
+        "src/llm-providers.js",
+        "src/util-version-match.js",
+        "src/tag-color.js",
+        "src/monitor-identity.js",
+    ],
     root: true,
     env: {
         browser: true,
@@ -98,23 +119,24 @@ module.exports = {
         "jsdoc/require-param-description": "warn",
     },
     overrides: [
-        // src/util and src/badge-constants each ship a committed CommonJS build
-        // for the backend next to the TypeScript source. Vite resolves ".js"
-        // before ".ts", so an extensionless import hands the frontend a module
-        // with no ESM named exports. Production builds resolve it differently
-        // and stay green, so only the dev server breaks - hence a lint rule.
+        // Shared modules in src ship a committed CommonJS build for the backend
+        // next to the TypeScript source. Vite resolves ".js" before ".ts", so an
+        // extensionless import - or one naming the ".js" build - hands the
+        // frontend a module with no ESM named exports. Production builds convert
+        // CommonJS and stay green, so only the dev server breaks - hence a lint
+        // rule. Add a module here when you add it to tsconfig-backend.json.
         {
-            files: ["src/**/*.vue", "src/**/*.ts"],
-            excludedFiles: ["src/util.ts", "src/badge-constants.ts"],
+            files: ["src/**/*.vue", "src/**/*.ts", "src/**/*.js"],
+            excludedFiles: [...SHARED_COMMONJS_BUILDS.map((name) => `src/${name}.*`)],
             rules: {
                 "no-restricted-imports": [
                     "error",
                     {
                         patterns: [
                             {
-                                group: ["**/util", "**/badge-constants"],
+                                group: SHARED_COMMONJS_BUILDS.flatMap((name) => [`**/${name}`, `**/${name}.js`]),
                                 message:
-                                    "Name the .ts source explicitly (e.g. \"../util.ts\"). Without the extension Vite resolves to the CommonJS build meant for the backend.",
+                                    'Name the .ts source explicitly (e.g. "../util.ts"). The .js file, and an extensionless import, resolve to the CommonJS build meant for the backend.',
                             },
                         ],
                     },

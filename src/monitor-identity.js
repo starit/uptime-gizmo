@@ -1,12 +1,15 @@
-/* eslint-disable camelcase */
 "use strict";
-
-/**
- * Compact, secret-safe identity helpers for the monitor inventory.
- * The detail page can show richer copy; this list only needs enough to tell
- * types apart and to search without putting passwords on the screen.
- */
-
+/*!
+// Monitor inventory identity helpers shared by frontend and backend tests.
+//
+// DO NOT MODIFY monitor-identity.js!
+// Need to run "pnpm run tsc" to compile if there are any changes.
+//
+// Node uses the compiled file monitor-identity.js
+// Frontend uses monitor-identity.ts
+*/
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.hasPingSample = exports.hasCheckInterval = exports.isMonitorActive = exports.monitorSearchHaystack = exports.monitorTargetLabel = exports.monitorTypeLabel = exports.redactSecret = void 0;
 const SENSITIVE_PARAMETER_NAMES = new Set([
     "access_token",
     "apikey",
@@ -18,44 +21,20 @@ const SENSITIVE_PARAMETER_NAMES = new Set([
     "secret",
     "token",
 ]);
-
-/**
- * Redact key/value credentials from non-URL connection strings.
- * @param {string} text connection string
- * @returns {string} redacted connection string
- */
 function redactConnectionStringValues(text) {
-    return text.replaceAll(
-        /(\b(?:password|passwd|pwd|access\s*token|access_token|accesstoken|api\s*key|api_key|apikey|secret|token)\s*=\s*)(?:\{(?:[^}]|}})*\}|"(?:[^"]|"")*"|'(?:[^']|'')*'|[^;]*)(?=;|$)/gi,
-        "$1******"
-    );
+    return text.replace(/(\b(?:password|passwd|pwd|access\s*token|access_token|accesstoken|api\s*key|api_key|apikey|secret|token)\s*=\s*)(?:\{(?:[^}]|}})*\}|"(?:[^"]|"")*"|'(?:[^']|'')*'|[^;]*)(?=;|$)/gi, "$1******");
 }
-
-/**
- * Redact userinfo in URL-like values whose leading wrapper prevents WHATWG URL
- * from recognizing it, for example jdbc:postgresql://user:password@host/db.
- * @param {string} text URL-like value
- * @returns {string} redacted value
- */
 function redactURLUserInfo(text) {
-    return text.replaceAll(/:([^:@/]+)@/g, ":******@");
+    return text.replace(/:([^:@/]+)@/g, ":******@");
 }
-
-/**
- * Hide credentials in URLs and SQL-style connection strings.
- * @param {unknown} value URL or connection string
- * @returns {string} Displayable value
- */
 function redactSecret(value) {
     if (value == null) {
         return "";
     }
-
     const text = String(value);
     if (text === "") {
         return "";
     }
-
     try {
         const parsed = new URL(text);
         if (parsed.password !== "") {
@@ -68,19 +47,12 @@ function redactSecret(value) {
         }
         const redactedURL = redactURLUserInfo(parsed.toString());
         return /^jdbc:/i.test(text) ? redactConnectionStringValues(redactedURL) : redactedURL;
-    } catch {
-        // Connection-string values may be unquoted, quoted, or wrapped in
-        // braces. If an unfamiliar unquoted form has no semicolon delimiter,
-        // masking the remainder is preferable to displaying part of a secret.
+    }
+    catch (_a) {
         return redactURLUserInfo(redactConnectionStringValues(text));
     }
 }
-
-/**
- * @param {string} hostname Host or empty
- * @param {unknown} port Port or empty
- * @returns {string} host or host:port
- */
+exports.redactSecret = redactSecret;
 function hostPort(hostname, port) {
     if (!hostname) {
         return "";
@@ -90,12 +62,6 @@ function hostPort(hostname, port) {
     }
     return `${hostname}:${port}`;
 }
-
-/**
- * @param {unknown} value Long id or address
- * @param {number} head Characters to keep at the start
- * @returns {string} Possibly shortened value
- */
 function shorten(value, head = 10) {
     const text = value == null ? "" : String(value);
     if (text.length <= head + 5) {
@@ -103,11 +69,6 @@ function shorten(value, head = 10) {
     }
     return `${text.slice(0, head)}…${text.slice(-4)}`;
 }
-
-/**
- * @param {unknown} list Array of hosts or URLs
- * @returns {string} First item, plus a remainder count
- */
 function firstOfList(list) {
     if (!Array.isArray(list) || list.length === 0) {
         return "";
@@ -118,14 +79,6 @@ function firstOfList(list) {
     }
     return `${first} +${list.length - 1}`;
 }
-
-/**
- * Friendly type name. Unknown ids stay as the raw type so a new monitor kind
- * still has a label.
- * @param {string} type Monitor type id
- * @param {(key: string) => string} t i18n function
- * @returns {string} Label
- */
 function monitorTypeLabel(type, t = (key) => key) {
     switch (type) {
         case "http":
@@ -206,24 +159,11 @@ function monitorTypeLabel(type, t = (key) => key) {
             return type || "";
     }
 }
-
-/**
- * Compact target line for one monitor. Secrets are stripped. The type name is
- * shown separately, so this is only the endpoint, model, address, or child
- * count.
- * @param {object} monitor Monitor row
- * @param {object} context Extra labels the list already knows
- * @param {number} context.childCount Group child count
- * @param {string} context.networkName Web3 network name
- * @param {string} context.llmModel Resolved LLM model
- * @param {string} context.llmTarget Credential name or redacted URL
- * @returns {string} Target, or empty
- */
+exports.monitorTypeLabel = monitorTypeLabel;
 function monitorTargetLabel(monitor, context = {}) {
     if (!monitor) {
         return "";
     }
-
     switch (monitor.type) {
         case "http":
         case "keyword":
@@ -245,10 +185,7 @@ function monitorTargetLabel(monitor, context = {}) {
                 .filter(Boolean)
                 .join(" ");
         case "globalping":
-            return [
-                monitor.subtype === "http" ? redactSecret(monitor.url) : monitor.hostname,
-                monitor.location,
-            ]
+            return [monitor.subtype === "http" ? redactSecret(monitor.url) : monitor.hostname, monitor.location]
                 .filter(Boolean)
                 .join(" · ");
         case "docker":
@@ -305,20 +242,11 @@ function monitorTargetLabel(monitor, context = {}) {
             return redactSecret(monitor.url) || monitor.hostname || "";
     }
 }
-
-/**
- * Search blob for one monitor. Includes the displayed target so operators can
- * find a host after the raw URL with a password has been redacted.
- * @param {object} monitor Monitor row
- * @param {object} context Same context as monitorTargetLabel
- * @param {Function} t i18n function
- * @returns {string} Lowercased haystack
- */
+exports.monitorTargetLabel = monitorTargetLabel;
 function monitorSearchHaystack(monitor, context = {}, t = (key) => key) {
     if (!monitor) {
         return "";
     }
-
     const tags = Array.isArray(monitor.tags) ? monitor.tags : [];
     const parts = [
         monitor.name,
@@ -337,36 +265,20 @@ function monitorSearchHaystack(monitor, context = {}, t = (key) => key) {
         monitor.kafkaProducerTopic,
         ...tags.map((tag) => `${tag.name || ""} ${tag.value || ""}`),
     ];
-
     return parts.filter(Boolean).join(" ").toLowerCase();
 }
-
-/**
- * @param {object} monitor Monitor row
- * @returns {boolean} Whether the monitor itself is running
- */
+exports.monitorSearchHaystack = monitorSearchHaystack;
 function isMonitorActive(monitor) {
-    return Boolean(monitor?.active);
+    return Boolean(monitor === null || monitor === void 0 ? void 0 : monitor.active);
 }
-
-/**
- * Groups have no check interval. Interval 0 is a real value and must show.
- * @param {object} monitor Monitor row
- * @returns {boolean} Whether to show the interval column
- */
+exports.isMonitorActive = isMonitorActive;
 function hasCheckInterval(monitor) {
     if (!monitor || monitor.type === "group") {
         return false;
     }
     return typeof monitor.interval === "number";
 }
-
-/**
- * Latency is only meaningful on types that measure a round trip.
- * @param {object} monitor Monitor row
- * @param {object|null} beat Last heartbeat
- * @returns {boolean} Whether to show ping ms
- */
+exports.hasCheckInterval = hasCheckInterval;
 function hasPingSample(monitor, beat) {
     if (!monitor || !beat || typeof beat.ping !== "number") {
         return false;
@@ -376,13 +288,4 @@ function hasPingSample(monitor, beat) {
     }
     return true;
 }
-
-module.exports = {
-    redactSecret,
-    monitorTypeLabel,
-    monitorTargetLabel,
-    monitorSearchHaystack,
-    isMonitorActive,
-    hasCheckInterval,
-    hasPingSample,
-};
+exports.hasPingSample = hasPingSample;

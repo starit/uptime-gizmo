@@ -5,5 +5,12 @@
         "allowSyntheticDefaultImports": true,
         "skipLibCheck": true
     },
-    "files": ["./src/util.ts", "./src/badge-constants.ts", "./src/llm-providers.ts"]
+    "files": [
+        "./src/util.ts",
+        "./src/badge-constants.ts",
+        "./src/llm-providers.ts",
+        "./src/util-version-match.ts",
+        "./src/tag-color.ts",
+        "./src/monitor-identity.ts"
+    ]
 }

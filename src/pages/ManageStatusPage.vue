@@ -154,6 +154,11 @@ export default {
     .info {
         flex: 1 1 auto;
 
+        /* Let a long title or slug wrap instead of pushing the delete button
+           off the screen. */
+        min-width: 0;
+        overflow-wrap: anywhere;
+
         .title {
             font-weight: var(--weight-bold);
         font-size: 1.1rem;
@@ -180,6 +185,12 @@ export default {
 
 @media (max-width: 770px) {
     .item {
+        /* Give the title the room on a phone; 70px of logo left it a column. */
+        .logo {
+            width: 48px;
+            height: 48px;
+        }
+
         .actions {
             visibility: visible;
 

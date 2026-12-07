@@ -376,9 +376,17 @@ export default {
     font-weight: var(--weight-semibold);
     letter-spacing: -0.01em;
 
+    /* The name is an inline-block, which is never narrower than its longest
+       word; the card clips, so an unbroken name was cut off mid-character. */
+    overflow-wrap: anywhere;
+
     span {
         display: inline-block;
         min-width: 15px;
+
+        /* In edit mode the name is contenteditable, and the browser's own
+           stylesheet resets overflow-wrap there; the cap keeps it inside. */
+        max-width: 100%;
     }
 }
 
@@ -388,6 +396,13 @@ export default {
     flex-wrap: wrap;
     gap: 0.25rem;
     margin-top: 0.25rem;
+
+    /* Let a tag longer than the card ellipsize inside its chip instead of
+       being cut off at the card's edge. */
+    > div {
+        min-width: 0;
+        max-width: 100%;
+    }
 }
 
 .no-monitor-msg {

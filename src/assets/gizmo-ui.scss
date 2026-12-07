@@ -26,6 +26,15 @@ body {
     color: var(--color-text);
     font-size: 1rem;
     text-rendering: optimizeLegibility;
+
+    /*
+     * Names, URLs and messages come from users and can be one unbroken string.
+     * Break such a word only where it would otherwise run past its box, so a
+     * phone never gains a horizontal scroll and ordinary text is untouched.
+     * Flex children still need min-width: 0 (or overflow-wrap: anywhere) to
+     * shrink below their longest word; see the list rows that set it.
+     */
+    overflow-wrap: break-word;
 }
 
 #app {

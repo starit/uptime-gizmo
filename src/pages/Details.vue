@@ -441,7 +441,7 @@ const PingChart = defineAsyncComponent(() => import("../components/PingChart.vue
 import Tag from "../components/Tag.vue";
 import CertificateInfo from "../components/CertificateInfo.vue";
 import { getMonitorRelativeURL } from "../util.ts";
-import { redactSecret } from "../monitor-identity.js";
+import { redactSecret } from "../monitor-identity.ts";
 import DOMPurify from "dompurify";
 import { marked } from "marked";
 import { getResBaseURL, timeDurationFormatter } from "../util-frontend";
@@ -964,6 +964,10 @@ export default {
     align-items: baseline;
     gap: 0.5rem;
     letter-spacing: -0.035em;
+
+    /* The name is a flex item; without this an unbroken name pushes the id
+       and the whole page sideways on a phone. */
+    overflow-wrap: anywhere;
 }
 
 @media (max-width: 550px) {

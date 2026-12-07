@@ -6,7 +6,7 @@ import dayjs from "dayjs";
 import mitt from "mitt";
 
 import { DOWN, MAINTENANCE, PENDING, UP } from "../util.ts";
-import { frontendBackendVersionsMatch } from "../util-version-match.js";
+import { frontendBackendVersionsMatch } from "../util-version-match.ts";
 import {
     getDevContainerServerHostname,
     isDevContainer,

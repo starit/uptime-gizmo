@@ -1,19 +1,16 @@
-/*
- * Nightly images rewrite package.json after dist is already compiled, so the
- * backend is `<frontend>-nightly-YYYYMMDDHHmmss` while the UI still has
- * `<frontend>`. That pair is the same build. Any other difference is mixed
- * dist and server.
- */
-
-/** @type {RegExp} */
+"use strict";
+/*!
+// Frontend/backend build-version comparison.
+//
+// DO NOT MODIFY util-version-match.js!
+// Need to run "pnpm run tsc" to compile if there are any changes.
+//
+// Backend uses the compiled file util-version-match.js
+// Frontend uses util-version-match.ts
+*/
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.frontendBackendVersionsMatch = void 0;
 const NIGHTLY_STAMP = /^(.*)-nightly-\d{14}$/;
-
-/**
- * Whether About should treat frontend and backend as the same build.
- * @param {unknown} backendVersion From the server info payload
- * @param {unknown} frontendVersion Baked in at `pnpm run build`
- * @returns {boolean} Same build?
- */
 function frontendBackendVersionsMatch(backendVersion, frontendVersion) {
     if (!backendVersion) {
         return true;
@@ -27,7 +24,4 @@ function frontendBackendVersionsMatch(backendVersion, frontendVersion) {
     const stamped = backendVersion.match(NIGHTLY_STAMP);
     return Boolean(stamped && stamped[1] === frontendVersion);
 }
-
-module.exports = {
-    frontendBackendVersionsMatch,
-};
+exports.frontendBackendVersionsMatch = frontendBackendVersionsMatch;

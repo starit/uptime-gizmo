@@ -224,6 +224,11 @@ export default {
         gap: 0.75rem;
         align-items: center;
 
+        /* On a phone the row is a column aligned to the start, so the title
+           sets this box's width; cap it and let the title wrap. */
+        min-width: 0;
+        max-width: 100%;
+
         .circle {
             width: 1.5rem;
             height: 1.5rem;
@@ -231,6 +236,9 @@ export default {
         }
 
         .info {
+            min-width: 0;
+            overflow-wrap: anywhere;
+
             .title {
                 font-weight: var(--weight-bold);
                 font-size: 1.1rem;
@@ -247,8 +255,13 @@ export default {
         gap: 0.5rem;
         flex-direction: row-reverse;
 
+        /* A phone stacks the row and aligns it to the start, so this box takes
+           its content's width: 310px is wider than a 320px screen's column. */
+        max-width: 100%;
+
         .gizmo-action-group {
             width: 310px;
+            max-width: 100%;
         }
     }
 }

@@ -189,6 +189,21 @@ export default {
     flex-wrap: nowrap;
     align-items: center;
     gap: 0.25rem;
+
+    /* ...but never wider than the row. One tag longer than the row is the
+       exception to "never squeezed": it ellipsizes inside its own chip. */
+    max-width: 100%;
+
+    > :deep(.gizmo-tag) {
+        min-width: 0;
+    }
+
+    /* On a phone the row is already stacked, so a second chip goes onto the
+       next line whole rather than shrinking to its first letter. Card mode
+       keeps its single clipped line (MonitorInventory.vue). */
+    @media (max-width: 767.98px) {
+        flex-wrap: wrap;
+    }
 }
 
 .tag-overflow {

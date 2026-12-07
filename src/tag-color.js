@@ -1,44 +1,29 @@
 "use strict";
-
-const DEFAULT_TAG_COLOR = "var(--color-tag-default)";
-const DEFAULT_TAG_HEX_COLOR = "#4B5563";
-const TAG_COLOR_PATTERN = /^#(?:[\da-f]{3}|[\da-f]{6})$/i;
-
-/**
- * Whether a value is a supported tag color rather than an arbitrary CSS value.
- * @param {unknown} value Candidate color
- * @returns {boolean} true for #RGB or #RRGGBB
- */
+/*!
+// Tag color rules shared by frontend and backend.
+//
+// DO NOT MODIFY tag-color.js!
+// Need to run "pnpm run tsc" to compile if there are any changes.
+//
+// Backend uses the compiled file tag-color.js
+// Frontend uses tag-color.ts
+*/
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.safeTagColor = exports.validateTagColor = exports.isValidTagColor = exports.TAG_COLOR_PATTERN = exports.DEFAULT_TAG_HEX_COLOR = exports.DEFAULT_TAG_COLOR = void 0;
+exports.DEFAULT_TAG_COLOR = "var(--color-tag-default)";
+exports.DEFAULT_TAG_HEX_COLOR = "#4B5563";
+exports.TAG_COLOR_PATTERN = /^#(?:[\da-f]{3}|[\da-f]{6})$/i;
 function isValidTagColor(value) {
-    return typeof value === "string" && TAG_COLOR_PATTERN.test(value);
+    return typeof value === "string" && exports.TAG_COLOR_PATTERN.test(value);
 }
-
-/**
- * Reject a tag color before it can be persisted.
- * @param {unknown} value Candidate color
- * @returns {void}
- * @throws {Error} when the value is not a supported hex color
- */
+exports.isValidTagColor = isValidTagColor;
 function validateTagColor(value) {
     if (!isValidTagColor(value)) {
         throw new Error("Tag color must be a hexadecimal color in #RGB or #RRGGBB format");
     }
 }
-
-/**
- * Keep legacy or externally-written invalid values out of inline CSS.
- * @param {unknown} value Stored tag color
- * @returns {string} Safe CSS color
- */
+exports.validateTagColor = validateTagColor;
 function safeTagColor(value) {
-    return isValidTagColor(value) ? value : DEFAULT_TAG_COLOR;
+    return isValidTagColor(value) ? value : exports.DEFAULT_TAG_COLOR;
 }
-
-module.exports = {
-    DEFAULT_TAG_COLOR,
-    DEFAULT_TAG_HEX_COLOR,
-    TAG_COLOR_PATTERN,
-    isValidTagColor,
-    safeTagColor,
-    validateTagColor,
-};
+exports.safeTagColor = safeTagColor;

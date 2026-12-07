@@ -311,7 +311,15 @@ export default {
         gap: 0.75rem;
         align-items: center;
 
+        /* On a phone the row is a column aligned to the start, so the title
+           sets this box's width; cap it and let the title wrap. */
+        min-width: 0;
+        max-width: 100%;
+
         .info {
+            min-width: 0;
+            overflow-wrap: anywhere;
+
             .title {
                 font-weight: var(--weight-bold);
                 font-size: 1.25rem;

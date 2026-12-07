@@ -497,5 +497,12 @@ export default {
     &:hover {
         background-color: var(--color-surface-hover);
     }
+
+    /* Wrap a long monitor name rather than pushing the remove button out of
+       the dialog. */
+    > span {
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
 }
 </style>
