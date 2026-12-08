@@ -144,7 +144,7 @@ import Tag from "./Tag.vue";
 import VueMultiselect from "vue-multiselect";
 import { colorOptions } from "../util-frontend";
 import { getMonitorRelativeURL } from "../util.ts";
-import { REQUEST_TIMEOUT_MS } from "../socket-request-timeouts.ts";
+import { REQUEST_TIMEOUT_MS } from "../socket-requests.ts";
 
 export default {
     components: {
@@ -345,26 +345,28 @@ export default {
                 return;
             }
 
-            for (let addId of this.addingMonitor) {
-                await this.addMonitorTagAsync(this.tag.id, addId, "").then((res) => {
-                    if (!res.ok) {
-                        this.$root.toastError(res.msg);
-                        editResult = false;
+            const monitorTagChanges = [
+                ...this.addingMonitor.map((monitorId) => () => this.addMonitorTagAsync(this.tag.id, monitorId, "")),
+                ...this.removingMonitor.flatMap((monitorId) =>
+                    (this.monitors.find((monitor) => monitor.id === monitorId)?.tags ?? []).map(
+                        (monitorTag) => () => this.deleteMonitorTagAsync(this.tag.id, monitorId, monitorTag.value)
+                    )
+                ),
+            ];
+            // Awaited one by one, so every failure is known before editTag
+            // decides whether to close the dialog.
+            for (const change of monitorTagChanges) {
+                const res = await change();
+                if (!res.ok) {
+                    this.$root.toastError(res.msg);
+                    editResult = false;
+                    if (res.noReply) {
+                        // The connection is gone: each further request would
+                        // only wait out its own timeout.
+                        this.processing = false;
+                        return;
                     }
-                });
-            }
-
-            for (let removeId of this.removingMonitor) {
-                this.monitors
-                    .find((monitor) => monitor.id === removeId)
-                    ?.tags.forEach(async (monitorTag) => {
-                        await this.deleteMonitorTagAsync(this.tag.id, removeId, monitorTag.value).then((res) => {
-                            if (!res.ok) {
-                                this.$root.toastError(res.msg);
-                                editResult = false;
-                            }
-                        });
-                    });
+                }
             }
 
             this.$root.emitWithTimeout(REQUEST_TIMEOUT_MS, "editTag", this.tag, (res) => {

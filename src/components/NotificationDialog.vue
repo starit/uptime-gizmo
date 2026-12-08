@@ -127,8 +127,7 @@ import NotificationFormList from "./notifications";
 import NotificationFormHost from "./NotificationFormHost.vue";
 import GizmoButton from "./gizmo/GizmoButton.vue";
 import GizmoDialog from "./gizmo/GizmoDialog.vue";
-import { PROBE_TIMEOUT_MS, REQUEST_TIMEOUT_MS } from "../socket-request-timeouts.ts";
-
+import { PROBE_TIMEOUT_MS, REQUEST_TIMEOUT_MS, findUnansweredCreate } from "../socket-requests.ts";
 
 export default {
     components: {
@@ -143,6 +142,7 @@ export default {
             open: false,
             processing: false,
             id: null,
+            unansweredCreateIds: null, // See findUnansweredCreate()
             notification: {
                 name: "",
                 /** @type { null | keyof NotificationFormList } */
@@ -423,6 +423,7 @@ export default {
             if (this.processing) {
                 return;
             }
+            this.unansweredCreateIds = null;
             if (notificationID) {
                 this.id = notificationID;
 
@@ -463,15 +464,24 @@ export default {
                 return;
             }
             this.processing = true;
+            const list = this.$root.notificationList;
+            const creating = !this.id || this.unansweredCreateIds !== null;
+            if (this.unansweredCreateIds) {
+                this.id = findUnansweredCreate(list, this.unansweredCreateIds, (n) => n.name === this.notification.name);
+            }
+            const knownIds = list.map((n) => n.id);
             this.$root.emitWithTimeout(REQUEST_TIMEOUT_MS, "addNotification", this.notification, this.id, (res) => {
                 this.$root.toastRes(res);
                 this.processing = false;
+                if (res.noReply && creating) {
+                    this.unansweredCreateIds ??= knownIds;
+                }
 
                 if (res.ok) {
                     this.open = false;
 
                     // Emit added event, doesn't emit edit.
-                    if (!this.id) {
+                    if (creating) {
                         this.$emit("added", res.id);
                     }
                 }

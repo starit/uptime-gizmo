@@ -81,7 +81,7 @@
 import Confirm from "./Confirm.vue";
 import GizmoButton from "./gizmo/GizmoButton.vue";
 import GizmoDialog from "./gizmo/GizmoDialog.vue";
-import { REQUEST_TIMEOUT_MS } from "../socket-request-timeouts.ts";
+import { REQUEST_TIMEOUT_MS } from "../socket-requests.ts";
 
 export default {
     name: "IncidentManageModal",

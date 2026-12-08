@@ -84,7 +84,7 @@
 import Confirm from "./Confirm.vue";
 import GizmoButton from "./gizmo/GizmoButton.vue";
 import GizmoDialog from "./gizmo/GizmoDialog.vue";
-import { PROBE_TIMEOUT_MS, REQUEST_TIMEOUT_MS } from "../socket-request-timeouts.ts";
+import { PROBE_TIMEOUT_MS, REQUEST_TIMEOUT_MS, findUnansweredCreate, type EmitWithTimeout } from "../socket-requests.ts";
 
 interface DockerHostDraft {
     dockerDaemon: string;
@@ -96,11 +96,12 @@ interface DockerHostDraft {
 interface SocketResult {
     id?: number;
     msg: string;
+    noReply?: boolean;
     ok: boolean;
 }
 
 interface DockerHostRoot {
-    emitWithTimeout: (timeout: number, event: string, ...args: unknown[]) => void;
+    emitWithTimeout: EmitWithTimeout;
     dockerHostList: DockerHostDraft[];
     getSocket: () => {
         emit: (event: string, ...args: unknown[]) => void;
@@ -125,6 +126,7 @@ export default {
             open: false,
             processing: false,
             id: null as number | null,
+            unansweredCreateIds: null as unknown[] | null, // See findUnansweredCreate()
             connectionTypes: ["socket", "tcp"],
             dockerHost: {
                 name: "",
@@ -144,6 +146,7 @@ export default {
             if (this.processing) {
                 return;
             }
+            this.unansweredCreateIds = null;
             if (dockerHostID) {
                 const root = this.$root as unknown as DockerHostRoot;
                 const dockerHost = root.dockerHostList.find((item) => item.id === dockerHostID);
@@ -169,12 +172,21 @@ export default {
             }
             this.processing = true;
             const root = this.$root as unknown as DockerHostRoot;
+            const list = root.dockerHostList;
+            const creating = !this.id || this.unansweredCreateIds !== null;
+            if (this.unansweredCreateIds) {
+                this.id = findUnansweredCreate(list, this.unansweredCreateIds, (item) => item.name === this.dockerHost.name);
+            }
+            const knownIds = list.map((item) => item.id);
             root.emitWithTimeout(REQUEST_TIMEOUT_MS, "addDockerHost", this.dockerHost, this.id, (res: SocketResult) => {
                 root.toastRes(res);
                 this.processing = false;
+                if (res.noReply && creating) {
+                    this.unansweredCreateIds ??= knownIds;
+                }
                 if (res.ok) {
                     this.open = false;
-                    if (!this.id) {
+                    if (creating) {
                         this.$emit("added", res.id);
                     }
                 }

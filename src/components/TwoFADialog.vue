@@ -110,7 +110,7 @@ import Confirm from "./Confirm.vue";
 import GizmoButton from "./gizmo/GizmoButton.vue";
 import GizmoDialog from "./gizmo/GizmoDialog.vue";
 import VueQrcode from "vue-qrcode";
-import { REQUEST_TIMEOUT_MS } from "../socket-request-timeouts.ts";
+import { REQUEST_TIMEOUT_MS, type EmitWithTimeout } from "../socket-requests.ts";
 
 interface SocketResult {
     msg: string;
@@ -122,7 +122,7 @@ interface SocketResult {
 
 interface TwoFARoot {
     getSocket: () => { emit: (event: string, ...args: unknown[]) => void };
-    emitWithTimeout: (timeout: number, event: string, ...args: unknown[]) => void;
+    emitWithTimeout: EmitWithTimeout;
     toastError: (message: string) => void;
     toastRes: (result: SocketResult) => void;
 }

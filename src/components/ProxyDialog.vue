@@ -126,7 +126,7 @@
 import Confirm from "./Confirm.vue";
 import GizmoButton from "./gizmo/GizmoButton.vue";
 import GizmoDialog from "./gizmo/GizmoDialog.vue";
-import { REQUEST_TIMEOUT_MS } from "../socket-request-timeouts.ts";
+import { REQUEST_TIMEOUT_MS, findUnansweredCreate, type EmitWithTimeout } from "../socket-requests.ts";
 
 interface ProxyDraft {
     active: boolean;
@@ -144,12 +144,13 @@ interface ProxyDraft {
 interface SocketResult {
     id?: number;
     msg: string;
+    noReply?: boolean;
     ok: boolean;
 }
 
 interface ProxyRoot {
     getSocket: () => { emit: (event: string, ...args: unknown[]) => void };
-    emitWithTimeout: (timeout: number, event: string, ...args: unknown[]) => void;
+    emitWithTimeout: EmitWithTimeout;
     proxyList: ProxyDraft[];
     toastRes: (result: SocketResult) => void;
 }
@@ -170,6 +171,7 @@ export default {
             open: false,
             processing: false,
             id: null as number | null,
+            unansweredCreateIds: null as unknown[] | null, // See findUnansweredCreate()
             proxy: {
                 protocol: "https",
                 host: null,
@@ -194,6 +196,7 @@ export default {
             if (this.processing) {
                 return;
             }
+            this.unansweredCreateIds = null;
             if (proxyID) {
                 const root = this.$root as unknown as ProxyRoot;
                 const proxy = root.proxyList.find((item) => item.id === proxyID);
@@ -218,6 +221,7 @@ export default {
                 return;
             }
             this.id = null;
+            this.unansweredCreateIds = null;
             this.proxy = {
                 protocol: proxy.protocol,
                 host: proxy.host,
@@ -250,12 +254,22 @@ export default {
             }
             this.processing = true;
             const root = this.$root as unknown as ProxyRoot;
+            const list = root.proxyList;
+            const creating = !this.id || this.unansweredCreateIds !== null;
+            if (this.unansweredCreateIds) {
+                this.id = findUnansweredCreate(list, this.unansweredCreateIds, (item) =>
+                    item.protocol === this.proxy.protocol && item.host === this.proxy.host && item.port === this.proxy.port);
+            }
+            const knownIds = list.map((item) => item.id);
             root.emitWithTimeout(REQUEST_TIMEOUT_MS, "addProxy", this.proxy, this.id, (res: SocketResult) => {
                 root.toastRes(res);
                 this.processing = false;
+                if (res.noReply && creating) {
+                    this.unansweredCreateIds ??= knownIds;
+                }
                 if (res.ok) {
                     this.open = false;
-                    if (!this.id) {
+                    if (creating) {
                         this.$emit("added", res.id);
                     }
                 }

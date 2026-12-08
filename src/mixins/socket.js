@@ -7,7 +7,7 @@ import mitt from "mitt";
 
 import { DOWN, MAINTENANCE, PENDING, UP } from "../util.ts";
 import { frontendBackendVersionsMatch, serverVersionChanged } from "../util-version-match.ts";
-import { REQUEST_TIMEOUT_MS } from "../socket-request-timeouts.ts";
+import { REQUEST_TIMEOUT_MS } from "../socket-requests.ts";
 import {
     getDevContainerServerHostname,
     isDevContainer,
@@ -43,8 +43,7 @@ export default {
             remember: localStorage.remember !== "0",
             allowLoginDialog: false, // Allowed to show login dialog, but "loggedIn" have to be true too. This exists because prevent the login dialog show 0.1s in first before the socket server auth-ed.
             loggedIn: false,
-            // Last server version this page saw; see the "info.version" watcher.
-            lastServerVersion: null,
+            lastServerVersion: null, // See serverVersionChanged()
             monitorList: {},
             monitorTypeList: {},
             maintenanceList: {},
@@ -357,27 +356,21 @@ export default {
         },
 
         /**
-         * Emit a request and wait for the server's reply, but not forever.
-         *
-         * socket.io drops a pending reply callback without calling it when the
-         * connection closes, and a phone resuming a backgrounded tab often has
-         * a dead connection the client still believes is open. A dialog that
-         * locks itself until the reply arrives then stays locked until the page
-         * is reloaded. With a timeout the callback always runs: with the
-         * server's reply, or with a failed response if the connection dropped
-         * first or no reply came in time. A request still waiting to be sent
-         * when it times out is discarded rather than sent late.
+         * Emit a request whose callback always runs, even if the reply is lost
+         * (see socket-requests.ts). It runs at once if the connection drops,
+         * and after `timeout` if no reply comes; a request not yet sent by then
+         * is discarded rather than sent late.
          * @param {number} timeout Milliseconds to wait for the reply
          * @param {string} event Event name
          * @param {...any} args Event arguments, then the callback; the callback
-         * receives the server's response, or `{ ok: false, msg }` on failure
+         * receives the server's response, or `{ ok: false, msg, noReply: true }`
          * @returns {void}
          */
         emitWithTimeout(timeout, event, ...args) {
             const callback = args.pop();
             socket.timeout(timeout).emit(event, ...args, (err, ...response) => {
                 if (err) {
-                    callback({ ok: false, msg: this.$t("socketNoResponse") });
+                    callback({ ok: false, msg: this.$t("socketNoResponse"), noReply: true });
                     return;
                 }
                 callback(...response);
@@ -683,7 +676,6 @@ export default {
          * @returns {void}
          */
         addAPIKey(key, callback) {
-            // The API key dialog locks until this answers; see emitWithTimeout.
             this.emitWithTimeout(REQUEST_TIMEOUT_MS, "addAPIKey", key, callback);
         },
 
@@ -890,19 +882,13 @@ export default {
             }
         },
 
-        // Reload the SPA if the server was upgraded under it. Compared with
-        // the last version seen rather than the previous value: the server
-        // hides the version until login, so a reconnect passes through
-        // "unknown", and that is neither a change nor a reason to forget.
+        // Reload the SPA if the server was upgraded under it.
         "info.version"(to) {
-            if (!to) {
-                return;
-            }
             if (serverVersionChanged(this.lastServerVersion, to)) {
                 window.location.reload();
-                return;
+            } else if (to) {
+                this.lastServerVersion = to;
             }
-            this.lastServerVersion = to;
         },
 
         remember() {

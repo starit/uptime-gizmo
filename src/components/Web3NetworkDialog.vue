@@ -120,7 +120,7 @@ import Confirm from "./Confirm.vue";
 import GizmoButton from "./gizmo/GizmoButton.vue";
 import GizmoDialog from "./gizmo/GizmoDialog.vue";
 import HiddenInput from "./HiddenInput.vue";
-import { REQUEST_TIMEOUT_MS } from "../socket-request-timeouts.ts";
+import { REQUEST_TIMEOUT_MS, findUnansweredCreate } from "../socket-requests.ts";
 
 export default {
     components: {
@@ -135,6 +135,7 @@ export default {
             open: false,
             processing: false,
             id: null,
+            unansweredCreateIds: null, // See findUnansweredCreate()
             saveError: "",
             deleteImpact: null,
             network: this.blank(),
@@ -173,6 +174,7 @@ export default {
          */
         show(id) {
             this.id = id ?? null;
+            this.unansweredCreateIds = null;
             this.network = this.blank();
             this.saveError = "";
             this.deleteImpact = null;
@@ -217,8 +219,17 @@ export default {
         submit() {
             this.processing = true;
             this.saveError = "";
+            const list = this.$root.web3NetworkList;
+            if (this.unansweredCreateIds) {
+                const name = this.network.name.trim(); // The server trims it
+                this.id = findUnansweredCreate(list, this.unansweredCreateIds, (item) => item.name === name);
+            }
+            const knownIds = list.map((item) => item.id);
             this.$root.emitWithTimeout(REQUEST_TIMEOUT_MS, "addWeb3Network", this.network, this.id, (res) => {
                 this.processing = false;
+                if (res.noReply && !this.id) {
+                    this.unansweredCreateIds ??= knownIds;
+                }
                 if (res.ok) {
                     this.$root.toastRes(res);
                     this.$emit("saved", res.id);
