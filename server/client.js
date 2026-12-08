@@ -165,6 +165,11 @@ async function sendInfo(socket, hideVersion = false) {
         // feature is about to use. The keys stay here.
         info.aiCredentials = await llmCredentialSummaries();
         info.aiActiveCredentialId = (await resolveActiveLlmCredential())?.id ?? null;
+        // Which instance this is and how to work in it. Internal notes, so
+        // only signed-in sockets receive them, never the public status page.
+        info.instanceLabel = (await setting("instanceLabel")) || "";
+        info.instanceLabelTone = (await setting("instanceLabelTone")) || "neutral";
+        info.instanceGuide = (await setting("instanceGuide")) || "";
     }
     if (!hideVersion) {
         info.version = checkVersion.version;

@@ -14,12 +14,15 @@
 
         <!-- Desktop header -->
         <header v-if="!$root.isMobile" class="app-header">
-            <router-link
-                to="/dashboard"
-                class="app-brand"
-            >
-                <BrandLogo class="app-brand-logo" />
-            </router-link>
+            <div class="app-identity">
+                <router-link
+                    to="/dashboard"
+                    class="app-brand"
+                >
+                    <BrandLogo class="app-brand-logo" />
+                </router-link>
+                <InstanceBadge v-if="instanceLabel" :label="instanceLabel" :tone="$root.info.instanceLabelTone" />
+            </div>
 
             <a
                 v-if="hasNewVersion"
@@ -122,9 +125,12 @@
 
         <!-- Mobile header -->
         <header v-else class="app-header app-header-mobile">
-            <router-link to="/dashboard" class="app-brand">
-                <BrandLogo class="app-brand-logo" />
-            </router-link>
+            <div class="app-identity">
+                <router-link to="/dashboard" class="app-brand">
+                    <BrandLogo class="app-brand-logo" />
+                </router-link>
+                <InstanceBadge v-if="instanceLabel" :label="instanceLabel" :tone="$root.info.instanceLabelTone" />
+            </div>
         </header>
 
         <main class="app-main">
@@ -176,12 +182,14 @@ import GizmoMenuItem from "../components/gizmo/GizmoMenuItem.vue";
 import compareVersions from "compare-versions";
 import { useToast } from "vue-toastification";
 import BrandLogo from "../components/BrandLogo.vue";
+import InstanceBadge from "../components/InstanceBadge.vue";
 const toast = useToast();
 
 export default {
     components: {
         BrandLogo,
         GizmoMenu,
+        InstanceBadge,
         GizmoMenuItem,
         Login,
     },
@@ -195,6 +203,11 @@ export default {
     },
 
     computed: {
+        // Sent only to signed-in sessions, so the login screen never shows it.
+        instanceLabel() {
+            return this.$root.loggedIn ? this.$root.info.instanceLabel || "" : "";
+        },
+
         /*
          * Which menu entry is the page you are on.
          *
@@ -309,16 +322,27 @@ export default {
     justify-content: center;
     min-height: 3.5rem;
 
-    .app-brand {
+    .app-identity {
         margin-right: 0;
     }
+
+    .instance-badge {
+        max-width: 40vw;
+    }
+}
+
+.app-identity {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-width: 0;
+    margin-right: auto;
 }
 
 .app-brand {
     display: inline-flex;
     align-items: center;
     min-width: 0;
-    margin-right: auto;
 }
 
 .app-brand-logo {

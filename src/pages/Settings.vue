@@ -230,6 +230,10 @@ export default {
                     this.settings.trustProxy = false;
                 }
 
+                if (!this.settings.instanceLabelTone) {
+                    this.settings.instanceLabelTone = "neutral";
+                }
+
                 this.settingsLoaded = true;
             });
         },

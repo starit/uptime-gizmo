@@ -224,6 +224,7 @@ const { maintenanceSocketHandler } = require("./socket-handlers/maintenance-sock
 const { apiKeySocketHandler } = require("./socket-handlers/api-key-socket-handler");
 const { generalSocketHandler } = require("./socket-handlers/general-socket-handler");
 const { Settings } = require("./settings");
+const { normalizeInstanceIdentity } = require("./instance-identity");
 const apicache = require("./modules/apicache");
 const { resetChrome } = require("./monitor-types/real-browser-monitor-type");
 const { EmbeddedMariaDB } = require("./embedded-mariadb");
@@ -1779,6 +1780,8 @@ let needSetup = false;
                 if (!data || typeof data !== "object") {
                     throw new Error("Invalid settings");
                 }
+
+                normalizeInstanceIdentity(data);
 
                 // The LLM base URL is a request destination that receives the
                 // API key. Anyone who can sign in used to be able to point it

@@ -1,6 +1,61 @@
 <template>
     <div>
         <form class="tw-my-4" autocomplete="off" @submit.prevent="saveGeneral">
+            <!-- Instance label and guide: tell people which instance this is and how to work in it -->
+            <fieldset class="tw-mb-4">
+                <legend class="gizmo-field-label">{{ $t("instanceIdentity") }}</legend>
+                <div class="gizmo-field-help tw-mb-3">{{ $t("instanceIdentityDescription") }}</div>
+
+                <div class="tw-mb-3">
+                    <label class="gizmo-field-label" for="instanceLabel">{{ $t("instanceLabel") }}</label>
+                    <input
+                        id="instanceLabel"
+                        v-model="settings.instanceLabel"
+                        class="gizmo-native-control"
+                        type="text"
+                        maxlength="40"
+                        :placeholder="$t('instanceLabelPlaceholder')"
+                    />
+                </div>
+
+                <div class="tw-mb-3">
+                    <span class="gizmo-field-label">{{ $t("instanceLabelTone") }}</span>
+                    <div class="instance-tone-options">
+                        <div v-for="tone in instanceTones" :key="tone" class="gizmo-native-check">
+                            <input
+                                :id="'instanceLabelTone-' + tone"
+                                v-model="settings.instanceLabelTone"
+                                class="gizmo-native-check__input"
+                                type="radio"
+                                name="instanceLabelTone"
+                                :value="tone"
+                            />
+                            <label class="gizmo-native-check__label" :for="'instanceLabelTone-' + tone">
+                                <span class="tw-sr-only">{{ $t("instanceLabelTone_" + tone) }}</span>
+                                <InstanceBadge
+                                    :label="settings.instanceLabel || $t('instanceLabelPreview')"
+                                    :tone="tone"
+                                    aria-hidden="true"
+                                />
+                            </label>
+                        </div>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="gizmo-field-label" for="instanceGuide">{{ $t("instanceGuide") }}</label>
+                    <textarea
+                        id="instanceGuide"
+                        v-model="settings.instanceGuide"
+                        class="gizmo-native-control"
+                        rows="5"
+                        maxlength="2000"
+                        :placeholder="$t('instanceGuidePlaceholder')"
+                    ></textarea>
+                    <div class="gizmo-field-help">{{ $t("instanceGuideDescription") }}</div>
+                </div>
+            </fieldset>
+
             <!-- Client side Timezone -->
             <div class="tw-mb-4">
                 <label for="timezone" class="gizmo-field-label">
@@ -223,17 +278,20 @@
 
 <script>
 import HiddenInput from "../../components/HiddenInput.vue";
+import InstanceBadge from "../../components/InstanceBadge.vue";
 import dayjs from "dayjs";
 import { timezoneList } from "../../util-frontend";
 
 export default {
     components: {
         HiddenInput,
+        InstanceBadge,
     },
 
     data() {
         return {
             timezoneList: timezoneList(),
+            instanceTones: [ "neutral", "brand", "info" ],
         };
     },
 
@@ -280,3 +338,19 @@ export default {
     },
 };
 </script>
+
+<style lang="scss" scoped>
+fieldset {
+    min-width: 0;
+    padding: 0;
+    margin-left: 0;
+    margin-right: 0;
+    border: 0;
+}
+
+.instance-tone-options {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1.25rem;
+}
+</style>

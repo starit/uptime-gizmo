@@ -1,6 +1,8 @@
 <template>
     <transition ref="tableContainer" name="slide-fade" appear>
         <div v-if="$route.name === 'DashboardHome'" class="dashboard-overview">
+            <InstanceGuide v-if="$root.info.instanceGuide" :guide="$root.info.instanceGuide" />
+
             <!--
                 Nothing is being watched yet, so the stat grid would be five
                 zeroes above an empty table — a screen that reports emptiness
@@ -150,6 +152,7 @@ import GizmoPanel from "../components/gizmo/GizmoPanel.vue";
 import GizmoTable from "../components/gizmo/GizmoTable.vue";
 import Pagination from "v-pagination-3";
 import Confirm from "../components/Confirm.vue";
+import InstanceGuide from "../components/InstanceGuide.vue";
 
 export default {
     components: {
@@ -160,6 +163,7 @@ export default {
         Status,
         Pagination,
         Confirm,
+        InstanceGuide,
     },
     props: {
         calculatedHeight: {
