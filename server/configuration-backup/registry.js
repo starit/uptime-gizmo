@@ -395,6 +395,11 @@ const SETTING_REGISTRY = Object.freeze({
     globalpingApiToken: { category: "configuration" },
     icon: { category: "configuration", legacy: true },
     initServerTimezone: { category: "internal", reason: "Startup migration marker" },
+    // Name and describe this instance; a production label must not follow an
+    // export onto a staging copy.
+    instanceGuide: { category: "host", reason: "Describes the target instance itself" },
+    instanceLabel: { category: "host", reason: "Describes the target instance itself" },
+    instanceLabelTone: { category: "host", reason: "Describes the target instance itself" },
     instanceOwnerId: { category: "identity", reason: "Target estate owner" },
     jwtSecret: { category: "identity", reason: "Target session signing key" },
     keepDataPeriodDays: { category: "configuration" },

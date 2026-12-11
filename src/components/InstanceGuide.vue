@@ -5,7 +5,7 @@
             <span class="instance-guide__title">{{ $t("instanceGuideTitle") }}</span>
         </summary>
         <!-- Plain text with line breaks kept; never rendered as HTML. -->
-        <div class="instance-guide__body">{{ guide }}</div>
+        <div class="instance-guide__body" tabindex="0">{{ guide }}</div>
     </details>
 </template>
 
@@ -122,11 +122,20 @@ function onToggle(event: Event) {
     color: var(--color-interactive);
 }
 
+/* A long guide scrolls inside the panel rather than pushing the stats and
+   events below the fold during an incident. */
 .instance-guide__body {
+    max-height: 12rem;
+    overflow-y: auto;
     padding: 0 0.875rem 0.75rem;
     color: var(--color-text-muted);
     line-height: 1.6;
     white-space: pre-line;
     overflow-wrap: anywhere;
+
+    &:focus-visible {
+        outline: 2px solid var(--color-focus-ring);
+        outline-offset: -2px;
+    }
 }
 </style>
