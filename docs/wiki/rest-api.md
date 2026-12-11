@@ -82,7 +82,7 @@ Guessing a key and using a valid one consume separate in-memory limits:
 | Limit | Counted against | Spent when | Default |
 | --- | --- | --- | --- |
 | Failed authentication | Source address | A key is rejected | 20 per minute |
-| Authenticated throughput | API key | Any authenticated request | 60 per minute |
+| Authenticated throughput | API key | Any authenticated request; each id in a batch pause or resume | 60 per minute |
 
 A valid key does not spend the failed-authentication bucket. One valid key also
 cannot spend another key's throughput. Both limits are per server process.
@@ -205,6 +205,8 @@ Writable monitor routes are:
 | `PATCH /api/v1/monitors/{id}` | Partial update and restart |
 | `POST /api/v1/monitors/{id}/pause` | Idempotently stop checking |
 | `POST /api/v1/monitors/{id}/resume` | Idempotently resume checking |
+| `POST /api/v1/monitors/pause` | Idempotently stop checking up to 50 monitors |
+| `POST /api/v1/monitors/resume` | Idempotently resume checking up to 50 monitors |
 | `DELETE /api/v1/monitors/{id}` | Delete the monitor; group child policy is explicit |
 
 The accepted monitor types are generated into `MonitorInput.type` in the live
@@ -262,6 +264,31 @@ replayed monitor needs to match a changed desired state, follow with `PATCH`.
 `parent` must identify a group visible to the caller and cannot create a cycle.
 For operational state, prefer the idempotent `/pause` and `/resume` actions to a
 generic patch.
+
+To act on several monitors in one request, send their ids to the batch routes:
+
+```bash
+curl -sS -u "api:$UPTIME_GIZMO_API_KEY" \
+  -X POST -H 'Content-Type: application/json' \
+  -d '{"ids": [12, 15, 37]}' \
+  "$UPTIME_GIZMO_URL/api/v1/monitors/pause"
+```
+
+- `ids` holds 1–50 distinct ids of monitors you own.
+- The batch is checked before anything changes. If any id is not one of your
+  monitors, the answer is `404` with those ids in `error.ids`, and nothing is
+  paused.
+- Each id counts as one request against the key's throughput allowance. A batch
+  the remaining allowance cannot cover is a `429` that changes nothing; a batch
+  larger than a whole minute's allowance is a `400`.
+- Otherwise every monitor is handled and reported in `data.results`, in the
+  order sent. `changed: false` means it was already in that state, and
+  `ok: false` with an `error` means that one monitor failed while the rest
+  went ahead. `data.summary` counts `changed`, `unchanged` and `failed`.
+- Pausing a group does not pause its children; include their ids too.
+
+For a deployment, a [maintenance window](#maintenance-windows) is usually the
+better tool: its monitors keep checking and recording, and it ends in one step.
 
 Deleting a group accepts `?children=unlink` (the default, children survive
 without a parent) or `?children=delete` (remove the subtree). The response lists

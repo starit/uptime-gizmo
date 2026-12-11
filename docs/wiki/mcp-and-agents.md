@@ -36,7 +36,8 @@ credential summaries, and Web3 networks. Credentials in those records are never
 returned.
 
 Write tools appear only when the key may write: `create_monitor` and
-`update_monitor`, which accept the same types as the [REST API](rest-api.md), and
+`update_monitor`, which accept the same types as the [REST API](rest-api.md),
+`pause_monitors` and `resume_monitors`, which take 1–50 monitor ids, and
 `create_maintenance`, `update_maintenance`, `pause_maintenance`,
 `resume_maintenance` and `delete_maintenance` for
 [maintenance windows](rest-api.md#maintenance-windows). Notification channel
@@ -52,7 +53,7 @@ Two skills live in [`skills`](../../skills), each carrying a version in its fron
 | Skill | Version | Does |
 | --- | --- | --- |
 | [`uptime-gizmo-status`](https://github.com/starit/uptime-gizmo/blob/main/skills/uptime-gizmo-status/SKILL.md) | 1.2.0 | Read-only: what is down, overall status, and recent changes |
-| [`uptime-gizmo-sync`](https://github.com/starit/uptime-gizmo/blob/main/skills/uptime-gizmo-sync/SKILL.md) | 1.1.0 | Create and update monitors, tags and notification channels. No delete |
+| [`uptime-gizmo-sync`](https://github.com/starit/uptime-gizmo/blob/main/skills/uptime-gizmo-sync/SKILL.md) | 1.2.0 | Create and update monitors, tags and notification channels. No delete |
 
 ```bash
 mkdir -p .claude/skills/uptime-gizmo-status

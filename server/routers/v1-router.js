@@ -4,7 +4,7 @@ const Monitor = require("../model/monitor");
 const Maintenance = require("../model/maintenance");
 const dayjs = require("dayjs");
 const apicache = require("../modules/apicache");
-const { apiAuth, requireWrite } = require("../auth");
+const { apiAuth, requireWrite, chargeApiThroughput } = require("../auth");
 const { UptimeCalculator } = require("../uptime-calculator");
 const { log } = require("../../src/util");
 const { VALUE_TYPES, VALUE_OPERATORS, BLOCK_TAGS, rpcHostFromUrl } = require("../modules/web3-rpc");
@@ -37,6 +37,8 @@ let lifecycle = {
      */
     notifyMonitorChanged: async () => {},
     notifyMonitorDeleted: async () => {},
+    // Resends the whole monitor list, for a write that changed several at once.
+    notifyMonitorListChanged: async () => {},
     // Resends the notification channel list, as the socket handlers do after
     // adding, editing or deleting a channel.
     notifyNotificationsChanged: async () => {},
@@ -1673,15 +1675,16 @@ function parseMaintenanceTimezone(value) {
  * Read a list of distinct positive integer ids.
  * @param {any} value the supplied value
  * @param {string} name API field name, for error messages
+ * @param {number} max the most ids the list may hold
  * @returns {number[]} the ids
  * @throws {Error} when it is not such a list
  */
-function parseIdList(value, name) {
+function parseIdList(value, name, max = MAINTENANCE_MAX_LINKS) {
     if (!Array.isArray(value)) {
         throw new Error(`${name} must be an array of ids`);
     }
-    if (value.length > MAINTENANCE_MAX_LINKS) {
-        throw new Error(`${name} may hold at most ${MAINTENANCE_MAX_LINKS} ids`);
+    if (value.length > max) {
+        throw new Error(`${name} may hold at most ${max} ids`);
     }
     const ids = value.map((id) => (Number.isInteger(id) && id > 0 ? id : NaN));
     if (ids.some(Number.isNaN)) {
@@ -2491,50 +2494,215 @@ router.delete(
  * Both are idempotent. Pausing an already paused monitor answers with its
  * current state and does not stop it a second time, so a retry after a dropped
  * response cannot do anything the first call did not.
+ *
+ * The single-monitor routes and the batch routes share one implementation: a
+ * single pause is a batch of one. There is no second code path to drift.
+ *
+ * A batch is checked whole before anything happens — every id has to be one
+ * of the caller's monitors, and the key has to afford every item — so a
+ * refused batch has no side effects. Once it runs it is not atomic: each
+ * monitor stops or starts on its own timer and there is nothing to roll back
+ * to. Each id is reported separately, and a failure on one does not stop the
+ * rest. Groups do not cascade, the same as the single routes: a group's
+ * children are only paused when their ids are in the batch.
  */
-router.post(
-    "/api/v1/monitors/:id/pause",
-    apiAuth,
-    requireWrite,
-    route(async (req, res) => {
+
+/*
+ * Kept under the default allowance of 60 requests a minute, since every item is
+ * charged as a request: a larger batch could never be afforded by a key on the
+ * default limit.
+ */
+const MONITOR_BATCH_MAX = 50;
+
+/**
+ * Move monitors the caller owns into one active state.
+ *
+ * Does nothing at all when any id is not one of the caller's monitors, and
+ * returns those ids instead; telling them apart from monitors that do not
+ * exist would let a caller enumerate the instance.
+ * @param {number|null} userID the authenticated principal's estate
+ * @param {number[]} ids distinct monitor ids
+ * @param {boolean} active true to resume, false to pause
+ * @returns {Promise<{missing: number[], results: Array<object>}>} the ids
+ * refused, or one result per id in the order given
+ */
+async function setMonitorsActive(userID, ids, active) {
+    const placeholders = ids.map(() => "?").join(", ");
+    const rows = await R.getAll(
+        `SELECT id, active FROM monitor WHERE user_id = ? AND id IN (${placeholders})`,
+        [ userID, ...ids ]
+    );
+    const wasActive = new Map(rows.map((row) => [ Number(row.id), Boolean(row.active) ]));
+
+    const missing = ids.filter((id) => !wasActive.has(id));
+    if (missing.length > 0) {
+        return { missing, results: [] };
+    }
+
+    const outcomes = [];
+    for (const id of ids) {
+        if (wasActive.get(id) === active) {
+            outcomes.push({ id, changed: false });
+            continue;
+        }
+        try {
+            if (active) {
+                await lifecycle.startMonitor(userID, id);
+            } else {
+                await lifecycle.pauseMonitor(userID, id);
+            }
+            outcomes.push({ id, changed: true });
+        } catch (e) {
+            log.error("api", `Could not ${active ? "resume" : "pause"} monitor ${id}: ${e.message}`);
+            outcomes.push({ id, changed: false, error: e });
+        }
+    }
+
+    // One monitor changed is a small update; several are one resend of the
+    // list rather than a push per monitor.
+    const changed = outcomes.filter((outcome) => outcome.changed);
+    if (changed.length === 1) {
+        await lifecycle.notifyMonitorChanged(userID, changed[0].id);
+    } else if (changed.length > 1) {
+        await lifecycle.notifyMonitorListChanged(userID);
+    }
+
+    const saved = new Map(
+        (await R.find("monitor", ` id IN (${placeholders}) `, ids)).map((bean) => [ Number(bean.id), bean ])
+    );
+
+    const results = outcomes.map(({ id, changed: didChange, error }) => {
+        if (error) {
+            return {
+                id,
+                ok: false,
+                changed: false,
+                error: { code: "action_failed", message: error.message },
+                monitor: saved.has(id) ? monitorToAPI(saved.get(id)) : null,
+            };
+        }
+        return { id, ok: true, changed: didChange, monitor: monitorToAPI(saved.get(id)) };
+    });
+
+    return { missing: [], results };
+}
+
+/**
+ * Build the handler that moves one monitor into an active state.
+ * @param {boolean} active true to resume, false to pause
+ * @returns {Function} express handler
+ */
+function setMonitorActiveRoute(active) {
+    return async (req, res) => {
         const bean = await ownedMonitor(req, res);
         if (!bean) {
             return;
         }
 
         const userID = req.principal?.estateID ?? null;
-
-        if (bean.active) {
-            await lifecycle.pauseMonitor(userID, bean.id);
-            await lifecycle.notifyMonitorChanged(userID, bean.id);
+        const { missing, results } = await setMonitorsActive(userID, [ Number(bean.id) ], active);
+        if (missing.length > 0) {
+            // Deleted between the two reads.
+            res.status(404).json({ ok: false, error: { code: "not_found", message: "No such monitor" } });
+            return;
         }
 
-        const saved = await R.findOne("monitor", " id = ? ", [ bean.id ]);
-        res.json({ ok: true, data: monitorToAPI(saved) });
-    })
-);
+        const [ result ] = results;
+        if (!result.ok) {
+            // As before the batch routes existed: a failed transition is a 500.
+            throw new Error(result.error.message);
+        }
+        res.json({ ok: true, data: result.monitor });
+    };
+}
 
-router.post(
-    "/api/v1/monitors/:id/resume",
-    apiAuth,
-    requireWrite,
-    route(async (req, res) => {
-        const bean = await ownedMonitor(req, res);
-        if (!bean) {
+/**
+ * Build the handler that moves a batch of monitors into an active state.
+ * @param {boolean} active true to resume, false to pause
+ * @returns {Function} express handler
+ */
+function setMonitorsActiveRoute(active) {
+    return async (req, res) => {
+        let ids;
+        try {
+            ids = parseIdList(req.body?.ids, "ids", MONITOR_BATCH_MAX);
+            if (ids.length === 0) {
+                throw new Error("ids must name at least one monitor");
+            }
+        } catch (e) {
+            badRequest(res, e);
             return;
         }
 
         const userID = req.principal?.estateID ?? null;
 
-        if (!bean.active) {
-            await lifecycle.startMonitor(userID, bean.id);
-            await lifecycle.notifyMonitorChanged(userID, bean.id);
+        // Ownership first: an id that is not the caller's should be a 404,
+        // whatever the allowance says, and should cost nothing.
+        const placeholders = ids.map(() => "?").join(", ");
+        const owned = new Set(
+            (
+                await R.getAll(`SELECT id FROM monitor WHERE user_id = ? AND id IN (${placeholders})`, [
+                    userID,
+                    ...ids,
+                ])
+            ).map((row) => Number(row.id))
+        );
+        const unknown = ids.filter((id) => !owned.has(id));
+        if (unknown.length > 0) {
+            res.status(404).json({
+                ok: false,
+                error: { code: "not_found", message: `No such monitor: ${unknown.join(", ")}`, ids: unknown },
+            });
+            return;
         }
 
-        const saved = await R.findOne("monitor", " id = ? ", [ bean.id ]);
-        res.json({ ok: true, data: monitorToAPI(saved) });
-    })
-);
+        // The gate charged this request one unit; the other items cost one each.
+        const charge = await chargeApiThroughput(req, ids.length - 1);
+        if (charge === "exceeds_allowance") {
+            badRequest(res, new Error("ids holds more monitors than this key may act on in a minute; send fewer"));
+            return;
+        }
+        if (charge === "exhausted") {
+            res.status(429)
+                .set("Retry-After", "60")
+                .json({
+                    ok: false,
+                    error: { code: "rate_limited", message: "Too frequently, try again later." },
+                });
+            return;
+        }
+
+        const { missing, results } = await setMonitorsActive(userID, ids, active);
+        if (missing.length > 0) {
+            // Deleted since the ownership check above.
+            res.status(404).json({
+                ok: false,
+                error: { code: "not_found", message: `No such monitor: ${missing.join(", ")}`, ids: missing },
+            });
+            return;
+        }
+
+        const failed = results.filter((result) => !result.ok).length;
+        const changed = results.filter((result) => result.changed).length;
+        res.json({
+            ok: true,
+            data: {
+                results,
+                summary: { changed, unchanged: results.length - changed - failed, failed },
+            },
+        });
+    };
+}
+
+// Registered as literal routes rather than in a loop so the route guard test,
+// which reads this file, can see each one.
+router.post("/api/v1/monitors/pause", apiAuth, requireWrite, route(setMonitorsActiveRoute(false)));
+
+router.post("/api/v1/monitors/resume", apiAuth, requireWrite, route(setMonitorsActiveRoute(true)));
+
+router.post("/api/v1/monitors/:id/pause", apiAuth, requireWrite, route(setMonitorActiveRoute(false)));
+
+router.post("/api/v1/monitors/:id/resume", apiAuth, requireWrite, route(setMonitorActiveRoute(true)));
 
 /*
  * Attaching and detaching tags.
@@ -2893,6 +3061,7 @@ function buildOpenAPI() {
         content: { "application/json": { schema } },
     });
     const monitorRef = { $ref: "#/components/schemas/Monitor" };
+    const batchResultRef = { $ref: "#/components/schemas/MonitorBatchResult" };
     const notificationInputProperties = {
         name: { type: "string" },
         type: {
@@ -3019,6 +3188,54 @@ function buildOpenAPI() {
                 Tag: { type: "object", properties: schemaFor(TAG_FIELDS).read },
                 TagInput: { type: "object", ...schemaFor(TAG_FIELDS).write },
                 TagPatch: { type: "object", properties: schemaFor(TAG_FIELDS).write.properties },
+                MonitorBatchInput: {
+                    type: "object",
+                    required: [ "ids" ],
+                    properties: {
+                        ids: {
+                            type: "array",
+                            items: { type: "integer" },
+                            maxItems: MONITOR_BATCH_MAX,
+                            uniqueItems: true,
+                            description: `Between 1 and ${MONITOR_BATCH_MAX} distinct ids of monitors you own.`,
+                        },
+                    },
+                },
+                MonitorBatchResult: {
+                    type: "object",
+                    properties: {
+                        results: {
+                            type: "array",
+                            description: "One entry per id, in the order sent.",
+                            items: {
+                                type: "object",
+                                properties: {
+                                    id: { type: "integer" },
+                                    ok: { type: "boolean", description: "False when this monitor's transition failed." },
+                                    changed: {
+                                        type: "boolean",
+                                        description: "False when it was already in the requested state.",
+                                    },
+                                    error: {
+                                        type: "object",
+                                        nullable: true,
+                                        description: "Present only when ok is false.",
+                                        properties: { code: { type: "string" }, message: { type: "string" } },
+                                    },
+                                    monitor: { $ref: "#/components/schemas/Monitor" },
+                                },
+                            },
+                        },
+                        summary: {
+                            type: "object",
+                            properties: {
+                                changed: { type: "integer" },
+                                unchanged: { type: "integer" },
+                                failed: { type: "integer" },
+                            },
+                        },
+                    },
+                },
                 MonitorTagInput: {
                     type: "object",
                     required: [ "tagID" ],
@@ -3123,24 +3340,52 @@ function buildOpenAPI() {
                     },
                 },
             },
+            "/api/v1/monitors/pause": {
+                post: {
+                    summary: "Pause several monitors",
+                    description: "Stops checking each monitor named in ids. Checked whole first: if any id is not one of your monitors the answer is 404 listing them and nothing changes, and each id is charged against the key's request allowance as one request, so a batch the allowance cannot cover is a 429 that changes nothing. Then each monitor is handled separately and reported in results; one failing does not stop the rest. Idempotent per monitor. Groups do not cascade: include a group's children to act on them.",
+                    security: authed,
+                    requestBody: requestBody({ $ref: "#/components/schemas/MonitorBatchInput" }),
+                    responses: {
+                        200: { description: "One result per monitor", content: envelope(batchResultRef) },
+                        400: { description: "ids is missing, empty, too long, repeats an id, or holds a non-integer" },
+                        404: { description: "At least one id is not a monitor you own; nothing was changed" },
+                        429: { description: "The key's allowance cannot cover every id; nothing was changed" },
+                    },
+                },
+            },
+            "/api/v1/monitors/resume": {
+                post: {
+                    summary: "Resume several monitors",
+                    description: "Starts checking each monitor named in ids again. Checked whole first: if any id is not one of your monitors the answer is 404 listing them and nothing changes, and each id is charged against the key's request allowance as one request, so a batch the allowance cannot cover is a 429 that changes nothing. Then each monitor is handled separately and reported in results; one failing does not stop the rest. Idempotent per monitor. Groups do not cascade: include a group's children to act on them.",
+                    security: authed,
+                    requestBody: requestBody({ $ref: "#/components/schemas/MonitorBatchInput" }),
+                    responses: {
+                        200: { description: "One result per monitor", content: envelope(batchResultRef) },
+                        400: { description: "ids is missing, empty, too long, repeats an id, or holds a non-integer" },
+                        404: { description: "At least one id is not a monitor you own; nothing was changed" },
+                        429: { description: "The key's allowance cannot cover every id; nothing was changed" },
+                    },
+                },
+            },
             "/api/v1/monitors/{id}/pause": {
                 post: {
                     summary: "Pause a monitor",
                     description:
-                        "Stops checking. Idempotent: pausing an already paused monitor returns its state without stopping it again.",
+                        "Stops checking. Idempotent: pausing an already paused monitor returns its state without stopping it again. To pause several, use POST /api/v1/monitors/pause.",
                     security: authed,
                     parameters: [ idParam ],
-                    responses: { 200: { description: "The monitor, now paused" }, 404: { description: "No such monitor" } },
+                    responses: { 200: { description: "The monitor, now paused", content: envelope(monitorRef) }, 404: { description: "No such monitor" } },
                 },
             },
             "/api/v1/monitors/{id}/resume": {
                 post: {
                     summary: "Resume a monitor",
                     description:
-                        "Starts checking again. Idempotent: resuming a running monitor returns its state without restarting it.",
+                        "Starts checking again. Idempotent: resuming a running monitor returns its state without restarting it. To resume several, use POST /api/v1/monitors/resume.",
                     security: authed,
                     parameters: [ idParam ],
-                    responses: { 200: { description: "The monitor, now active" }, 404: { description: "No such monitor" } },
+                    responses: { 200: { description: "The monitor, now active", content: envelope(monitorRef) }, 404: { description: "No such monitor" } },
                 },
             },
             "/api/v1/monitors/{monitorId}/tags": {

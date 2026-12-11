@@ -251,6 +251,8 @@ The writing tools follow the create-and-update rule above:
 | --- | --- | --- | --- |
 | `create_monitor` | `POST /monitors` | yes | begins checking a target |
 | `update_monitor` | `PATCH /monitors/:id` | yes | may change alerting |
+| `pause_monitors` | `POST /monitors/pause` | yes | suppresses alerts; nothing is checked |
+| `resume_monitors` | `POST /monitors/resume` | yes | may trigger alerts |
 | `create_maintenance` | `POST /maintenances` | yes | suppresses alerts for its window |
 | `update_maintenance` | `PATCH /maintenances/:id` | yes | may suppress more or fewer alerts |
 | `pause_maintenance` | `POST /maintenances/:id/pause` | yes | alerts resume |

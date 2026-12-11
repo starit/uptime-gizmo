@@ -442,7 +442,7 @@ Counted against the inventory above, as of the maintenance write batch.
 
 | Resource | Done | Not yet |
 | --- | --- | --- |
-| Monitors | list, get, create, update, delete, pause, resume, heartbeats, uptime series | statistics, events, clearing events, clearing heartbeats |
+| Monitors | list, get, create, update, delete, pause, resume (one or a batch), heartbeats, uptime series | statistics, events, clearing events, clearing heartbeats |
 | Tags | list, create, update, delete, attach, detach | — |
 | Maintenance | list, get, create, update, delete, pause, resume, monitor and status-page links | — |
 | Status pages | list | get, create, update, delete, all incident routes |
@@ -489,6 +489,20 @@ descendants, which would make a cycle that hangs the first tree walk to run.
 **Pause and resume are idempotent.** Pausing an already paused monitor returns
 its state without stopping it again, so a retry after a dropped response cannot
 do anything the first call did not.
+
+**Batch pause and resume sit beside the single routes and share their code.**
+`POST /monitors/pause` and `/monitors/resume` take `{ "ids": [...] }`, up to 50.
+The single routes are a batch of one, so there is one implementation. Changing
+the single routes to take several ids was rejected: either the response shape
+would change for existing clients or the path id would become meaningless. A
+batch is checked whole before anything happens. Any id that is not the caller's
+is a 404 listing them, and the key must afford every item, so a refused batch
+has no side effects. It then runs item by item and reports each one, because
+monitors stop and start on independent timers and there is nothing to roll back
+to. Each item is charged as one request against the key's throughput allowance,
+so batching saves round trips but does not raise the limit; 50 stays under the
+default allowance of 60. Groups do not cascade, the same as the single routes.
+Several changes resend the monitor list once rather than once per monitor.
 
 **Attaching a tag is idempotent on the pair.** A second attach with a different
 value updates it rather than adding a second row, because a monitor carrying the

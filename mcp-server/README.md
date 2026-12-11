@@ -81,6 +81,8 @@ Offered only when the key may write:
 | --- | --- |
 | `create_monitor` | Begins checking a target; its first result may notify |
 | `update_monitor` | Restarts the monitor; may change whether it alerts |
+| `pause_monitors` | Stops checking 1–50 monitors; an outage while paused goes unreported |
+| `resume_monitors` | Checks 1–50 monitors again at once; one that is down starts alerting |
 | `create_maintenance` | Silences its monitors while active; a `manual` window does so at once |
 | `update_maintenance` | Restarts the schedule; may silence more or fewer monitors |
 | `pause_maintenance` | Its monitors alert normally again; the window is kept |

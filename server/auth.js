@@ -217,6 +217,39 @@ async function apiThroughputGate(req, res, next) {
 }
 
 /**
+ * Spend extra units of the key's throughput allowance for one request.
+ *
+ * The gate charges every request one unit. A request that acts on many
+ * resources at once calls this for the rest, so that a batch of fifty costs
+ * what fifty separate calls would: batching is a cheaper transport, not a way
+ * around the allowance. Nothing is spent when the bucket cannot cover the whole
+ * amount.
+ * @param {express.Request} req Express request object, already authenticated
+ * @param {number} extra units to spend beyond the one the gate took
+ * @returns {Promise<"ok"|"exhausted"|"exceeds_allowance">} "exceeds_allowance"
+ * when the amount is more than a full minute's allowance, so no wait would help
+ */
+exports.chargeApiThroughput = async function (req, extra) {
+    const apiKeyID = req.principal?.apiKeyID;
+    if (extra <= 0 || apiKeyID === undefined || isUnlimitedApiKey(apiKeyID)) {
+        return "ok";
+    }
+
+    // The limiter throws rather than answering when asked for more than a
+    // bucket can ever hold.
+    if (extra > apiThroughputRateLimiter.tokensPerInterval) {
+        return "exceeds_allowance";
+    }
+
+    const remaining = await apiThroughputRateLimiter.removeTokens(String(apiKeyID), extra);
+    if (remaining < 0) {
+        log.warn("api-auth", `API key ${apiKeyID} exceeded its request allowance`);
+        return "exhausted";
+    }
+    return "ok";
+};
+
+/**
  * Custom authorizer for express-basic-auth
  * @param {string} username Username to login with
  * @param {string} password Password to login with

@@ -512,6 +512,32 @@ const WRITE_TOOLS = [
         },
     },
     {
+        name: "pause_monitors",
+        description:
+            "Stop checking one or more monitors (1 to 50 ids). For a deployment or other planned work, prefer create_maintenance: it keeps checking and recording, and ends in one step. Pause suits monitors being retired or moved. If any id is not one of your monitors, nothing changes. Otherwise each monitor is reported in results, with changed false when it was already paused. One failing does not stop the rest. Groups do not cascade: list a group's children to pause them too. Side effects: a paused monitor records nothing and sends no alerts, so an outage while it is paused goes unnoticed until it is resumed.",
+        inputSchema: {
+            type: "object",
+            properties: {
+                ids: { type: "array", items: { type: "integer" }, minItems: 1, maxItems: 50, uniqueItems: true },
+            },
+            required: [ "ids" ],
+        },
+        run: ({ ids }) => api("/api/v1/monitors/pause", { method: "POST", body: { ids } }),
+    },
+    {
+        name: "resume_monitors",
+        description:
+            "Start checking one or more paused monitors again (1 to 50 ids). If any id is not one of your monitors, nothing changes. Otherwise each monitor is reported in results, with changed false when it was already running. One failing does not stop the rest. Side effects: each resumed monitor is checked immediately, and one whose service is down starts alerting.",
+        inputSchema: {
+            type: "object",
+            properties: {
+                ids: { type: "array", items: { type: "integer" }, minItems: 1, maxItems: 50, uniqueItems: true },
+            },
+            required: [ "ids" ],
+        },
+        run: ({ ids }) => api("/api/v1/monitors/resume", { method: "POST", body: { ids } }),
+    },
+    {
         name: "create_maintenance",
         description:
             "Create a maintenance window. Requires title and strategy. For a deployment, use strategy manual with the affected monitorIds, then pause_maintenance or delete_maintenance when the work is done. Side effects: while the window is active its monitors record maintenance instead of down and send no alerts, so a real outage inside it goes unreported; a manual window does this immediately and indefinitely. Linked status pages show the window publicly.",

@@ -1,12 +1,12 @@
 ---
 name: uptime-gizmo-sync
-version: 1.1.0
+version: 1.2.0
 description: Create and update monitors on an Uptime Gizmo instance over its HTTP API, so that a service added during development starts being watched. Use when asked to add monitoring for a new endpoint or service, to change how something is checked, to pause or resume a monitor, or to tag monitors. Covers idempotent create via externalRef, update, pause, resume, tagging, and attaching notification channels; deleting is not supported here and is left to the user.
 ---
 
 # Adding monitoring for what you just built
 
-This is version **1.1.0**. A newer copy, if one exists, is at
+This is version **1.2.0**. A newer copy, if one exists, is at
 [skills/uptime-gizmo-sync/SKILL.md](https://github.com/starit/uptime-gizmo/blob/main/skills/uptime-gizmo-sync/SKILL.md).
 Replace this file with that one before creating monitors: a stale skill omits
 fields the API now accepts, or describes ones it no longer does. See
@@ -353,6 +353,19 @@ curl -s -u "api:$KEY" -X POST "$URL/api/v1/monitors/137/resume"
 
 Both are idempotent — pausing something already paused returns its state and does
 nothing else — so a retry after a dropped connection is safe.
+
+For several monitors, send up to 50 ids in one call:
+
+```bash
+curl -s -u "api:$KEY" -X POST -H 'Content-Type: application/json' \
+  -d '{"ids":[137,138,139]}' "$URL/api/v1/monitors/pause"
+```
+
+If any id is not one of yours you get a `404` listing them, and nothing changes.
+Otherwise every id is reported in `data.results`. Check `data.summary.failed`: a
+monitor with `ok: false` did not change, while the others did. Each id counts
+against the key's allowance as one request. Pausing a group does not pause its
+children, so list them too. Resume with the same body at `/api/v1/monitors/resume`.
 
 Pause before a planned deployment to keep it from paging, and remember to resume. A
 paused monitor is not checking at all, so it will never tell you the service came
