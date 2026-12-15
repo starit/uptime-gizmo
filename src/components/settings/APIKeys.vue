@@ -1,32 +1,32 @@
 <template>
     <div>
-        <div v-if="settings.disableAuth" class="tw-mt-5 tw-flex tw-items-center tw-justify-center tw-my-3">
+        <div v-if="settings.disableAuth" class="gizmo-field-help">
             {{ $t("apiKeysDisabledMsg") }}
         </div>
         <div v-else>
             <div class="add-btn">
-                <button class="gizmo-native-button gizmo-native-button--primary tw-me-2" type="button" @click="$refs.apiKeyDialog.show()">
+                <button class="gizmo-native-button gizmo-native-button--primary" type="button" @click="$refs.apiKeyDialog.show()">
                     <font-awesome-icon icon="plus" />
                     {{ $t("Add API Key") }}
                 </button>
                 <!-- Whoever just made a key is about to want to know what to do
                      with it, and this is the only page that says. -->
-                <router-link to="/settings/api-docs" class="gizmo-field-help tw-ms-2">
+                <router-link to="/settings/api-docs" class="gizmo-field-help">
                     {{ $t("apiDocsLink") }}
                 </router-link>
             </div>
 
             <div>
                 <span
-                    v-if="Object.keys(keyList).length === 0"
-                    class="tw-flex tw-items-center tw-justify-center tw-my-3"
+                    v-if="!keyList.length"
+                    class="gizmo-field-help tw-block tw-my-3"
                 >
                     {{ $t("No API Keys") }}
                 </span>
 
-                <div v-for="(item, index) in keyList" :key="index" class="item" :class="item.status">
+                <div v-for="item in keyList" :key="item.id" class="item" :class="item.status">
                     <div class="left-part">
-                        <div class="circle"></div>
+                        <div class="circle" aria-hidden="true"></div>
                         <div class="info">
                             <div class="title">
                                 {{ item.name }}
@@ -46,8 +46,8 @@
                     </div>
 
                     <div class="buttons">
-                        <div class="gizmo-action-group" role="group">
-                            <button v-if="item.active" class="gizmo-native-button btn-normal" @click="disableDialog(item.id)">
+                        <div class="gizmo-action-group" role="group" :aria-label="item.name">
+                            <button v-if="item.active" class="gizmo-native-button gizmo-native-button--outline" @click="disableDialog(item.id)">
                                 <font-awesome-icon icon="pause" />
                                 {{ $t("Disable") }}
                             </button>
@@ -57,7 +57,7 @@
                                 {{ $t("Enable") }}
                             </button>
 
-                            <button class="gizmo-native-button gizmo-native-button--danger" @click="deleteDialog(item.id)">
+                            <button class="gizmo-native-button gizmo-native-button--danger-outline" @click="deleteDialog(item.id)">
                                 <font-awesome-icon icon="trash" />
                                 {{ $t("Delete") }}
                             </button>
@@ -165,116 +165,63 @@ export default {
 </script>
 
 <style lang="scss" scoped>
-
-.mobile {
-    .item {
-        flex-direction: column;
-        align-items: flex-start;
-        margin-bottom: 1rem;
-    }
-}
-
-.add-btn {
-    padding-top: 1.25rem;
-    padding-bottom: 1.25rem;
+.add-btn, .item {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    padding-bottom: 1rem;
 }
 
 .item {
+    padding-top: 1rem;
+    border-top: 1px solid var(--color-border);
+}
+
+.left-part {
     display: flex;
-    align-items: center;
-    gap: 0.75rem;
-    text-decoration: none;
-    border: 1px solid transparent;
-    border-radius: var(--radius-md);
-    transition: background-color 160ms ease, border-color 160ms ease;
-    justify-content: space-between;
-    padding: 0.875rem;
-    min-height: 90px;
-    margin-bottom: 0.375rem;
+    align-items: baseline;
+    flex: 1 1 18rem;
+    min-width: 0;
+    gap: 0.625rem;
+}
 
-    &:hover {
-        background-color: var(--color-surface-hover);
-        border-color: var(--color-border);
-    }
+.circle {
+    flex: none;
+    width: 0.625rem;
+    height: 0.625rem;
+    border-radius: var(--radius-pill);
+    background: var(--status-unknown);
 
-    &.active {
-        .circle {
-            background-color: var(--status-up);
-        }
-    }
+    .active & { background: var(--status-up); }
+    .inactive & { background: var(--status-down); }
+}
 
-    &.inactive {
-        .circle {
-            background-color: var(--status-down);
-        }
-    }
+.info {
+    min-width: 0;
+    font-size: 0.875rem;
+    color: var(--color-text-muted);
+    overflow-wrap: anywhere;
+}
 
-    &.expired {
-        .left-part {
-            opacity: 0.3;
-        }
+.title {
+    font-size: 1rem;
+    font-weight: var(--weight-semibold);
+    color: var(--color-text);
+}
 
-        .circle {
-            background-color: var(--status-unknown);
-        }
-    }
-
-    .left-part {
-        display: flex;
-        gap: 0.75rem;
-        align-items: center;
-
-        /* On a phone the row is a column aligned to the start, so the title
-           sets this box's width; cap it and let the title wrap. */
-        min-width: 0;
-        max-width: 100%;
-
-        .circle {
-            width: 1.5rem;
-            height: 1.5rem;
-            border-radius: var(--radius-pill);
-        }
-
-        .info {
-            min-width: 0;
-            overflow-wrap: anywhere;
-
-            .title {
-                font-weight: var(--weight-bold);
-                font-size: 1.1rem;
-            }
-
-            .status {
-                font-size: 0.875rem;
-            }
-        }
-    }
-
-    .buttons {
-        display: flex;
-        gap: 0.5rem;
-        flex-direction: row-reverse;
-
-        /* A phone stacks the row and aligns it to the start, so this box takes
-           its content's width: 310px is wider than a 320px screen's column. */
-        max-width: 100%;
-
-        .gizmo-action-group {
-            width: 310px;
-            max-width: 100%;
-        }
-    }
+.status {
+    margin-block: 0.25rem;
 }
 
 .date {
-    margin-top: 0.375rem;
-    display: block;
-    font-size: 0.875rem;
-    color: var(--color-text-muted);
-    background-color: var(--color-surface-subtle);
-    border-radius: var(--radius-pill);
-    padding: 0 0.625rem;
-    width: fit-content;
+    display: inline-block;
+    max-width: 100%;
+    margin-inline-end: 0.75rem;
+    font-variant-numeric: tabular-nums;
+}
 
+.buttons {
+    max-width: 100%;
 }
 </style>

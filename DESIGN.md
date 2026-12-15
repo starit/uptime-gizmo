@@ -187,6 +187,8 @@ Density does not excuse inaccessible UI: keyboard focus, labels, contrast, error
 - Keep the latest failure or retry message above the metrics, even when history bars are hidden. Offer the full text when the rendered message overflows its line limit. Preserve keyboard access to the message, chart and certificate details.
 - Use the same recent events panel on the dashboard and in monitor details. Reflow rows into stacked entries in narrow panels. Distinguish loading, empty results and request failures, and offer a retry on failure.
 - Keep the monitor editor's save action and section menu above the bottom navigation. List only visible sections and move focus to the selected heading, clear of the sticky header.
+- Group settings by task and let people search page and section labels. Keep the filter when returning to the phone menu. Isolate drafts by page and keep edits intact when jumping within a form.
+- Pair related fields only when the form has room. Keep the general settings save action above phone navigation, distinguish browser preferences from settings that need saving, and separate destructive actions from routine changes.
 
 ### Brand and interaction
 

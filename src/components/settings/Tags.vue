@@ -1,41 +1,41 @@
 <template>
-    <div class="tw-my-4">
-        <div class="tw-mx-0 lg:tw-mx-4 tw-pt-1 tw-mb-4">
-            <button class="gizmo-native-button gizmo-native-button--primary" @click.stop="addTag">
-                <font-awesome-icon icon="plus" />
-                {{ $t("Add New Tag") }}
+    <div>
+        <button class="gizmo-native-button gizmo-native-button--primary" type="button" :disabled="processing || loadFailed" @click="addTag">
+            <font-awesome-icon icon="plus" />
+            {{ $t("Add New Tag") }}
+        </button>
+        <div v-if="loadFailed" role="alert" class="gizmo-native-alert gizmo-native-alert--danger tw-mt-4">
+            <p>{{ $t("settingsTagsLoadFailed") }}</p>
+            <button type="button" class="gizmo-native-button gizmo-native-button--secondary" @click="getExistingTags">
+                {{ $t("Retry") }}
             </button>
         </div>
-
-        <div class="tags-list tw-my-3">
-            <div
-                v-for="(tag, index) in tagsList"
-                :key="tag.id"
-                class="tw-flex tw-items-center tw-mx-0 lg:tw-mx-4 tw-py-1 tags-list-row"
-                :disabled="processing"
-                @click="editTag(index)"
-            >
-                <div class="tw-grow tw-overflow-hidden tw-pe-3">
-                    <Tag :item="tag" :title="tag.name" :scrollable="true" :constrained="true" />
-                </div>
-
-                <div class="tw-shrink-0 tw-px-1">
-                    <span class="tw-hidden lg:tw-inline">{{ $t("Monitors", monitorsByTag(tag.id).length) }}</span>
-                    <span class="lg:tw-hidden">{{ monitorsByTag(tag.id).length }} M</span>
-                </div>
-
-                <div class="tw-shrink-0 tw-pe-2 lg:tw-pe-3">
-                    <button
-                        type="button"
-                        class="btn-rm-tag gizmo-native-button gizmo-native-button--danger-outline tw-ms-2 tw-py-1"
-                        :disabled="processing"
-                        @click.stop="deleteConfirm(index)"
-                    >
-                        <font-awesome-icon class="" icon="trash" />
-                    </button>
-                </div>
-            </div>
-        </div>
+        <p v-else-if="!tagsList.length" class="gizmo-field-help tw-mt-4" role="status">
+            {{ processing ? $t("Loading...") : $t("No tags found.") }}
+        </p>
+        <ul v-else class="gizmo-list-group tw-mt-4 tw-mb-0" :aria-busy="processing">
+            <li v-for="(tag, index) in tagsList" :key="tag.id" class="gizmo-list-group__item tags-list-row">
+                <button
+                    type="button"
+                    class="tag-edit gizmo-focus-ring"
+                    :disabled="processing"
+                    @click="editTag(index)"
+                >
+                    <Tag :item="tag" />
+                    <span class="tag-count">{{ $t("Monitors", monitorsByTag(tag.id).length) }}</span>
+                    <span class="tw-text-interactive">{{ $t("Edit") }}</span>
+                </button>
+                <button
+                    type="button"
+                    class="gizmo-native-button gizmo-native-button--danger-outline"
+                    :aria-label="$t('Delete') + ' · ' + tag.name"
+                    :disabled="processing"
+                    @click="deleteConfirm(index)"
+                >
+                    <font-awesome-icon icon="trash" />
+                </button>
+            </li>
+        </ul>
 
         <TagEditDialog ref="tagEditDialog" :updated="tagsUpdated" :existing-tags="tagsList" />
         <Confirm ref="confirmDelete" btn-style="btn-danger" :yes-text="$t('Yes')" :no-text="$t('No')" @yes="deleteTag">
@@ -45,6 +45,7 @@
 </template>
 
 <script>
+import { REQUEST_TIMEOUT_MS } from "../../socket-requests.ts";
 import TagEditDialog from "../../components/TagEditDialog.vue";
 import Tag from "../Tag.vue";
 import Confirm from "../Confirm.vue";
@@ -59,21 +60,10 @@ export default {
     data() {
         return {
             processing: false,
-            tagsList: null,
+            tagsList: [],
+            loadFailed: false,
             deletingTag: null,
         };
-    },
-
-    computed: {
-        settings() {
-            return this.$parent.$parent.$parent.settings;
-        },
-        saveSettings() {
-            return this.$parent.$parent.$parent.saveSettings;
-        },
-        settingsLoaded() {
-            return this.$parent.$parent.$parent.settingsLoaded;
-        },
     },
 
     mounted() {
@@ -96,12 +86,13 @@ export default {
          */
         getExistingTags() {
             this.processing = true;
-            this.$root.getSocket().emit("getTags", (res) => {
+            this.loadFailed = false;
+            this.$root.emitWithTimeout(REQUEST_TIMEOUT_MS, "getTags", (res) => {
                 this.processing = false;
                 if (res.ok) {
                     this.tagsList = res.tags;
                 } else {
-                    this.$root.toastError(res.msg);
+                    this.loadFailed = true;
                 }
             });
         },
@@ -140,7 +131,7 @@ export default {
          */
         deleteTag() {
             this.processing = true;
-            this.$root.getSocket().emit("deleteTag", this.deletingTag.id, (res) => {
+            this.$root.emitWithTimeout(REQUEST_TIMEOUT_MS, "deleteTag", this.deletingTag.id, (res) => {
                 this.$root.toastRes(res);
                 this.processing = false;
 
@@ -165,17 +156,36 @@ export default {
 </script>
 
 <style lang="scss" scoped>
-.btn-rm-tag {
-    padding-left: 9px;
-    padding-right: 9px;
+.tags-list-row, .tag-edit {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
 }
 
-.tags-list .tags-list-row {
-    cursor: pointer;
-    border-top: 1px solid var(--color-border);
+.tag-edit {
+    flex: 1;
+    flex-wrap: wrap;
+    min-width: 0;
+    min-height: var(--control-height);
+    padding: 0;
+    border: 0;
+    background: none;
+    font-size: 0.875rem;
+    text-align: start;
 
-    &:hover {
-        background-color: var(--color-surface-hover);
+    :deep(.gizmo-tag__text) {
+        white-space: normal;
+        overflow-wrap: anywhere;
     }
+
+    &:hover .tw-text-interactive {
+        text-decoration: underline;
+    }
+}
+
+.tag-count {
+    margin-inline-start: auto;
+    color: var(--color-text-muted);
+    font-variant-numeric: tabular-nums;
 }
 </style>

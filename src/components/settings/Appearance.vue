@@ -1,74 +1,167 @@
 <template>
     <div>
-        <!--
-            What this page does was only discoverable by changing something and
-            watching what happened. Two things in particular were invisible: most
-            of these settings live in this browser, while custom themes live on
-            the instance, and a custom theme quietly overrides the Light/Dark
-            choice above it.
-        -->
-        <p class="gizmo-field-help tw-mb-4">{{ $t("appearanceIntro") }}</p>
-
-        <div class="tw-my-4">
-            <label for="language" class="gizmo-field-label">
-                {{ $t("Language") }}
-            </label>
-            <select id="language" v-model="$root.language" class="gizmo-native-control gizmo-native-select">
-                <option v-for="(lang, i) in $i18n.availableLocales" :key="`Lang${i}`" :value="lang">
-                    {{ $i18n.messages[lang].languageName }}
-                </option>
-            </select>
-        </div>
-        <div class="tw-my-4">
-            <label for="timezone" class="gizmo-field-label">{{ $t("Theme") }}</label>
-            <div>
-                <div class="gizmo-action-group" role="group" :aria-label="$t('Basic checkbox toggle button group')">
-                    <input
-                        id="btncheck1"
-                        v-model="$root.userTheme"
-                        type="radio"
-                        class="gizmo-choice-input"
-                        name="theme"
-                        autocomplete="off"
-                        value="light"
-                    />
-                    <label class="gizmo-native-button gizmo-native-button--outline" for="btncheck1">
-                        {{ $t("Light") }}
+        <section class="settings-section">
+            <h2 id="preferences" class="settings-heading" tabindex="-1">{{ $t("settingsBrowserPreferences") }}</h2>
+            <p class="gizmo-field-help tw-mb-4">{{ $t("appearanceIntro") }}</p>
+            <div class="settings-grid">
+                <div>
+                    <label for="language" class="gizmo-field-label">
+                        {{ $t("Language") }}
                     </label>
-
-                    <input
-                        id="btncheck2"
-                        v-model="$root.userTheme"
-                        type="radio"
-                        class="gizmo-choice-input"
-                        name="theme"
-                        autocomplete="off"
-                        value="dark"
-                    />
-                    <label class="gizmo-native-button gizmo-native-button--outline" for="btncheck2">
-                        {{ $t("Dark") }}
-                    </label>
-
-                    <input
-                        id="btncheck3"
-                        v-model="$root.userTheme"
-                        type="radio"
-                        class="gizmo-choice-input"
-                        name="theme"
-                        autocomplete="off"
-                        value="auto"
-                    />
-                    <label class="gizmo-native-button gizmo-native-button--outline" for="btncheck3">
-                        {{ $t("Auto") }}
-                    </label>
+                    <select id="language" v-model="$root.language" class="gizmo-native-control gizmo-native-select">
+                        <option v-for="(lang, i) in $i18n.availableLocales" :key="`Lang${i}`" :value="lang">
+                            {{ $i18n.messages[lang].languageName }}
+                        </option>
+                    </select>
                 </div>
-                <div class="gizmo-field-help">{{ $t("themeChoiceHelp") }}</div>
+                <fieldset class="settings-options">
+                    <legend class="gizmo-field-label">{{ $t("Theme") }}</legend>
+                    <div>
+                        <div class="gizmo-action-group">
+                            <input
+                                id="btncheck1"
+                                v-model="$root.userTheme"
+                                type="radio"
+                                class="gizmo-choice-input"
+                                name="theme"
+                                autocomplete="off"
+                                value="light"
+                            />
+                            <label class="gizmo-native-button gizmo-native-button--outline" for="btncheck1">
+                                {{ $t("Light") }}
+                            </label>
+
+                            <input
+                                id="btncheck2"
+                                v-model="$root.userTheme"
+                                type="radio"
+                                class="gizmo-choice-input"
+                                name="theme"
+                                autocomplete="off"
+                                value="dark"
+                            />
+                            <label class="gizmo-native-button gizmo-native-button--outline" for="btncheck2">
+                                {{ $t("Dark") }}
+                            </label>
+
+                            <input
+                                id="btncheck3"
+                                v-model="$root.userTheme"
+                                type="radio"
+                                class="gizmo-choice-input"
+                                name="theme"
+                                autocomplete="off"
+                                value="auto"
+                            />
+                            <label class="gizmo-native-button gizmo-native-button--outline" for="btncheck3">
+                                {{ $t("Auto") }}
+                            </label>
+                        </div>
+                        <div class="gizmo-field-help">{{ $t("themeChoiceHelp") }}</div>
+                    </div>
+                </fieldset>
+                <fieldset class="settings-options">
+                    <legend class="gizmo-field-label">{{ $t("Theme - Heartbeat Bar") }}</legend>
+                    <div>
+                        <div class="gizmo-action-group">
+                            <input
+                                id="btncheck4"
+                                v-model="$root.userHeartbeatBar"
+                                type="radio"
+                                class="gizmo-choice-input"
+                                name="heartbeatBarTheme"
+                                autocomplete="off"
+                                value="normal"
+                            />
+                            <label class="gizmo-native-button gizmo-native-button--outline" for="btncheck4">
+                                {{ $t("Normal") }}
+                            </label>
+
+                            <input
+                                id="btncheck5"
+                                v-model="$root.userHeartbeatBar"
+                                type="radio"
+                                class="gizmo-choice-input"
+                                name="heartbeatBarTheme"
+                                autocomplete="off"
+                                value="bottom"
+                            />
+                            <label class="gizmo-native-button gizmo-native-button--outline" for="btncheck5">
+                                {{ $t("Bottom") }}
+                            </label>
+
+                            <input
+                                id="btncheck6"
+                                v-model="$root.userHeartbeatBar"
+                                type="radio"
+                                class="gizmo-choice-input"
+                                name="heartbeatBarTheme"
+                                autocomplete="off"
+                                value="none"
+                            />
+                            <label class="gizmo-native-button gizmo-native-button--outline" for="btncheck6">
+                                {{ $t("None") }}
+                            </label>
+                        </div>
+                    </div>
+                </fieldset>
+
+                <!-- Timeline -->
+                <fieldset class="settings-options">
+                    <legend class="gizmo-field-label">{{ $t("styleElapsedTime") }}</legend>
+                    <div>
+                        <div class="gizmo-action-group">
+                            <input
+                                id="styleElapsedTimeShowNoLine"
+                                v-model="$root.styleElapsedTime"
+                                type="radio"
+                                class="gizmo-choice-input"
+                                name="styleElapsedTime"
+                                autocomplete="off"
+                                value="no-line"
+                            />
+                            <label class="gizmo-native-button gizmo-native-button--outline" for="styleElapsedTimeShowNoLine">
+                                {{ $t("styleElapsedTimeShowNoLine") }}
+                            </label>
+
+                            <input
+                                id="styleElapsedTimeShowWithLine"
+                                v-model="$root.styleElapsedTime"
+                                type="radio"
+                                class="gizmo-choice-input"
+                                name="styleElapsedTime"
+                                autocomplete="off"
+                                value="with-line"
+                            />
+                            <label class="gizmo-native-button gizmo-native-button--outline" for="styleElapsedTimeShowWithLine">
+                                {{ $t("styleElapsedTimeShowWithLine") }}
+                            </label>
+
+                            <input
+                                id="styleElapsedTimeNone"
+                                v-model="$root.styleElapsedTime"
+                                type="radio"
+                                class="gizmo-choice-input"
+                                name="styleElapsedTime"
+                                autocomplete="off"
+                                value="none"
+                            />
+                            <label class="gizmo-native-button gizmo-native-button--outline" for="styleElapsedTimeNone">
+                                {{ $t("None") }}
+                            </label>
+                        </div>
+                    </div>
+                </fieldset>
             </div>
-        </div>
-        <!-- Custom themes -->
-        <div class="tw-my-4">
-            <label class="gizmo-field-label">{{ $t("Custom Themes") }}</label>
-            <p class="gizmo-field-help tw-mb-3">{{ $t("customThemesHelp") }}</p>
+        </section>
+
+        <section class="settings-section">
+            <h2 id="themes" class="settings-heading" tabindex="-1">{{ $t("Custom Themes") }}</h2>
+            <p class="gizmo-field-help">{{ $t("settingsCustomThemes") }}</p>
+            <details class="tw-mb-3 gizmo-field-help">
+                <summary class="tw-py-3 tw-cursor-pointer">{{ $t("settingsThemeDetails") }}</summary>
+                {{ $t("customThemesHelp") }}
+            </details>
 
             <ul v-if="customThemes.length" class="gizmo-list-group tw-mb-3">
                 <li v-for="theme in customThemes" :key="theme.id" class="gizmo-list-group__item custom-theme-row">
@@ -147,7 +240,7 @@
             -->
             <div class="theme-tool">
                 <div class="theme-tool__head">
-                    <label class="gizmo-field-label tw-mb-0" for="theme-prompt">{{ $t("Generate Theme") }}</label>
+                    <label class="gizmo-field-label tw-mb-0" :for="aiConfigured ? 'theme-prompt' : undefined">{{ $t("Generate Theme") }}</label>
                     <span class="gizmo-inline-badge theme-tool__badge">
                         <font-awesome-icon icon="robot" aria-hidden="true" />
                         {{ $t("generateThemeRequiresAI") }}
@@ -233,7 +326,7 @@
             <i18n-t keypath="poweredByThemedJs" tag="div" class="gizmo-field-help theme-credit">
                 <a href="https://github.com/starit/themed.js" target="_blank" rel="noopener noreferrer">themed.js</a>
             </i18n-t>
-        </div>
+        </section>
 
         <GizmoDialog
             :open="importOpen"
@@ -266,99 +359,6 @@
                 </GizmoButton>
             </template>
         </GizmoDialog>
-
-        <div class="tw-my-4">
-            <label class="gizmo-field-label">{{ $t("Theme - Heartbeat Bar") }}</label>
-            <div>
-                <div class="gizmo-action-group" role="group" :aria-label="$t('Basic checkbox toggle button group')">
-                    <input
-                        id="btncheck4"
-                        v-model="$root.userHeartbeatBar"
-                        type="radio"
-                        class="gizmo-choice-input"
-                        name="heartbeatBarTheme"
-                        autocomplete="off"
-                        value="normal"
-                    />
-                    <label class="gizmo-native-button gizmo-native-button--outline" for="btncheck4">
-                        {{ $t("Normal") }}
-                    </label>
-
-                    <input
-                        id="btncheck5"
-                        v-model="$root.userHeartbeatBar"
-                        type="radio"
-                        class="gizmo-choice-input"
-                        name="heartbeatBarTheme"
-                        autocomplete="off"
-                        value="bottom"
-                    />
-                    <label class="gizmo-native-button gizmo-native-button--outline" for="btncheck5">
-                        {{ $t("Bottom") }}
-                    </label>
-
-                    <input
-                        id="btncheck6"
-                        v-model="$root.userHeartbeatBar"
-                        type="radio"
-                        class="gizmo-choice-input"
-                        name="heartbeatBarTheme"
-                        autocomplete="off"
-                        value="none"
-                    />
-                    <label class="gizmo-native-button gizmo-native-button--outline" for="btncheck6">
-                        {{ $t("None") }}
-                    </label>
-                </div>
-            </div>
-        </div>
-
-        <!-- Timeline -->
-        <div class="tw-my-4">
-            <label class="gizmo-field-label">{{ $t("styleElapsedTime") }}</label>
-            <div>
-                <div class="gizmo-action-group" role="group">
-                    <input
-                        id="styleElapsedTimeShowNoLine"
-                        v-model="$root.styleElapsedTime"
-                        type="radio"
-                        class="gizmo-choice-input"
-                        name="styleElapsedTime"
-                        autocomplete="off"
-                        value="no-line"
-                    />
-                    <label class="gizmo-native-button gizmo-native-button--outline" for="styleElapsedTimeShowNoLine">
-                        {{ $t("styleElapsedTimeShowNoLine") }}
-                    </label>
-
-                    <input
-                        id="styleElapsedTimeShowWithLine"
-                        v-model="$root.styleElapsedTime"
-                        type="radio"
-                        class="gizmo-choice-input"
-                        name="styleElapsedTime"
-                        autocomplete="off"
-                        value="with-line"
-                    />
-                    <label class="gizmo-native-button gizmo-native-button--outline" for="styleElapsedTimeShowWithLine">
-                        {{ $t("styleElapsedTimeShowWithLine") }}
-                    </label>
-
-                    <input
-                        id="styleElapsedTimeNone"
-                        v-model="$root.styleElapsedTime"
-                        type="radio"
-                        class="gizmo-choice-input"
-                        name="styleElapsedTime"
-                        autocomplete="off"
-                        value="none"
-                    />
-                    <label class="gizmo-native-button gizmo-native-button--outline" for="styleElapsedTimeNone">
-                        {{ $t("None") }}
-                    </label>
-                </div>
-            </div>
-        </div>
 
         <!--
             The gallery lives here rather than on its own settings page: the
@@ -654,14 +654,27 @@ export default {
 </script>
 
 <style lang="scss" scoped>
+.settings-options .gizmo-action-group {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: stretch;
+    gap: 0.375rem;
+}
+
+.gizmo-action-group label {
+    padding-inline: 0.5rem;
+    text-align: center;
+}
+
 .custom-theme-row {
     display: flex;
     align-items: center;
-    gap: 1rem;
+    flex-wrap: wrap;
+    gap: 0.75rem;
 }
 
 .custom-theme-row > .gizmo-native-check {
-    flex: 1;
+    flex: 1 1 12rem;
     min-width: 0;
 }
 
@@ -713,6 +726,7 @@ export default {
 
 .theme-tool__head {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 0.5rem;
     margin-bottom: 0.5rem;

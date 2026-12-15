@@ -1,21 +1,9 @@
 <template>
     <div>
-        <div v-if="settingsLoaded" class="tw-my-4">
-            <!-- Change Password -->
+        <div v-if="settingsLoaded">
             <template v-if="!settings.disableAuth">
-                <p>
-                    <button
-                        v-if="!settings.disableAuth"
-                        id="logout-btn"
-                        class="gizmo-native-button gizmo-native-button--danger tw-ms-4 tw-me-2 tw-mb-2"
-                        @click="$root.logout"
-                    >
-                        {{ $t("logoutCurrentUser", { username: $root.username }) }}
-                    </button>
-                </p>
-
-                <h5 class="tw-my-4 settings-subheading">{{ $t("Change Password") }}</h5>
-                <form class="tw-mb-3" @submit.prevent="savePassword">
+                <form class="settings-section" @submit.prevent="savePassword">
+                    <h2 id="password" class="settings-heading" tabindex="-1">{{ $t("Change Password") }}</h2>
                     <div class="tw-mb-3">
                         <label for="current-password" class="gizmo-field-label">
                             {{ $t("Current Password") }}
@@ -30,81 +18,80 @@
                         />
                     </div>
 
-                    <div class="tw-mb-3">
-                        <label for="new-password" class="gizmo-field-label">
-                            {{ $t("New Password") }}
-                        </label>
-                        <input
-                            id="new-password"
-                            v-model="password.newPassword"
-                            type="password"
-                            class="gizmo-native-control"
-                            autocomplete="new-password"
-                            required
-                        />
-                    </div>
+                    <div class="settings-grid tw-mb-4">
+                        <div>
+                            <label for="new-password" class="gizmo-field-label">
+                                {{ $t("New Password") }}
+                            </label>
+                            <input
+                                id="new-password"
+                                v-model="password.newPassword"
+                                type="password"
+                                class="gizmo-native-control"
+                                autocomplete="new-password"
+                                required
+                            />
+                        </div>
 
-                    <div class="tw-mb-3">
-                        <label for="repeat-new-password" class="gizmo-field-label">
-                            {{ $t("Repeat New Password") }}
-                        </label>
-                        <input
-                            id="repeat-new-password"
-                            v-model="password.repeatNewPassword"
-                            type="password"
-                            class="gizmo-native-control"
-                            :class="{ 'gizmo-native-control--invalid': invalidPassword }"
-                            :aria-invalid="invalidPassword"
-                            :aria-describedby="invalidPassword ? 'repeat-new-password-error' : undefined"
-                            autocomplete="new-password"
-                            required
-                        />
-                        <div id="repeat-new-password-error" class="gizmo-field-error" role="alert">
-                            {{ $t("passwordNotMatchMsg") }}
+                        <div>
+                            <label for="repeat-new-password" class="gizmo-field-label">
+                                {{ $t("Repeat New Password") }}
+                            </label>
+                            <input
+                                id="repeat-new-password"
+                                v-model="password.repeatNewPassword"
+                                type="password"
+                                class="gizmo-native-control"
+                                :class="{ 'gizmo-native-control--invalid': invalidPassword }"
+                                :aria-invalid="invalidPassword"
+                                :aria-describedby="invalidPassword ? 'repeat-new-password-error' : undefined"
+                                autocomplete="new-password"
+                                required
+                            />
+                            <div id="repeat-new-password-error" class="gizmo-field-error" role="alert">
+                                {{ $t("passwordNotMatchMsg") }}
+                            </div>
                         </div>
                     </div>
-
-                    <div>
-                        <button class="gizmo-native-button gizmo-native-button--primary" type="submit">
-                            {{ $t("Update Password") }}
-                        </button>
-                    </div>
+                    <button class="gizmo-native-button gizmo-native-button--primary" type="submit">
+                        {{ $t("Update Password") }}
+                    </button>
                 </form>
-            </template>
 
-            <div v-if="!settings.disableAuth" class="tw-mt-5 tw-mb-3">
-                <h5 class="tw-my-4 settings-subheading">
-                    {{ $t("Two Factor Authentication") }}
-                </h5>
-                <div class="tw-mb-4">
-                    <button class="gizmo-native-button gizmo-native-button--primary tw-me-2" type="button" @click="$refs.TwoFADialog.show()">
+                <section class="settings-section">
+                    <h2 id="twoFactor" class="settings-heading" tabindex="-1">{{ $t("Two Factor Authentication") }}</h2>
+                    <button class="gizmo-native-button gizmo-native-button--outline" type="button" @click="$refs.TwoFADialog.show()">
                         {{ $t("2FA Settings") }}
                     </button>
-                </div>
-            </div>
+                </section>
+            </template>
 
-            <div class="tw-my-4">
-                <!-- Advanced -->
-                <h5 class="tw-my-4 settings-subheading">{{ $t("Advanced") }}</h5>
-
-                <div class="tw-mb-4">
+            <section class="settings-section">
+                <h2 class="settings-heading">{{ $t("settingsAuth") }}</h2>
+                <button
+                    v-if="settings.disableAuth"
+                    id="enableAuth-btn"
+                    class="gizmo-native-button gizmo-native-button--primary"
+                    @click="enableAuth"
+                >
+                    {{ $t("Enable Auth") }}
+                </button>
+                <template v-else>
+                    <p class="gizmo-field-help tw-mb-3">{{ $t("settingsDisableHelp") }}</p>
                     <button
-                        v-if="settings.disableAuth"
-                        id="enableAuth-btn"
-                        class="gizmo-native-button gizmo-native-button--outline tw-me-2 tw-mb-2"
-                        @click="enableAuth"
-                    >
-                        {{ $t("Enable Auth") }}
-                    </button>
-                    <button
-                        v-if="!settings.disableAuth"
                         id="disableAuth-btn"
-                        class="gizmo-native-button gizmo-native-button--primary tw-me-2 tw-mb-2"
+                        class="gizmo-native-button gizmo-native-button--danger-outline"
                         @click="confirmDisableAuth"
                     >
                         {{ $t("Disable Auth") }}
                     </button>
-                </div>
+                </template>
+            </section>
+
+            <div v-if="!settings.disableAuth" class="settings-section">
+                <button id="logout-btn" class="gizmo-native-button gizmo-native-button--outline" @click="$root.logout">
+                    {{ $t("logoutCurrentUser", { username: $root.username }) }}
+                </button>
             </div>
         </div>
 

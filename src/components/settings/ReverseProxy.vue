@@ -6,7 +6,7 @@
         outside a form also did nothing on Enter.
     -->
     <form @submit.prevent="saveSettings()">
-        <h4 class="tw-mt-4">Cloudflare Tunnel</h4>
+        <h2 class="settings-heading">Cloudflare Tunnel</h2>
 
         <div class="tw-my-3">
             <div>
@@ -22,8 +22,8 @@
             </div>
 
             <div v-if="errorMessage" class="tw-mt-3">
-                {{ $t("Message:") }}
-                <textarea v-model="errorMessage" class="gizmo-native-control" readonly></textarea>
+                <label for="tunnel-message" class="gizmo-field-label">{{ $t("Message:") }}</label>
+                <textarea id="tunnel-message" v-model="errorMessage" class="gizmo-native-control" readonly></textarea>
             </div>
 
             <i18n-t v-if="installed === false" tag="p" keypath="wayToGetCloudflaredURL">
@@ -48,7 +48,9 @@
                 />
                 <div class="gizmo-field-help">
                     <div v-if="cloudflareTunnelToken" class="tw-mb-3">
-                        <span v-if="!running" class="remove-token" @click="removeToken">{{ $t("Remove Token") }}</span>
+                        <button v-if="!running" type="button" class="gizmo-native-button gizmo-native-button--danger-outline" @click="removeToken">
+                            {{ $t("Remove Token") }}
+                        </button>
                     </div>
 
                     {{ $t("Don't know how to get the token? Please read the guide:") }}
@@ -102,7 +104,7 @@
             </div>
         </div>
 
-        <h4 class="tw-mt-4">{{ $t("Other Software") }}</h4>
+        <h2 class="settings-heading tw-pt-4">{{ $t("Other Software") }}</h2>
         <div>
             {{ $t("For example: nginx, Apache and Traefik.") }}
             <br />
@@ -113,11 +115,9 @@
             .
         </div>
 
-        <h4 class="tw-my-4">{{ $t("HTTP Headers") }}</h4>
-        <div class="tw-my-3">
-            <label class="gizmo-field-label">
-                {{ $t("Trust Proxy") }}
-            </label>
+        <h2 id="headers" class="settings-heading tw-pt-4" tabindex="-1">{{ $t("HTTP Headers") }}</h2>
+        <fieldset class="settings-options">
+            <legend class="gizmo-field-label">{{ $t("Trust Proxy") }}</legend>
             <div class="gizmo-native-check">
                 <input
                     id="trustProxyYes"
@@ -150,9 +150,9 @@
             <div class="gizmo-field-help">
                 {{ $t("trustProxyDescription") }}
             </div>
-        </div>
+        </fieldset>
 
-        <div>
+        <div class="tw-mt-3">
             <button class="gizmo-native-button gizmo-native-button--primary" type="submit">
                 {{ $t("Save") }}
             </button>
@@ -221,10 +221,3 @@ export default {
     },
 };
 </script>
-
-<style lang="scss" scoped>
-.remove-token {
-    text-decoration: underline;
-    cursor: pointer;
-}
-</style>

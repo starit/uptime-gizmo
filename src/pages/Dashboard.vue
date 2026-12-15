@@ -32,8 +32,7 @@
                     </div>
                 </GizmoDialog>
             </div>
-            <!-- Add :key to disable vue router re-use the same component -->
-            <router-view :key="isInventoryPage ? $route.path : $route.fullPath" :calculatedHeight="height" />
+            <router-view :key="workspaceKey" :calculatedHeight="height" />
         </section>
     </div>
 </template>
@@ -54,6 +53,13 @@ export default {
         };
     },
     computed: {
+        workspaceKey() {
+            // Settings keeps its menu and search across pages, but keys each form separately.
+            if (this.$route.path.startsWith("/settings")) {
+                return "/settings";
+            }
+            return this.isInventoryPage ? this.$route.path : this.$route.fullPath;
+        },
         isInventoryPage() {
             return this.$route.path === "/list";
         },

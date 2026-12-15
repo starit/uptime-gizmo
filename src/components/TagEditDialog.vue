@@ -2,7 +2,7 @@
     <GizmoDialog
         :open="open"
         size="lg"
-        :title="$t('Edit Tag')"
+        :title="tag.id === null ? $t('Add New Tag') : $t('Edit Tag')"
         :close-label="$t('Close')"
         :close-disabled="processing"
         :close-on-backdrop="false"
@@ -10,111 +10,97 @@
         @update:open="setOpen"
     >
         <form id="tag-edit-form" class="gizmo-form-stack" @submit.prevent="submit">
-                        <div class="tw-mb-3">
-                            <label for="tag-name" class="gizmo-field-label">{{ $t("Name") }}</label>
-                            <input
-                                id="tag-name"
-                                v-model="tag.name"
-                                type="text"
-                                class="gizmo-native-control"
-                                :class="{ 'gizmo-native-control--invalid': nameInvalid }"
-                                :aria-invalid="nameInvalid"
-                                :aria-describedby="nameInvalid ? 'tag-name-error' : undefined"
-                                required
-                                autofocus
-                            />
-                            <div id="tag-name-error" class="gizmo-field-error" role="alert">
-                                {{ $t("Tag with this name already exist.") }}
-                            </div>
-                        </div>
+            <div>
+                <label for="tag-name" class="gizmo-field-label">{{ $t("Name") }}</label>
+                <input
+                    id="tag-name"
+                    v-model="tag.name"
+                    type="text"
+                    class="gizmo-native-control"
+                    :class="{ 'gizmo-native-control--invalid': nameInvalid }"
+                    :aria-invalid="nameInvalid"
+                    :aria-describedby="nameInvalid ? 'tag-name-error' : undefined"
+                    required
+                    autofocus
+                />
+                <div id="tag-name-error" class="gizmo-field-error" role="alert">
+                    {{ $t("Tag with this name already exist.") }}
+                </div>
+            </div>
 
-                        <div class="tw-mb-3">
-                            <label for="tag-color" class="gizmo-field-label">{{ $t("color") }}</label>
-                            <div class="tw-flex">
-                                <div class="tw-w-2/3 tw-pe-1">
-                                    <vue-multiselect
-                                        v-model="selectedColor"
-                                        :options="colorOptions"
-                                        :multiple="false"
-                                        :searchable="true"
-                                        :placeholder="$t('color')"
-                                        track-by="color"
-                                        label="name"
-                                        select-label=""
-                                        deselect-label=""
-                                    >
-                                        <template #option="{ option }">
-                                            <Tag :item="option" size="sm" />
-                                        </template>
-                                        <template #singleLabel="{ option }">
-                                            <Tag :item="option" size="sm" />
-                                        </template>
-                                    </vue-multiselect>
-                                </div>
-                                <div class="tw-w-1/3 tw-ps-1">
-                                    <input
-                                        id="tag-color-hex"
-                                        v-model="tag.color"
-                                        type="text"
-                                        class="gizmo-native-control"
-                                        pattern="#(?:[0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})"
-                                        maxlength="7"
-                                        required
-                                    />
-                                </div>
-                            </div>
-                        </div>
+            <div class="tag-color-fields">
+                <div>
+                    <label for="tag-color" class="gizmo-field-label">{{ $t("color") }}</label>
+                    <VueMultiselect
+                        id="tag-color"
+                        v-model="selectedColor"
+                        :options="colorOptions"
+                        :placeholder="$t('color')"
+                        track-by="color"
+                        label="name"
+                        select-label=""
+                        deselect-label=""
+                    >
+                        <template #option="{ option }">
+                            <Tag :item="option" size="sm" />
+                        </template>
+                        <template #singleLabel="{ option }">
+                            <Tag :item="option" size="sm" />
+                        </template>
+                    </VueMultiselect>
+                </div>
+                <div>
+                    <label for="tag-color-hex" class="gizmo-field-label">{{ $t("settingsTagHex") }}</label>
+                    <input
+                        id="tag-color-hex"
+                        v-model="tag.color"
+                        type="text"
+                        dir="ltr"
+                        class="gizmo-native-control"
+                        pattern="#(?:[0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})"
+                        maxlength="7"
+                        required
+                    />
+                </div>
+            </div>
 
-                        <div class="tw-mb-3">
-                            <label for="tag-monitors" class="gizmo-field-label">
-                                {{ $t("Monitors", selectedMonitors.length) }}
-                            </label>
-                            <div class="tag-monitors-list">
-                                <router-link
-                                    v-for="monitor in selectedMonitors"
-                                    :key="monitor.id"
-                                    class="tw-flex tw-items-center tw-justify-between tw-no-underline tag-monitors-list-row tw-py-2 tw-px-3"
-                                    :to="monitorURL(monitor.id)"
-                                    @click="setOpen(false)"
-                                >
-                                    <span>{{ monitor.name }}</span>
-                                    <button
-                                        type="button"
-                                        class="btn-rm-monitor gizmo-native-button gizmo-native-button--danger-outline tw-ms-2 tw-py-1"
-                                        @click.stop.prevent="removeMonitor(monitor.id)"
-                                    >
-                                        <font-awesome-icon class="" icon="times" />
-                                    </button>
-                                </router-link>
-                            </div>
-                            <div v-if="allMonitorList.length > 0" class="tw-pt-3">
-                                <label class="gizmo-field-label">{{ $t("Add a monitor") }}:</label>
-                                <VueMultiselect
-                                    v-model="selectedAddMonitor"
-                                    :options="allMonitorList"
-                                    :multiple="false"
-                                    :searchable="true"
-                                    :placeholder="$t('Add a monitor')"
-                                    label="name"
-                                    trackBy="name"
-                                    class="tw-mt-1"
-                                >
-                                    <template #option="{ option }">
-                                        <div class="tw-inline-flex">
-                                            <span>
-                                                {{ option.name }}
-                                                <Tag
-                                                    v-for="monitorTag in option.tags"
-                                                    :key="monitorTag"
-                                                    :item="monitorTag"
-                                                    :size="'sm'"
-                                                />
-                                            </span>
-                                        </div>
-                                    </template>
-                                </VueMultiselect>
-                            </div>
-                        </div>
+            <div>
+                <h3 class="gizmo-field-label">{{ $t("Monitors", selectedMonitors.length) }}</h3>
+                <div v-if="selectedMonitors.length" class="tag-monitors-list">
+                    <div v-for="monitor in selectedMonitors" :key="monitor.id" class="tag-monitors-list-row">
+                        <router-link class="monitor-link" :to="monitorURL(monitor.id)" @click="setOpen(false)">
+                            {{ monitor.name }}
+                        </router-link>
+                        <button
+                            type="button"
+                            class="gizmo-native-button gizmo-native-button--danger-outline"
+                            :aria-label="$t('settingsTagRemove', { name: monitor.name })"
+                            @click="removeMonitor(monitor.id)"
+                        >
+                            <font-awesome-icon icon="times" />
+                        </button>
+                    </div>
+                </div>
+            </div>
+            <div v-if="allMonitorList.length > 0">
+                <label class="gizmo-field-label" for="tag-monitor">{{ $t("Add a monitor") }}</label>
+                <VueMultiselect
+                    id="tag-monitor"
+                    v-model="selectedAddMonitor"
+                    :options="allMonitorList"
+                    :placeholder="$t('Add a monitor')"
+                    label="name"
+                    track-by="id"
+                    :show-labels="false"
+                >
+                    <template #option="{ option }">
+                        <span>
+                            {{ option.name }}
+                            <Tag v-for="monitorTag in option.tags" :key="monitorTag.id" :item="monitorTag" size="sm" />
+                        </span>
+                    </template>
+                </VueMultiselect>
+            </div>
         </form>
 
         <template #footer>
@@ -170,10 +156,6 @@ export default {
         return {
             open: false,
             processing: false,
-            selectedColor: {
-                name: null,
-                color: null,
-            },
             tag: {
                 id: null,
                 name: "",
@@ -190,14 +172,19 @@ export default {
 
     computed: {
         colorOptions() {
-            if (!colorOptions(this).find((option) => option.color === this.tag.color)) {
-                return colorOptions(this).concat({
-                    name: "custom",
-                    color: this.tag.color,
-                });
-            } else {
-                return colorOptions(this);
+            const presets = colorOptions(this);
+            if (this.tag.color && !presets.some(option => option.color === this.tag.color)) {
+                presets.push({ name: this.$t("Custom"), color: this.tag.color });
             }
+            return presets;
+        },
+        selectedColor: {
+            get() {
+                return this.colorOptions.find(option => option.color === this.tag.color) || null;
+            },
+            set(option) {
+                this.tag.color = option?.color || "";
+            },
         },
         selectedMonitors() {
             return this.monitors
@@ -212,21 +199,9 @@ export default {
     },
 
     watch: {
-        // Set color option to "Custom" when a unknown color is entered
-        "tag.color"(to, from) {
-            if (to !== "" && colorOptions(this).find((x) => x.color === to) == null) {
-                this.selectedColor.name = this.$t("Custom");
-                this.selectedColor.color = to;
-            }
-        },
         "tag.name"(to, from) {
             if (to != null) {
                 this.validate();
-            }
-        },
-        selectedColor(to, from) {
-            if (to != null) {
-                this.tag.color = to.color;
             }
         },
         /**
@@ -263,7 +238,6 @@ export default {
          * @returns {void}
          */
         reset() {
-            this.selectedColor = null;
             this.tag = {
                 id: null,
                 name: "",
@@ -298,10 +272,6 @@ export default {
                 return;
             }
             if (tag) {
-                this.selectedColor = this.colorOptions.find((x) => x.color === tag.color) ?? {
-                    name: this.$t("Custom"),
-                    color: tag.color,
-                };
                 this.tag.id = tag.id;
                 this.tag.name = tag.name;
                 this.tag.color = tag.color;
@@ -486,29 +456,39 @@ export default {
 </script>
 
 <style lang="scss" scoped>
-.btn-rm-monitor {
-    padding-left: 0.7rem;
-    padding-right: 0.7rem;
+.tag-color-fields {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+    gap: 1rem;
 }
 
 .tag-monitors-list {
     max-height: 40vh;
-    overflow-y: scroll;
+    overflow-y: auto;
 }
 
-.tag-monitors-list .tag-monitors-list-row {
-    cursor: pointer;
+.tag-monitors-list-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding-block: 0.5rem;
     border-bottom: 1px solid var(--color-border);
 
-    &:hover {
-        background-color: var(--color-surface-hover);
-    }
-
-    /* Wrap a long monitor name rather than pushing the remove button out of
-       the dialog. */
-    > span {
+    .monitor-link {
         min-width: 0;
         overflow-wrap: anywhere;
     }
+}
+
+#tag-edit-form :deep(.multiselect__tags) {
+    min-height: var(--control-height);
+}
+
+#tag-edit-form :deep(.multiselect__option),
+#tag-edit-form :deep(.gizmo-tag__text) {
+    white-space: normal;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
 }
 </style>

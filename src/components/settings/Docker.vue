@@ -1,49 +1,21 @@
 <template>
     <div>
-        <div class="dockerHost-list tw-my-4">
-            <p v-if="$root.dockerHostList.length === 0">
-                {{ $t("Not available, please setup.") }}
-            </p>
-
-            <ul class="gizmo-list-group tw-mb-3">
-                <li v-for="(dockerHost, index) in $root.dockerHostList" :key="index" class="gizmo-list-group__item">
-                    {{ dockerHost.name }}
-                    <br />
-                    <a href="#" @click="$refs.dockerHostDialog.show(dockerHost.id)">{{ $t("Edit") }}</a>
-                </li>
-            </ul>
-
-            <button class="gizmo-native-button gizmo-native-button--primary tw-me-2" type="button" @click="$refs.dockerHostDialog.show()">
-                {{ $t("Setup Docker Host") }}
-            </button>
-        </div>
+        <SettingsList
+            v-slot="{ item }"
+            :items="$root.dockerHostList"
+            :add-label="$t('Setup Docker Host')"
+            :empty-label="$t('settingsNoDocker')"
+            @add="$refs.dockerHostDialog.show()"
+            @edit="$refs.dockerHostDialog.show($event)"
+        >
+            {{ item.name }}
+        </SettingsList>
 
         <DockerHostDialog ref="dockerHostDialog" />
     </div>
 </template>
 
-<script>
-import DockerHostDialog from "../../components/DockerHostDialog.vue";
-
-export default {
-    components: {
-        DockerHostDialog,
-    },
-
-    data() {
-        return {};
-    },
-
-    computed: {
-        settings() {
-            return this.$parent.$parent.$parent.settings;
-        },
-        saveSettings() {
-            return this.$parent.$parent.$parent.saveSettings;
-        },
-        settingsLoaded() {
-            return this.$parent.$parent.$parent.settingsLoaded;
-        },
-    },
-};
+<script setup>
+import DockerHostDialog from "../DockerHostDialog.vue";
+import SettingsList from "./SettingsList.vue";
 </script>

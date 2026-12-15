@@ -537,7 +537,12 @@ export default {
 }
 
 .configuration-section--danger .configuration-action {
-    grid-template-columns: minmax(14rem, 1fr) minmax(14rem, 1fr) auto;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.configuration-section--danger .configuration-action__button {
+    grid-column: 1 / -1;
+    width: 100%;
 }
 
 .configuration-action__field {
@@ -630,19 +635,6 @@ export default {
     font-family: "IBM Plex Mono", "Noto Sans Mono", monospace;
     font-size: 1rem;
     font-weight: 600;
-}
-
-/* The page can sit beside both the monitor and settings rails. Respond to the
-   component's usable width instead of the browser viewport. */
-@container (max-width: 48rem) {
-    .configuration-section--danger .configuration-action {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-
-    .configuration-section--danger .configuration-action__button {
-        grid-column: 1 / -1;
-        width: 100%;
-    }
 }
 
 @container (max-width: 34rem) {

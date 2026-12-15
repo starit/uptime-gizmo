@@ -1,46 +1,64 @@
 <template>
     <div>
-        <div class="tw-my-4">
-            <label for="keepDataPeriodDays" class="gizmo-field-label">
-                {{ $t("clearDataOlderThan", [settings.keepDataPeriodDays]) }}
-                {{ $t("infiniteRetention") }}
-            </label>
-            <input
-                id="keepDataPeriodDays"
-                v-model="settings.keepDataPeriodDays"
-                type="number"
-                class="gizmo-native-control"
-                required
-                min="0"
-                step="1"
-            />
-            <div v-if="settings.keepDataPeriodDays < 0" class="gizmo-field-help">
-                {{ $t("dataRetentionTimeError") }}
+        <form class="settings-section" @submit.prevent="workspace.saveForm()">
+            <h2 id="retention" class="settings-heading" tabindex="-1">{{ $t("settingsRetention") }}</h2>
+            <label for="keepDataPeriodDays" class="gizmo-field-label">{{ $t("settingsRetentionDays") }}</label>
+            <div class="tw-flex tw-flex-wrap tw-gap-2">
+                <input
+                    id="keepDataPeriodDays"
+                    v-model="settings.keepDataPeriodDays"
+                    type="number"
+                    class="gizmo-native-control tw-max-w-48"
+                    :class="{ 'gizmo-native-control--invalid': settings.keepDataPeriodDays < 0 }"
+                    :aria-invalid="settings.keepDataPeriodDays < 0"
+                    aria-describedby="retention-help"
+                    :disabled="workspace.saving"
+                    required
+                    min="0"
+                    step="1"
+                />
+                <GizmoButton type="submit" :loading="workspace.saving">
+                    {{ $t("Save") }}
+                </GizmoButton>
             </div>
-        </div>
-        <div class="tw-my-4">
-            <button class="gizmo-native-button gizmo-native-button--primary" type="button" @click="saveSettings()">
-                {{ $t("Save") }}
+            <div id="retention-help" class="tw-mt-2" aria-live="polite">
+                <div v-if="settings.keepDataPeriodDays < 0" class="gizmo-field__error">
+                    {{ $t("dataRetentionTimeError") }}
+                </div>
+                <div v-else class="gizmo-field-help">
+                    <span v-if="settings.keepDataPeriodDays > 0">{{ $t("clearDataOlderThan", [settings.keepDataPeriodDays]) }}</span>
+                    {{ $t("infiniteRetention") }}
+                </div>
+            </div>
+        </form>
+
+        <section v-if="$root.info.dbType === 'sqlite'" class="settings-section">
+            <h2 id="maintenance" class="settings-heading" tabindex="-1">{{ $t("settingsMaintenance") }}</h2>
+            <button class="gizmo-native-button gizmo-native-button--outline" type="button" @click="shrinkDatabase">
+                {{ $t("Shrink Database") }} <span v-if="databaseSizeDisplay">({{ databaseSizeDisplay }})</span>
             </button>
-        </div>
-        <div class="tw-my-4">
-            <div v-if="$root.info.dbType === 'sqlite'" class="tw-my-3">
-                <button class="gizmo-native-button gizmo-native-button--outline tw-me-2" @click="shrinkDatabase">
-                    {{ $t("Shrink Database") }} ({{ databaseSizeDisplay }})
-                </button>
-                <i18n-t tag="div" keypath="shrinkDatabaseDescriptionSqlite" class="gizmo-field-help tw-mt-2 tw-mb-4 tw-ms-2">
-                    <template #vacuum>
-                        <code>VACUUM</code>
-                    </template>
-                    <template #auto_vacuum>
-                        <code>AUTO_VACUUM</code>
-                    </template>
-                </i18n-t>
-            </div>
-            <button id="clearAllStats-btn" class="gizmo-native-button gizmo-native-button--danger-outline tw-me-2 tw-mb-2" @click="confirmClearStatistics">
+            <i18n-t tag="div" keypath="shrinkDatabaseDescriptionSqlite" class="gizmo-field-help tw-mt-2">
+                <template #vacuum>
+                    <code>VACUUM</code>
+                </template>
+                <template #auto_vacuum>
+                    <code>AUTO_VACUUM</code>
+                </template>
+            </i18n-t>
+        </section>
+
+        <section class="settings-section">
+            <p id="clear-stats-help" class="gizmo-field-help tw-mb-3">{{ $t("settingsClearHelp") }}</p>
+            <button
+                id="clearAllStats-btn"
+                class="gizmo-native-button gizmo-native-button--danger-outline"
+                type="button"
+                aria-describedby="clear-stats-help"
+                @click="confirmClearStatistics"
+            >
                 {{ $t("Clear all statistics") }}
             </button>
-        </div>
+        </section>
         <Confirm
             ref="confirmClearStatistics"
             btn-style="btn-danger"
@@ -54,31 +72,32 @@
 </template>
 
 <script>
+import GizmoButton from "../gizmo/GizmoButton.vue";
 import Confirm from "../../components/Confirm.vue";
 import { log } from "../../util.ts";
 
 export default {
     components: {
+        GizmoButton,
         Confirm,
     },
 
+    inject: [ "workspace" ],
+
     data() {
         return {
-            databaseSize: 0,
+            databaseSize: null,
         };
     },
 
     computed: {
         settings() {
-            return this.$parent.$parent.$parent.settings;
-        },
-        saveSettings() {
-            return this.$parent.$parent.$parent.saveSettings;
-        },
-        settingsLoaded() {
-            return this.$parent.$parent.$parent.settingsLoaded;
+            return this.workspace.settings;
         },
         databaseSizeDisplay() {
+            if (!Number.isFinite(this.databaseSize)) {
+                return "";
+            }
             return Math.round((this.databaseSize / 1024 / 1024) * 10) / 10 + " MB";
         },
     },
