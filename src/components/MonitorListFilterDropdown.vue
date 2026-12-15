@@ -55,6 +55,12 @@ function onOpenChange(open) {
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
+
+    :deep(.gizmo-status__label) {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
 }
 
 .filter-dropdown-status {

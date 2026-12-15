@@ -61,6 +61,8 @@
     "Add New Monitor": "添加监控项",
     "Quick Stats": "状态速览",
     "monitorOverview": "监控概览",
+    "expandMonitorDetails": "展开完整监控信息",
+    "collapseMonitorDetails": "收起监控信息",
     "currentIssues": "当前异常",
     "recentEvents": "最近事件",
     "showAllIssues": "查看全部 {count} 项",

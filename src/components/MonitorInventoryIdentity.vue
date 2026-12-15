@@ -3,7 +3,7 @@
         <router-link v-if="linked" :to="href" class="monitor-name-link monitor-name-link--linked" :title="monitor.name">
             {{ monitor.name }}
         </router-link>
-        <span v-else class="monitor-name-link">{{ monitor.name }}</span>
+        <span v-else class="monitor-name-link" :title="monitor.name">{{ monitor.name }}</span>
         <div v-if="hasMeta" class="monitor-meta">
             <!--
                 Two groups, not one run of words. The written metadata reads as a
@@ -11,7 +11,7 @@
                 still scans in the same order as a row with none.
             -->
             <span class="meta-text">
-                <span class="type-id">{{ typeLabel }}</span>
+                <span class="type-id" :title="typeLabel">{{ typeLabel }}</span>
                 <span v-if="target" class="target-label" :title="target">{{ target }}</span>
                 <span v-if="groupLabel" class="group-path" :title="groupLabel">{{ groupLabel }}</span>
             </span>
@@ -21,7 +21,7 @@
                 where the room runs out a count says so instead.
             -->
             <span v-if="shownTags.length > 0" class="monitor-tags">
-                <Tag v-for="tag in shownTags" :key="tag.tag_id" :item="tag" size="sm" :title="tag.name" />
+                <Tag v-for="tag in shownTags" :key="tag.tag_id" :item="tag" size="sm" />
                 <span v-if="hiddenTagCount > 0" class="tag-overflow" :title="hiddenTagNames">
                     +{{ hiddenTagCount }}
                 </span>
@@ -58,11 +58,7 @@ export default {
             type: String,
             default: "",
         },
-        /*
-         * How many tags a caller has room for. Zero means as many as there are,
-         * which is what a table row can take; a card in a four-across grid
-         * cannot, and says how many it left out.
-         */
+        /** Maximum number of visible tags. Zero shows all tags. */
         maxTags: {
             type: Number,
             default: 0,
@@ -99,6 +95,10 @@ export default {
 }
 
 .monitor-name-link {
+    display: block;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
     color: var(--color-text);
     font-weight: var(--weight-semibold);
     text-decoration: none;
@@ -148,6 +148,10 @@ export default {
 
 .type-id {
     flex: 0 0 auto;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     font-family: "IBM Plex Mono", "Noto Sans Mono", monospace;
 }
 
@@ -178,38 +182,22 @@ export default {
  */
 .monitor-tags {
     display: flex;
-
-    /*
-     * Never squeezed. A chip narrowed until its own label needs an ellipsis
-     * looks broken, while the address beside it loses a few characters and is
-     * merely shorter — and the name above is already complete, so the address
-     * is the supporting detail of the two.
-     */
     flex: 0 0 auto;
     flex-wrap: nowrap;
     align-items: center;
     gap: 0.25rem;
-
-    /* ...but never wider than the row. One tag longer than the row is the
-       exception to "never squeezed": it ellipsizes inside its own chip. */
     max-width: 100%;
 
     > :deep(.gizmo-tag) {
-        min-width: 0;
-    }
-
-    /* On a phone the row is already stacked, so a second chip goes onto the
-       next line whole rather than shrinking to its first letter. Card mode
-       keeps its single clipped line (MonitorInventory.vue). */
-    @media (max-width: 767.98px) {
-        flex-wrap: wrap;
+        /* A long tag value should leave room for its shorter neighbours. */
+        min-width: min(3.5rem, 24%);
     }
 }
 
 .tag-overflow {
     flex: 0 0 auto;
     color: var(--color-text-muted);
-    font-size: 0.6875rem;
+    font-size: 0.75rem;
     font-variant-numeric: tabular-nums;
 }
 </style>

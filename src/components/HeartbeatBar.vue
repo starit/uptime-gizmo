@@ -1,6 +1,6 @@
 <template>
     <div ref="wrap" class="wrap" :style="wrapStyle">
-        <div class="hp-bar-big" :style="barStyle">
+        <div ref="track" class="hp-bar-big" :style="barStyle">
             <canvas
                 ref="canvas"
                 class="heartbeat-canvas"
@@ -325,7 +325,7 @@ export default {
         },
     },
     unmounted() {
-        window.removeEventListener("resize", this.resize);
+        this.resizeObserver.disconnect();
         // Clean up tooltip timeout
         if (this.tooltipTimeoutId) {
             clearTimeout(this.tooltipTimeoutId);
@@ -359,7 +359,8 @@ export default {
             this.beatHoverAreaPadding = Math.round(actualHoverAreaPadding) / window.devicePixelRatio;
         }
 
-        window.addEventListener("resize", this.resize);
+        this.resizeObserver = new ResizeObserver(this.resize);
+        this.resizeObserver.observe(this.$refs.track);
         this.resize();
 
         // Initial canvas draw
@@ -373,9 +374,9 @@ export default {
          * @returns {void}
          */
         resize() {
-            if (this.$refs.wrap) {
+            if (this.$refs.track?.clientWidth) {
                 const newMaxBeat = Math.floor(
-                    this.$refs.wrap.clientWidth / (this.beatWidth + this.beatHoverAreaPadding * 2)
+                    this.$refs.track.clientWidth / (this.beatWidth + this.beatHoverAreaPadding * 2)
                 );
 
                 // If maxBeat changed and we're in configured days mode, notify parent to reload data
@@ -481,12 +482,12 @@ export default {
                 const y = canvasRect.top;
 
                 // Check if tooltip would go off-screen and adjust position
-                const tooltipHeight = 80; // Approximate tooltip height
+                const tooltipHeight = 176; // Status, timestamp and up to four message lines
                 const viewportHeight = window.innerHeight;
                 const spaceAbove = y;
                 const spaceBelow = viewportHeight - y - canvasRect.height;
 
-                if (spaceAbove > tooltipHeight && spaceBelow < tooltipHeight) {
+                if (spaceAbove > spaceBelow && spaceBelow < tooltipHeight) {
                     // Show above - arrow points down
                     this.tooltipPosition = "above";
                     this.tooltipY = y - 10;
@@ -496,17 +497,7 @@ export default {
                     this.tooltipY = y + canvasRect.height + 10;
                 }
 
-                // Ensure tooltip doesn't go off the left or right edge
-                const tooltipWidth = 120; // Approximate tooltip width
-                let adjustedX = x;
-
-                if (x - tooltipWidth / 2 < 10) {
-                    adjustedX = tooltipWidth / 2 + 10;
-                } else if (x + tooltipWidth / 2 > window.innerWidth - 10) {
-                    adjustedX = window.innerWidth - tooltipWidth / 2 - 10;
-                }
-
-                this.tooltipX = adjustedX;
+                this.tooltipX = x;
                 this.tooltipVisible = true;
             }, 150);
         },

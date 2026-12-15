@@ -299,10 +299,7 @@
                                 </label>
                             </td>
                             <td class="col-status">
-                                <span v-if="!isActive(item)" class="gizmo-status gizmo-status--unknown">
-                                    <span class="gizmo-status__dot" aria-hidden="true"></span>
-                                    {{ $t("pauseDashboardHome") }}
-                                </span>
+                                <GizmoStatusBadge v-if="!isActive(item)" tone="unknown" icon="pause" :text="$t('pauseDashboardHome')" />
                                 <Status v-else :status="heartbeatStatus(item)" />
                             </td>
                             <td class="col-name">
@@ -328,6 +325,7 @@
                                             :type-label="typeLabel(item)"
                                             :target="targetLabel(item)"
                                             :group-label="parentPath(item)"
+                                            :max-tags="3"
                                         />
                                         <HeartbeatBar
                                             v-if="showHeartbeatBelow"
@@ -497,10 +495,7 @@
                                         </div>
                                     </div>
                                     <div class="inventory-card__status">
-                                        <span v-if="!isActive(item)" class="gizmo-status gizmo-status--unknown">
-                                            <span class="gizmo-status__dot" aria-hidden="true"></span>
-                                            {{ $t("pauseDashboardHome") }}
-                                        </span>
+                                        <GizmoStatusBadge v-if="!isActive(item)" tone="unknown" icon="pause" :text="$t('pauseDashboardHome')" />
                                         <Status v-else :status="heartbeatStatus(item)" />
                                     </div>
                                 </div>
@@ -581,6 +576,7 @@ import GizmoEmptyState from "./gizmo/GizmoEmptyState.vue";
 import GizmoMenu from "./gizmo/GizmoMenu.vue";
 import GizmoMenuItem from "./gizmo/GizmoMenuItem.vue";
 import GizmoPanel from "./gizmo/GizmoPanel.vue";
+import GizmoStatusBadge from "./gizmo/GizmoStatusBadge.vue";
 import GizmoTable from "./gizmo/GizmoTable.vue";
 import {
     hasCheckInterval,
@@ -654,6 +650,7 @@ export default {
         GizmoMenu,
         GizmoMenuItem,
         GizmoPanel,
+        GizmoStatusBadge,
         GizmoTable,
         HeartbeatBar,
         MonitorInventoryIdentity,
@@ -1596,6 +1593,11 @@ export default {
 
 .col-status {
     white-space: nowrap;
+
+    :deep(.gizmo-status) {
+        width: max-content;
+        max-width: 10rem;
+    }
 }
 
 .col-name {
@@ -1613,7 +1615,7 @@ export default {
     display: flex;
     align-items: flex-start;
     min-width: 0;
-    padding-inline-start: calc(var(--inventory-depth, 0) * 1.25rem);
+    padding-inline-start: min(calc(var(--inventory-depth, 0) * 1.25rem), 3rem);
 }
 
 .inventory-identity-content {
@@ -1927,26 +1929,20 @@ export default {
 
 .inventory-cards--grid,
 .inventory-cards--cards {
-    /*
-     * Two lines, always: a name, and a line about it.
-     *
-     * Cards in a row stretch to the tallest, so one monitor carrying five tags
-     * set the height of every card beside it and pushed everything below them
-     * down the page. A card is now the same shape whatever it holds, and the
-     * line that would have wrapped is clipped instead — what does not fit is
-     * still on the monitor's own page, and the row keeps its rhythm.
-     */
-    :deep(.monitor-meta),
-    :deep(.monitor-tags) {
-        flex-wrap: nowrap;
-        overflow: hidden;
+    .inventory-card__body {
+        container-type: inline-size;
     }
 
-    :deep(.monitor-name-link) {
-        display: block;
-        overflow: hidden;
-        white-space: nowrap;
-        text-overflow: ellipsis;
+    .inventory-identity-cell {
+        padding-inline-start: min(calc(var(--inventory-depth, 0) * 0.75rem), 1.5rem);
+    }
+
+    :deep(.monitor-meta) {
+        gap: 0.25rem;
+    }
+
+    :deep(.meta-text) {
+        flex-basis: 6rem;
     }
 
     .inventory-card__group-context {
@@ -2169,22 +2165,27 @@ export default {
     }
 }
 
-/*
- * Four full-detail cards still fit above the mobile breakpoint, but their
- * header and three readings no longer fit side by side near tablet width.
- * Keep four tracks and reflow the content inside each card instead.
- */
-@media (min-width: 961px) and (max-width: 1199.98px) {
-    .inventory-cards--cards.inventory-cards--columns-4 {
+/* Keep both the name and the status legible in narrow cards. */
+@container (max-width: 16rem) {
+    .inventory-cards--columns-4 {
         .inventory-card__top {
             grid-template-columns: minmax(0, 1fr);
         }
 
         .inventory-card__status {
             justify-self: start;
-            margin-inline-start: 2.5rem;
         }
 
+        .inventory-identity-cell {
+            padding-inline-start: min(calc(var(--inventory-depth, 0) * 0.375rem), 0.75rem);
+        }
+
+        .inventory-card__metric {
+            overflow-wrap: anywhere;
+        }
+    }
+
+    .inventory-cards--cards.inventory-cards--columns-4 {
         .inventory-card__metrics {
             grid-template-columns: minmax(0, 1fr);
             gap: 0;
@@ -2218,7 +2219,7 @@ export default {
 
         .inventory-card__body {
             display: grid;
-            grid-template-columns: minmax(0, 1fr) auto;
+            grid-template-columns: minmax(3.5rem, 1fr) minmax(0, max-content);
             align-items: center;
             gap: 0.125rem 0.625rem;
         }
@@ -2229,15 +2230,6 @@ export default {
 
         .inventory-identity-cell {
             padding-inline-start: min(calc(var(--inventory-depth, 0) * 0.75rem), 1.5rem);
-        }
-
-        :deep(.monitor-name-link),
-        :deep(.type-id) {
-            display: block;
-            max-width: 100%;
-            overflow: hidden;
-            text-overflow: ellipsis;
-            white-space: nowrap;
         }
 
         :deep(.monitor-meta) {

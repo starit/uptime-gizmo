@@ -33,14 +33,14 @@ const safeTone = computed<Tone>(() =>
     align-items: center;
     min-width: 0;
     max-width: 14rem;
-    padding: 0.2rem 0.55rem;
-    border: 1px solid var(--color-border-strong);
-    border-radius: var(--radius-pill);
+    padding: 0.1875rem 0.5rem;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
     background: var(--color-surface-subtle);
     color: var(--color-text);
     font-size: 0.8125rem;
-    font-weight: 600;
-    line-height: 1.3;
+    font-weight: var(--weight-semibold);
+    line-height: 1rem;
     white-space: nowrap;
 }
 

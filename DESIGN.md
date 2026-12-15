@@ -201,6 +201,8 @@ Secondary actions are ghost in spirit (not Gold filled primaries), but they stil
 
 ### Monitoring status
 
+- Pair a short status label with a distinct icon inside a compact rectangle with a 6px radius. Use a check for up, a cross for down, a retry arrow for pending, a wrench for maintenance, a question mark for unknown, and pause bars for a paused monitor. Icons are decorative for screen readers.
+- Show user-defined tag colors as swatches on a lightly tinted surface with normal text contrast. Keep instance labels and inline badges rectangular. In dense rows, summarize extra tags with a count and keep the full set available in monitor details.
 - Use status tokens only for their semantic meaning; do not repurpose them as decorative accent colors.
 - Never communicate a monitoring state with color alone. Pair it with a label, icon, shape, or other non-color cue.
 - Use the `*-fg`, `*-bg`, and `*-border` status tokens together for badges, banners, and status rows so contrast remains reliable in both themes.

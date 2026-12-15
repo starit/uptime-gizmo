@@ -1,6 +1,7 @@
 <template>
     <GizmoTag
         :label="displayText"
+        :title="displayText"
         :color="item.color"
         :size="size"
         :removable="remove != null"

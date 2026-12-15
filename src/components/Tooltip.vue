@@ -58,7 +58,7 @@ export default {
     computed: {
         tooltipStyle() {
             return {
-                left: this.x + "px",
+                "--anchor-x": this.x + "px",
                 top: this.y + "px",
             };
         },
@@ -115,10 +115,17 @@ export default {
 @import "../assets/vars.scss";
 
 .tooltip-wrapper {
+    --half-width: min(7rem, 50vw - 0.75rem);
+    --edge: calc(var(--half-width) + 0.75rem);
+    --center: clamp(var(--edge), var(--anchor-x), 100vw - var(--edge));
+    --arrow-x: clamp(0.75rem, 50% + var(--anchor-x) - var(--center), 100% - 0.75rem);
+
     position: fixed;
+    left: var(--center);
+    width: calc(2 * var(--half-width));
     z-index: 9999;
     pointer-events: none;
-    transform: translateX(-50%);
+    transform: translate(-50%, var(--offset-y, 0%));
 
     .tooltip-content {
         background: var(--color-surface);
@@ -133,7 +140,7 @@ export default {
         &::before {
             content: "";
             position: absolute;
-            left: 50%;
+            left: var(--arrow-x);
             transform: translateX(-50%);
             width: 14px;
             height: 2px;
@@ -176,6 +183,13 @@ export default {
         }
 
         .tooltip-message {
+            /* stylelint-disable-next-line value-no-vendor-prefix */
+            display: -webkit-box;
+            /* stylelint-disable-next-line value-no-vendor-prefix */
+            -webkit-box-orient: vertical;
+            -webkit-line-clamp: 4;
+            overflow: hidden;
+            overflow-wrap: anywhere;
             color: var(--color-text);
             font-size: 0.75rem;
             margin-top: 0.25rem;
@@ -186,7 +200,7 @@ export default {
 
     .tooltip-arrow {
         position: absolute;
-        left: 50%;
+        left: var(--arrow-x);
         transform: translateX(-50%);
         width: 12px;
         height: 6px;
@@ -225,7 +239,7 @@ export default {
     animation: tooltip-fade-in 0.2s $easing-out;
 
     &.tooltip-above {
-        transform: translateX(-50%) translateY(-8px);
+        --offset-y: -100%;
 
         .tooltip-content::before {
             top: auto;
@@ -238,12 +252,12 @@ export default {
 @keyframes tooltip-fade-in {
     from {
         opacity: 0;
-        transform: translateX(-50%) translateY(4px);
+        transform: translate(-50%, calc(var(--offset-y, 0%) + 4px));
     }
 
     to {
         opacity: 1;
-        transform: translateX(-50%) translateY(0);
+        transform: translate(-50%, var(--offset-y, 0%));
     }
 }
 

@@ -60,7 +60,7 @@
                                 </router-link>
                                 <span v-if="monitor.parent">{{ getGroupName(monitor.id) }}</span>
                             </div>
-                            <span class="issue-message" :title="beat.msg">{{ beat.msg }}</span>
+                            <HeartbeatMessage class="issue-message" :message="beat.msg" />
                             <HeartbeatBar
                                 v-if="$root.userHeartbeatBar !== 'none'"
                                 class="issue-history"
@@ -108,21 +108,22 @@
                             </tr>
                         </thead>
                         <tbody>
-                            <tr v-for="(beat, index) in displayedRecords" :key="index">
+                            <tr v-for="beat in displayedRecords" :key="beat.id ?? beat.monitorID + '-' + beat.time">
                                 <td><Status :status="beat.status" /></td>
                                 <td class="monitor-identity">
-                                    <router-link :to="'/dashboard/' + beat.monitorID">
+                                    <router-link :to="'/dashboard/' + beat.monitorID" :title="$root.monitorList[beat.monitorID]?.name">
                                         {{ $root.monitorList[beat.monitorID]?.name || '#' + beat.monitorID }}
                                     </router-link>
                                     <router-link
                                         v-if="getGroupName(beat.monitorID)"
                                         :to="'/dashboard/' + getGroupId(beat.monitorID)"
+                                        :title="getGroupName(beat.monitorID)"
                                     >
                                         {{ getGroupName(beat.monitorID) }}
                                     </router-link>
                                 </td>
                                 <td class="event-time"><Datetime :value="beat.time" /></td>
-                                <td class="heartbeat-msg">{{ beat.msg }}</td>
+                                <td class="heartbeat-msg"><HeartbeatMessage :message="beat.msg" /></td>
                             </tr>
                         </tbody>
                     </GizmoTable>
@@ -154,6 +155,7 @@
 import { DOWN, PENDING } from "../util.ts";
 import { REQUEST_TIMEOUT_MS } from "../socket-requests.ts";
 import HeartbeatBar from "../components/HeartbeatBar.vue";
+import HeartbeatMessage from "../components/HeartbeatMessage.vue";
 import Status from "../components/Status.vue";
 import Datetime from "../components/Datetime.vue";
 import GizmoButton from "../components/gizmo/GizmoButton.vue";
@@ -167,6 +169,7 @@ export default {
     components: {
         Datetime,
         HeartbeatBar,
+        HeartbeatMessage,
         GizmoButton,
         GizmoPanel,
         GizmoTable,
@@ -561,14 +564,14 @@ export default {
 .issue-row {
     display: grid;
     align-items: center;
-    grid-template-columns: 5.5rem minmax(0, 1fr) minmax(0, 1fr) 5rem;
+    grid-template-columns: 6.75rem minmax(0, 1fr) minmax(0, 1fr) 5rem;
     gap: 0.875rem;
     padding: 0.625rem 1rem;
     min-height: 3.75rem;
     font-size: 0.875rem;
 
     &.has-history {
-        grid-template-columns: 5.5rem minmax(0, 1.25fr) minmax(0, 1fr) minmax(5rem, 16%) 5rem;
+        grid-template-columns: 6.75rem minmax(0, 1.25fr) minmax(0, 1fr) minmax(5rem, 16%) 5rem;
     }
 
     & + & {
@@ -598,14 +601,22 @@ export default {
         display: block;
         width: fit-content;
         max-width: 100%;
+        overflow: hidden;
+        text-overflow: ellipsis;
     }
 
     > :first-child {
+        /* stylelint-disable-next-line value-no-vendor-prefix */
+        display: -webkit-box;
+        /* stylelint-disable-next-line value-no-vendor-prefix */
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
         color: var(--color-text);
         font-weight: var(--weight-semibold);
     }
 
     > :nth-child(2) {
+        white-space: nowrap;
         font-size: 0.75rem;
         color: var(--color-text-muted);
     }
@@ -622,15 +633,6 @@ export default {
     color: var(--color-text-muted);
 }
 
-.issue-message {
-    /* stylelint-disable-next-line value-no-vendor-prefix */
-    display: -webkit-box;
-    overflow: hidden;
-    -webkit-line-clamp: 2;
-    /* stylelint-disable-next-line value-no-vendor-prefix */
-    -webkit-box-orient: vertical;
-}
-
 .event-hint {
     padding: 1rem;
     color: var(--color-text-muted);
@@ -638,7 +640,9 @@ export default {
 }
 
 .event-panel {
-    th:first-child { width: 7.25rem; }
+    :deep(.gizmo-table) { table-layout: fixed; }
+
+    th:first-child { width: 9rem; }
     th:nth-child(2) { width: 32%; }
     th:nth-child(3) { width: 11rem; }
 
@@ -722,6 +726,11 @@ export default {
 
     .event-panel {
         thead { display: none; }
+
+        :deep(.gizmo-table),
+        tbody {
+            display: block;
+        }
 
         tbody tr {
             display: grid;

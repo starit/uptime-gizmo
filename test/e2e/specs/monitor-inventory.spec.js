@@ -50,6 +50,67 @@ test.describe("Monitor inventory", () => {
         await expect(page.locator(".filter-dropdown-status").first()).toBeFocused();
     });
 
+    test("long names and errors keep status badges readable and the full message accessible", async ({ page }) => {
+        const errors = [];
+        page.on("pageerror", (error) => errors.push(error.message));
+        page.on("crash", () => errors.push("Page crashed"));
+        const name = "Region 华东 " + "W".repeat(128);
+        const message = "Timeout " + "X".repeat(2048);
+        await page.goto("./add");
+        await login(page);
+        await page.getByTestId("monitor-type-select").selectOption("push");
+        await page.getByTestId("friendly-name-input").fill(name);
+        const push = new URL(await page.locator("#push-url").inputValue());
+        await page.getByTestId("save-button").click();
+        await page.waitForURL("/dashboard/*");
+        await page.setViewportSize({ width: 320, height: 844 });
+        const heading = page.getByRole("heading", { name: /Region 华东/ });
+        await expect(heading).toBeVisible();
+        const collapsedHeight = await heading.evaluate((el) => el.clientHeight);
+        expect(collapsedHeight).toBeLessThan(120);
+        await page.getByRole("button", { name: "Show full monitor details" }).click();
+        await expect(heading).toContainText(name);
+        expect(await heading.evaluate((el) => el.clientHeight)).toBeGreaterThan(collapsedHeight);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+        await page.getByRole("button", { name: "Collapse monitor details" }).click();
+
+        const response = await page.request.get(push.pathname, { params: { status: "down", msg: message } });
+        expect((await response.json()).ok).toBe(true);
+
+        await page.goto("./dashboard");
+        for (const width of [1120, 768, 320]) {
+            await page.setViewportSize({ width, height: 844 });
+            const issue = page.locator(".issue-row").first();
+            await expect(issue.getByRole("link", { name })).toBeVisible();
+            await expect(issue.locator(".gizmo-status")).toHaveText("Down");
+            await expect(issue.locator(".gizmo-status__icon")).toBeVisible();
+            await expect.poll(() => issue.evaluate((el) => el.clientHeight)).toBeLessThan(160);
+            expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+        }
+
+        const preview = page.locator(".event-panel .message-preview").first();
+        await preview.press("Enter");
+        const dialog = page.getByRole("dialog", { name: "Message" });
+        await expect(dialog).toContainText(message);
+        expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+        await page.keyboard.press("Escape");
+        await expect(preview).toBeFocused();
+
+        await page.goto("./list");
+        for (const width of [320, 390, 768, 961, 1440]) {
+            await page.setViewportSize({ width, height: 844 });
+            const inventory = page.getByTestId("monitor-inventory");
+            const row = inventory.locator(width <= 960 ? ".inventory-card" : "tbody tr");
+            await expect(row.getByRole("link", { name, exact: true })).toBeVisible();
+            await expect.poll(() => row.evaluate((el) => el.clientHeight)).toBeLessThan(140);
+            const badge = row.locator(".gizmo-status");
+            await expect(badge).toHaveText("Down");
+            expect(await badge.evaluate((el) => el.clientHeight)).toBeLessThan(32);
+            expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+        }
+        expect(errors).toEqual([]);
+    });
+
     test("desktop inventory lists a monitor and opens its detail", async ({ page }, testInfo) => {
         await page.setViewportSize({ width: 1280, height: 800 });
         await page.goto("./add");
@@ -194,6 +255,11 @@ test.describe("Monitor inventory", () => {
         await expect(groupCard.locator(".inventory-card__group-context")).toHaveCount(0);
         await expect(childCard.locator(".inventory-card__group-context")).toHaveText("Inventory Group");
         await expect.poll(sameTrackLayout).toEqual({ childIndented: true, sameRow: true, sameWidth: true });
+
+        await page.setViewportSize({ width: 961, height: 800 });
+        await expect.poll(() => childName.evaluate((el) => el.clientWidth)).toBeGreaterThan(72);
+        await expect(childCard.locator(".inventory-card__status")).toBeVisible();
+        await page.setViewportSize({ width: 1280, height: 800 });
 
         await page.locator('label[for="inventory-layout-cards"]').click();
         await expect(inventory.locator(".inventory-cards--cards")).toBeVisible();

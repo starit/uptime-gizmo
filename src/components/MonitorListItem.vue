@@ -47,13 +47,10 @@
                             <div class="tw-flex-1" style="min-width: 0">
                                 <div class="monitor-row__name" :title="monitor.name">{{ monitor.name }}</div>
                                 <div v-if="monitor.tags.length > 0" class="tags tw-gap-1">
-                                    <Tag
-                                        v-for="tag in monitor.tags"
-                                        :key="tag"
-                                        :item="tag"
-                                        :size="'sm'"
-                                        :title="tag.name"
-                                    />
+                                    <Tag :item="monitor.tags[0]" size="sm" />
+                                    <span v-if="monitor.tags.length > 1" class="tag-count" :title="otherTags">
+                                        +{{ monitor.tags.length - 1 }}
+                                    </span>
                                 </div>
                             </div>
                         </div>
@@ -167,6 +164,9 @@ export default {
         };
     },
     computed: {
+        otherTags() {
+            return this.monitor.tags.slice(1).map((tag) => tag.name).join(", ");
+        },
         sortedChildMonitorList() {
             let result = Object.values(this.$root.monitorList);
 
@@ -220,12 +220,6 @@ export default {
                 "monitor-row--split": this.$root.userHeartbeatBar === "normal",
                 "monitor-row--uptime-end": this.$root.userHeartbeatBar !== "normal",
             };
-        },
-    },
-    watch: {
-        isSelectMode() {
-            // TODO: Resize the heartbeat bar, but too slow
-            // this.$refs.heartbeatBar.resize();
         },
     },
     beforeMount() {
@@ -449,12 +443,18 @@ export default {
     margin-top: 0.15rem;
     padding-left: 0;
     display: flex;
-    flex-wrap: wrap;
+    align-items: center;
     gap: 0.2rem;
     overflow: hidden;
 
     /* Quieter than the name they belong to. */
     font-size: 0.75rem;
+}
+
+.tag-count {
+    flex: none;
+    color: var(--color-text-muted);
+    font-variant-numeric: tabular-nums;
 }
 
 .collapsed {

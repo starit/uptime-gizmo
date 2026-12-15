@@ -31,6 +31,8 @@
     "Add New Monitor": "Add New Monitor",
     "Quick Stats": "Quick Stats",
     "monitorOverview": "Monitor overview",
+    "expandMonitorDetails": "Show full monitor details",
+    "collapseMonitorDetails": "Collapse monitor details",
     "currentIssues": "Current issues",
     "recentEvents": "Recent events",
     "showAllIssues": "Show all {count}",

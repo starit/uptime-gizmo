@@ -1,11 +1,11 @@
 <template>
     <transition name="slide-fade" appear>
-        <div v-if="monitor" class="monitor-detail">
-            <router-link v-if="group !== ''" :to="monitorURL(monitor.parent)">
+        <div v-if="monitor" class="monitor-detail" :class="{ 'identity-collapsed': hasLongIdentity && !identityExpanded }">
+            <router-link v-if="group !== ''" class="detail-parent" :to="monitorURL(monitor.parent)">
                 {{ group }}
             </router-link>
             <h1 class="monitor-detail-title">
-                {{ monitor.name }}
+                <span class="detail-name">{{ monitor.name }}</span>
                 <div class="monitor-id">
                     <div class="hash">#</div>
                     <div>{{ monitor.id }}</div>
@@ -16,13 +16,14 @@
             <div class="tw-flex">
                 <div class="tags">
                     <Tag
-                        v-for="tag in monitor.tags"
+                        v-for="tag in identityExpanded ? monitor.tags : monitor.tags?.slice(0, 4)"
                         :key="tag.id"
                         :item="tag"
                         :size="'sm'"
                         :scrollable="true"
                         :constrained="true"
                     />
+                    <span v-if="!identityExpanded && monitor.tags?.length > 4">+{{ monitor.tags.length - 4 }}</span>
                 </div>
             </div>
             <p class="url">
@@ -122,6 +123,17 @@
                 </span>
             </p>
 
+            <button
+                v-if="hasLongIdentity"
+                type="button"
+                class="identity-toggle"
+                :aria-expanded="identityExpanded"
+                @click="identityExpanded = !identityExpanded"
+            >
+                {{ $t(identityExpanded ? "collapseMonitorDetails" : "expandMonitorDetails") }}
+                <font-awesome-icon icon="chevron-down" />
+            </button>
+
             <div class="functions monitor-detail-actions">
                 <div class="gizmo-action-group" role="group">
                     <button v-if="monitor.active" class="gizmo-native-button gizmo-native-button--secondary" @click="pauseDialog">
@@ -163,13 +175,12 @@
                         </span>
                     </div>
                     <div class="monitor-health-grid__status tw-text-center">
-                        <span
+                        <GizmoStatusBadge
                             class="monitor-status"
-                            :class="`gizmo-status--${statusTone}`"
+                            :tone="statusTone"
+                            :text="status.text"
                             data-testid="monitor-status"
-                        >
-                            {{ status.text }}
-                        </span>
+                        />
                     </div>
                 </div>
             </div>
@@ -352,7 +363,7 @@
                             <td :class="{ 'tw-border-0': !beat.msg }">
                                 <Datetime :value="beat.time" />
                             </td>
-                            <td class="tw-border-0 heartbeat-msg">{{ beat.msg }}</td>
+                            <td class="tw-border-0 heartbeat-msg"><HeartbeatMessage :message="beat.msg" /></td>
                         </tr>
 
                         <tr v-if="importantHeartBeatListLength === 0">
@@ -433,6 +444,8 @@ const toast = useToast();
 import Confirm from "../components/Confirm.vue";
 import HeartbeatBar from "../components/HeartbeatBar.vue";
 import Status from "../components/Status.vue";
+import GizmoStatusBadge from "../components/gizmo/GizmoStatusBadge.vue";
+import HeartbeatMessage from "../components/HeartbeatMessage.vue";
 import Datetime from "../components/Datetime.vue";
 import CountUp from "../components/CountUp.vue";
 import Uptime from "../components/Uptime.vue";
@@ -465,6 +478,8 @@ export default {
         HeartbeatBar,
         Confirm,
         Status,
+        GizmoStatusBadge,
+        HeartbeatMessage,
         Pagination,
         PingChart,
         Tag,
@@ -478,6 +493,7 @@ export default {
             perPage: 25,
             heartBeatList: [],
             toggleCertInfoBox: false,
+            identityExpanded: false,
             showPingChartBox: true,
             paginationConfig: {
                 hideCount: true,
@@ -498,6 +514,12 @@ export default {
         monitor() {
             let id = this.$route.params.id;
             return this.$root.monitorList[id];
+        },
+        hasLongIdentity() {
+            return (
+                this.monitor.name?.length > 40 || this.group.length > 40 ||
+                this.monitor.url?.length > 100 || this.monitor.tags?.length > 4
+            );
         },
 
         /*
@@ -955,6 +977,7 @@ export default {
 
 <style lang="scss" scoped>
 .monitor-detail {
+    overflow-wrap: anywhere;
     max-width: 1120px;
     padding-bottom: 2rem;
 }
@@ -968,6 +991,33 @@ export default {
     /* The name is a flex item; without this an unbroken name pushes the id
        and the whole page sideways on a phone. */
     overflow-wrap: anywhere;
+}
+
+.identity-collapsed {
+    .detail-parent,
+    .detail-name,
+    .url {
+        /* stylelint-disable-next-line value-no-vendor-prefix */
+        display: -webkit-box;
+        /* stylelint-disable-next-line value-no-vendor-prefix */
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        overflow: hidden;
+    }
+}
+
+.identity-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    min-height: 2.5rem;
+    margin-bottom: 0.75rem;
+    font-size: 0.875rem;
+    color: var(--color-interactive);
+
+    &[aria-expanded="true"] :deep(svg) {
+        transform: rotate(180deg);
+    }
 }
 
 @media (max-width: 550px) {
@@ -1036,18 +1086,12 @@ export default {
 .monitor-health-grid__timeline { min-width: 0; }
 
 .monitor-status {
-    display: inline-flex;
     min-width: 7rem;
-    min-height: 3rem;
-    align-items: center;
+    min-height: 2.5rem;
     justify-content: center;
-    padding: 0.5rem 0.875rem;
-    border: 1px solid;
-    border-radius: var(--radius-pill);
-    font-family: "IBM Plex Mono", monospace;
-    font-size: 1.25rem;
-    font-weight: var(--weight-bold);
-    letter-spacing: 0.04em;
+    padding: 0.375rem 0.75rem;
+    font-size: 1rem;
+    line-height: 1.375;
 }
 
 .monitor-stat-grid {
@@ -1172,8 +1216,13 @@ table {
 }
 
 .tags {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.25rem;
     margin-bottom: 0.5rem;
-    max-width: 95vw;
+    min-width: 0;
+    max-width: 100%;
 }
 
 .monitor-id {

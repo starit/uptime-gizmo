@@ -438,45 +438,69 @@
         min-width: 0;
     }
 
-    .gizmo-status {
-        display: inline-flex;
-        align-items: center;
-        gap: 0.375rem;
-        border: 1px solid currentColor;
-        border-radius: var(--radius-pill);
-        padding: 0.25rem 0.5rem;
-        font-size: 0.75rem;
-        font-weight: var(--weight-bold);
-        line-height: 1rem;
-        white-space: nowrap;
-    }
-
-    .gizmo-status__dot {
-        width: 0.4375rem;
-        height: 0.4375rem;
-        border-radius: 50%;
-        background: currentColor;
-    }
-
-    .gizmo-status--up { border-color: var(--status-up-border); background: var(--status-up-bg); color: var(--status-up-fg); }
-    .gizmo-status--degraded { border-color: var(--status-degraded-border); background: var(--status-degraded-bg); color: var(--status-degraded-fg); }
-    .gizmo-status--down { border-color: var(--status-down-border); background: var(--status-down-bg); color: var(--status-down-fg); }
-    .gizmo-status--maintenance { border-color: var(--status-maintenance-border); background: var(--status-maintenance-bg); color: var(--status-maintenance-fg); }
-    .gizmo-status--unknown { border-color: var(--status-unknown-border); background: var(--status-unknown-bg); color: var(--status-unknown-fg); }
-
+    .gizmo-status,
+    .gizmo-inline-badge,
     .gizmo-tag {
         display: inline-flex;
-        max-width: 100%;
         align-items: center;
-        gap: 0.25rem;
-        border: 1px solid color-mix(in srgb, var(--gizmo-tag-bg) 82%, var(--gizmo-tag-fg, var(--color-tag-text-light)));
-        border-radius: var(--radius-pill);
-        background: var(--gizmo-tag-bg);
-        color: var(--gizmo-tag-fg, var(--color-tag-text-light));
+        max-width: 100%;
+        min-width: 0;
+        gap: 0.3125rem;
+        border: 1px solid transparent;
+        border-radius: var(--radius-sm);
+        padding: 0.1875rem 0.4375rem;
+        vertical-align: middle;
+        font-size: 0.75rem;
+        font-weight: var(--weight-semibold);
+        line-height: 1rem;
+        overflow-wrap: anywhere;
+    }
+
+    .gizmo-status__icon {
+        flex: none;
+        width: 1em;
+        height: 1em;
+    }
+
+    .gizmo-status__label {
+        min-width: 0;
+        white-space: normal;
+        overflow-wrap: break-word;
+    }
+
+    @each $tone in up, degraded, down, maintenance, unknown {
+        .gizmo-status--#{$tone} {
+            background: var(--status-#{$tone}-bg);
+            color: var(--status-#{$tone}-fg);
+            border-color: color-mix(in srgb, var(--status-#{$tone}-border) 62%, transparent);
+        }
+    }
+
+    .gizmo-inline-badge {
+        background: var(--color-interactive-subtle);
+        color: var(--color-interactive);
+        border-color: color-mix(in srgb, var(--color-interactive) 20%, transparent);
+    }
+
+    .gizmo-tag {
+        background: color-mix(in srgb, var(--gizmo-tag-bg) 9%, var(--color-surface));
+        border-color: color-mix(in srgb, var(--gizmo-tag-bg) 25%, var(--color-border));
+        color: var(--color-text);
+        font-weight: var(--weight-medium);
+
+        &::before {
+            content: "";
+            flex: none;
+            width: 0.625em;
+            height: 0.625em;
+            border-radius: 2px;
+            background: var(--gizmo-tag-bg);
+            border: 1px solid color-mix(in srgb, var(--gizmo-tag-fg) 18%, transparent);
+        }
     }
 
     .gizmo-tag--normal { padding: 0.25rem 0.625rem; font-size: 0.875rem; }
-    .gizmo-tag--sm { padding: 0.125rem 0.5rem; font-size: 0.75rem; }
+    .gizmo-tag--sm { padding: 0.125rem 0.375rem; border-radius: var(--radius-xs); }
     .gizmo-tag__text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .gizmo-tag.is-scrollable .gizmo-tag__text { overflow-x: auto; text-overflow: clip; scrollbar-width: none; }
     .gizmo-tag__remove { display: inline-grid; width: 1rem; height: 1rem; place-items: center; border: 0; border-radius: 50%; background: transparent; color: inherit; cursor: pointer; opacity: 0.7; }
@@ -910,7 +934,6 @@
     .status-notice--maintenance .status-notice__meta,
     .status-notice--danger .status-notice__meta,
     .status-notice--warning .status-notice__meta { color: inherit; opacity: 0.82; }
-    .gizmo-inline-badge { display: inline-flex; align-items: center; padding: 0.2rem 0.5rem; border-radius: var(--radius-pill); background: var(--color-interactive-subtle); color: var(--color-interactive); font-size: 0.75rem; font-weight: var(--weight-bold); }
 
     .gizmo-data-table { width: 100%; border-collapse: collapse; color: var(--color-text); font-size: 0.875rem; }
     .gizmo-data-table th,
