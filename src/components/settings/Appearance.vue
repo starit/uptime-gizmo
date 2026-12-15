@@ -727,8 +727,6 @@ export default {
     gap: 0.3rem;
 }
 
-/* The info alert paints its whole message in the interaction blue, which left
-   the one link in it indistinguishable from the sentence around it. */
 .theme-tool .gizmo-native-alert--info a {
     color: inherit;
     font-weight: var(--weight-semibold);
@@ -737,15 +735,5 @@ export default {
 
 .theme-credit {
     margin-top: -0.25rem;
-}
-
-/* DESIGN.md reserves Gold for selected primary actions, so this overrides the
-   shared .gizmo-choice-input recipe, which fills with the interaction blue. */
-.gizmo-choice-input:active + .gizmo-native-button,
-.gizmo-choice-input:checked + .gizmo-native-button,
-.gizmo-choice-input:hover + .gizmo-native-button {
-    color: var(--color-brand-contrast);
-    background: var(--color-brand);
-    border-color: var(--color-brand);
 }
 </style>

@@ -74,12 +74,6 @@
 
         <section class="ui-section">
             <h3 class="ui-section__title">Buttons</h3>
-            <p class="gizmo-field-help tw-mb-2">
-                Two systems still ship side by side: the <code>&lt;GizmoButton&gt;</code> component and the
-                <code>.gizmo-native-button</code> recipe. They are stacked here so any drift between them is
-                visible in one place.
-            </p>
-
             <div class="gizmo-workspace-panel ui-demo">
                 <div class="ui-demo__label">&lt;GizmoButton&gt;</div>
                 <div class="ui-row">
@@ -93,9 +87,12 @@
                     </GizmoButton>
                 </div>
                 <div class="ui-row">
-                    <GizmoButton disabled>disabled</GizmoButton>
-                    <GizmoButton loading>loading</GizmoButton>
+                    <GizmoButton disabled>{{ $t("Disabled") }}</GizmoButton>
+                    <GizmoButton loading>{{ $t("Loading") }}</GizmoButton>
                     <GizmoIconButton label="Icon button">
+                        <font-awesome-icon icon="cog" />
+                    </GizmoIconButton>
+                    <GizmoIconButton :label="$t('Loading')" size="sm" loading>
                         <font-awesome-icon icon="cog" />
                     </GizmoIconButton>
                 </div>
@@ -114,7 +111,7 @@
                 </div>
                 <div class="ui-row">
                     <button type="button" class="gizmo-native-button gizmo-native-button--secondary" disabled>
-                        disabled
+                        {{ $t("Disabled") }}
                     </button>
                 </div>
 
@@ -141,29 +138,59 @@
             <h3 class="ui-section__title">Form controls</h3>
             <div class="gizmo-workspace-panel ui-demo">
                 <div class="ui-grid-2">
-                    <GizmoField for-id="ui-input" label="Component field" help="GizmoField + GizmoInput.">
-                        <GizmoInput id="ui-input" v-model="text" placeholder="https://example.com" />
-                    </GizmoField>
-
-                    <GizmoField for-id="ui-input-error" label="With an error" error="This host cannot be reached.">
-                        <GizmoInput id="ui-input-error" v-model="text" />
+                    <GizmoField
+                        v-slot="{ describedby }"
+                        for-id="ui-input"
+                        label="GizmoInput"
+                        help="GizmoField · help"
+                    >
+                        <GizmoInput id="ui-input" v-model="text" :aria-describedby="describedby" placeholder="https://example.com" />
                     </GizmoField>
 
                     <div>
                         <label class="gizmo-field-label" for="ui-native">.gizmo-native-control</label>
-                        <input id="ui-native" v-model="text" type="text" class="gizmo-native-control" />
-                        <div class="gizmo-field-help">The recipe the product still mostly uses.</div>
+                        <input id="ui-native" v-model="text" class="gizmo-native-control" aria-describedby="ui-native-help" />
+                        <div id="ui-native-help" class="gizmo-field-help">.gizmo-field-help</div>
                     </div>
+
+                    <GizmoField for-id="ui-component-select" label="GizmoSelect">
+                        <GizmoSelect id="ui-component-select" v-model="segment">
+                            <option v-for="option in segmentOptions" :key="option">{{ option }}</option>
+                        </GizmoSelect>
+                    </GizmoField>
 
                     <div>
                         <label class="gizmo-field-label" for="ui-select">.gizmo-native-select</label>
                         <select id="ui-select" v-model="segment" class="gizmo-native-control gizmo-native-select">
-                            <option v-for="option in segmentOptions" :key="option" :value="option">{{ option }}</option>
+                            <option v-for="option in segmentOptions" :key="option">{{ option }}</option>
                         </select>
                     </div>
-                </div>
 
-                <GizmoTextarea v-model="longText" rows="3" placeholder="GizmoTextarea" />
+                    <GizmoField for-id="ui-readonly" :label="$t('Read-only')">
+                        <GizmoInput id="ui-readonly" :model-value="text" readonly />
+                    </GizmoField>
+                    <GizmoField for-id="ui-disabled" :label="$t('Disabled')">
+                        <GizmoInput id="ui-disabled" :model-value="text" disabled />
+                    </GizmoField>
+
+                    <GizmoField
+                        v-slot="{ describedby, invalid }"
+                        for-id="ui-input-error"
+                        label="GizmoField · error"
+                        :error="$t('timeoutAfter', [48])"
+                    >
+                        <GizmoInput
+                            id="ui-input-error"
+                            v-model="text"
+                            :aria-describedby="describedby"
+                            :aria-invalid="invalid"
+                        />
+                    </GizmoField>
+
+                    <GizmoField for-id="ui-textarea" label="GizmoTextarea">
+                        <GizmoTextarea id="ui-textarea" v-model="longText" rows="2" placeholder="GizmoTextarea" />
+                    </GizmoField>
+                </div>
 
                 <div class="ui-row">
                     <GizmoCheckbox v-model="checked">GizmoCheckbox</GizmoCheckbox>
@@ -185,6 +212,41 @@
         </section>
 
         <section class="ui-section">
+            <h3 class="ui-section__title">GizmoMenu &amp; GizmoDialog</h3>
+            <div class="ui-row">
+                <GizmoMenu>
+                    <template #trigger>
+                        <GizmoButton variant="secondary">
+                            GizmoMenu · {{ segment }} <font-awesome-icon icon="chevron-down" />
+                        </GizmoButton>
+                    </template>
+                    <GizmoMenuItem
+                        v-for="option in segmentOptions"
+                        :key="option"
+                        :class="{ active: segment === option }"
+                        @select="segment = option"
+                    >
+                        {{ option }}
+                        <font-awesome-icon v-if="segment === option" icon="check" />
+                    </GizmoMenuItem>
+                </GizmoMenu>
+                <GizmoButton variant="secondary" @click="dialogOpen = true">GizmoDialog</GizmoButton>
+            </div>
+            <GizmoDialog
+                v-model:open="dialogOpen"
+                title="GizmoDialog"
+                :description="text"
+                :close-label="$t('Close')"
+                size="sm"
+            >
+                <p>{{ longText }}</p>
+                <template #footer>
+                    <GizmoButton autofocus @click="dialogOpen = false">{{ $t("Close") }}</GizmoButton>
+                </template>
+            </GizmoDialog>
+        </section>
+
+        <section class="ui-section">
             <h3 class="ui-section__title">Status &amp; feedback</h3>
             <div class="gizmo-workspace-panel ui-demo">
                 <div class="ui-row">
@@ -196,9 +258,9 @@
                     <span class="gizmo-inline-badge">inline badge</span>
                 </div>
 
-                <GizmoAlert v-for="tone in alertTones" :key="tone" :tone="tone" role="status">
+                <GizmoAlert v-for="(message, tone) in alertMessages" :key="tone" :tone="tone" role="status">
                     <template #title>GizmoAlert — {{ tone }}</template>
-                    The check failed three times in a row, so the monitor was marked down.
+                    {{ message }}
                 </GizmoAlert>
 
                 <div class="ui-row">
@@ -278,14 +340,18 @@
 import GizmoAlert from "../gizmo/GizmoAlert.vue";
 import GizmoButton from "../gizmo/GizmoButton.vue";
 import GizmoCheckbox from "../gizmo/GizmoCheckbox.vue";
+import GizmoDialog from "../gizmo/GizmoDialog.vue";
 import GizmoEmptyState from "../gizmo/GizmoEmptyState.vue";
 import GizmoField from "../gizmo/GizmoField.vue";
 import GizmoIconButton from "../gizmo/GizmoIconButton.vue";
 import GizmoInput from "../gizmo/GizmoInput.vue";
 import GizmoListRow from "../gizmo/GizmoListRow.vue";
 import GizmoLoadingIndicator from "../gizmo/GizmoLoadingIndicator.vue";
+import GizmoMenu from "../gizmo/GizmoMenu.vue";
+import GizmoMenuItem from "../gizmo/GizmoMenuItem.vue";
 import GizmoPanel from "../gizmo/GizmoPanel.vue";
 import GizmoRadio from "../gizmo/GizmoRadio.vue";
+import GizmoSelect from "../gizmo/GizmoSelect.vue";
 import GizmoStatusBadge from "../gizmo/GizmoStatusBadge.vue";
 import GizmoSwitch from "../gizmo/GizmoSwitch.vue";
 import GizmoTable from "../gizmo/GizmoTable.vue";
@@ -324,14 +390,18 @@ export default {
         GizmoAlert,
         GizmoButton,
         GizmoCheckbox,
+        GizmoDialog,
         GizmoEmptyState,
         GizmoField,
         GizmoIconButton,
         GizmoInput,
         GizmoListRow,
         GizmoLoadingIndicator,
+        GizmoMenu,
+        GizmoMenuItem,
         GizmoPanel,
         GizmoRadio,
+        GizmoSelect,
         GizmoStatusBadge,
         GizmoSwitch,
         GizmoTable,
@@ -357,7 +427,7 @@ export default {
                 "danger",
                 "danger-outline",
             ],
-            alertTones: [ "info", "success", "warning", "danger", "maintenance" ],
+            dialogOpen: false,
             segmentOptions: [ "1h", "24h", "7d" ],
             sampleRows: [
                 { name: "api.example.com", status: "up", tone: "up", ping: "84 ms" },
@@ -371,6 +441,18 @@ export default {
             switched: true,
             resolved: {},
         };
+    },
+
+    computed: {
+        alertMessages() {
+            return {
+                info: this.$t("checkEverySecond", [60]),
+                success: this.$t("All Systems Operational"),
+                warning: this.$t("retryCheckEverySecond", [30]),
+                danger: this.$t("Cannot connect to the socket server."),
+                maintenance: this.$t("maintenanceStatus-under-maintenance"),
+            };
+        },
     },
 
     watch: {
@@ -408,6 +490,10 @@ export default {
 </script>
 
 <style lang="scss" scoped>
+.ui-preview {
+    overflow-wrap: anywhere;
+}
+
 .ui-section {
     margin-bottom: 2rem;
 }
@@ -420,8 +506,9 @@ export default {
 
 .ui-demo {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 0.875rem;
-    padding: 1rem;
+    padding: clamp(0.75rem, 2vw, 1rem);
 }
 
 .ui-demo__label {
@@ -439,7 +526,8 @@ export default {
 
 .ui-grid-2 {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, max(15rem, 45%)), 1fr));
+    align-items: start;
     gap: 1rem;
 }
 
@@ -450,14 +538,15 @@ export default {
 
 .swatch-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));
     gap: 0.5rem;
 }
 
 .swatch {
-    display: flex;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
     align-items: center;
-    gap: 0.5rem;
+    column-gap: 0.5rem;
     padding: 0.5rem;
     border: 1px solid var(--color-border);
     border-radius: var(--radius-sm);
@@ -466,7 +555,7 @@ export default {
 }
 
 .swatch__chip {
-    flex: none;
+    grid-row: span 2;
     width: 1.75rem;
     height: 1.75rem;
     border: 1px solid var(--color-border-strong);
@@ -474,26 +563,21 @@ export default {
 }
 
 .swatch__name {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
     background: none;
     padding: 0;
     color: var(--color-text);
     font-size: 0.75rem;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    white-space: normal;
 }
 
 .swatch__value {
-    flex: none;
-    color: var(--color-text-subtle);
-    font-size: 0.7rem;
+    color: var(--color-text-muted);
+    font-size: 0.75rem;
 }
 
 .ramp-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 11rem), 1fr));
     gap: 0.5rem;
 }
 

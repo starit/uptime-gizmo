@@ -1,5 +1,5 @@
 <template>
-    <label class="gizmo-switch gizmo-focus-within">
+    <label class="gizmo-switch">
         <input
             v-bind="$attrs"
             :checked="modelValue"
@@ -8,7 +8,6 @@
             class="gizmo-switch__input"
             @change="handleChange"
         />
-        <span class="gizmo-switch__track" aria-hidden="true"><span class="gizmo-switch__thumb"></span></span>
         <span class="gizmo-switch__label"><slot /></span>
     </label>
 </template>

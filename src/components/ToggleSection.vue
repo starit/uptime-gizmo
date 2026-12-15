@@ -1,10 +1,10 @@
 <template>
     <div class="tw-my-3 tw-py-3">
-        <h5 @click="isOpen = !isOpen">
-            <div class="tw-w-1/2 tw-flex tw-justify-between tw-items-center tw-pe-2">
-                <span class="tw-pb-2">{{ heading }}</span>
-                <font-awesome-icon icon="chevron-down" class="animated" :class="{ open: isOpen }" />
-            </div>
+        <h5>
+            <button type="button" class="section-toggle" :aria-expanded="isOpen" @click="isOpen = !isOpen">
+                <span>{{ heading }}</span>
+                <font-awesome-icon icon="chevron-down" aria-hidden="true" :class="{ open: isOpen }" />
+            </button>
         </h5>
         <transition name="slide-fade-up">
             <div v-if="isOpen" class="tw-mt-3">
@@ -37,21 +37,27 @@ export default {
 </script>
 
 <style lang="scss" scoped>
-@import "../assets/vars.scss";
-
-h5::after {
-    content: "";
-    display: block;
-    width: 50%;
-    padding-top: 8px;
+.section-toggle {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    min-height: var(--control-height);
+    padding: 0.5rem 0;
+    gap: 0.75rem;
     border-bottom: 1px solid var(--color-border);
+    text-align: start;
+    overflow-wrap: anywhere;
+
+    &:hover { color: var(--color-interactive-hover); }
+
+    svg {
+        flex: none;
+        transition: transform var(--control-duration) var(--easing-out);
+    }
 }
 
 .open {
     transform: rotate(180deg);
-}
-
-.animated {
-    transition: all 0.2s $easing-in;
 }
 </style>

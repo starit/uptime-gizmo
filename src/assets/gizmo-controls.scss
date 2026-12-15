@@ -1,0 +1,560 @@
+/* Vue components and native elements share a single set of control styles.
+   Keep application layout and page-specific spacing in the consuming view. */
+@layer components {
+    /* Resolve both theme colors on the control, including inside a custom theme. */
+    $field-border: color-mix(in srgb, var(--color-border-strong), var(--color-text-subtle));
+
+    /* Both entry points use the same geometry and state rules. */
+    .gizmo-button,
+    .gizmo-native-button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.5rem;
+        min-width: 0;
+        max-width: 100%;
+        min-height: var(--control-height);
+        padding: 0.5rem 0.875rem;
+        border: 1px solid transparent;
+        border-radius: var(--radius-sm);
+        background: transparent;
+        color: var(--color-text);
+        font: inherit;
+        font-size: 0.875rem;
+        font-weight: var(--weight-semibold);
+        line-height: 1.25rem;
+        text-align: center;
+        text-decoration: none;
+        overflow-wrap: anywhere;
+        cursor: pointer;
+        transition-property: background-color, border-color, color;
+        transition-duration: var(--control-duration);
+        transition-timing-function: var(--easing-out);
+
+        &:where(:hover:not(:disabled)) {
+            background-color: var(--color-surface-hover);
+        }
+
+        &:active:not(:disabled) {
+            box-shadow: inset 0 0 0 1px currentColor;
+        }
+
+        &:disabled {
+            cursor: not-allowed;
+            opacity: 0.55;
+        }
+    }
+
+    .gizmo-button__content {
+        display: inline-flex;
+        min-width: 0;
+        align-items: center;
+        justify-content: center;
+        gap: 0.5rem;
+    }
+
+    .gizmo-button--sm,
+    .gizmo-native-button--sm {
+        min-height: var(--control-height-sm);
+        padding: 0.3125rem 0.625rem;
+        font-size: 0.8125rem;
+    }
+
+    .gizmo-button--primary,
+    .gizmo-native-button--primary {
+        background-color: var(--color-brand);
+        color: var(--color-brand-contrast);
+
+        &:not(:disabled):hover {
+            background-color: var(--color-brand-hover);
+        }
+    }
+
+    .gizmo-button--secondary,
+    .gizmo-native-button--secondary,
+    .gizmo-native-button--light {
+        border-color: var(--color-border-strong);
+        background-color: var(--color-surface-subtle);
+
+        &:not(:disabled):hover {
+            background-color: var(--color-surface-hover);
+        }
+    }
+
+    .gizmo-button--outline,
+    .gizmo-native-button--outline {
+        border-color: var(--color-interactive);
+        color: var(--color-interactive);
+
+        &:not(:disabled):hover {
+            background-color: var(--color-interactive-subtle);
+            color: var(--color-interactive-hover);
+        }
+    }
+
+    .gizmo-button--ghost {
+        color: var(--color-text-muted);
+
+        &:not(:disabled):hover {
+            color: var(--color-text);
+        }
+    }
+
+    .gizmo-button--danger,
+    .gizmo-native-button--danger {
+        background-color: var(--status-down-fg);
+        color: var(--color-text-inverse);
+
+        &:not(:disabled):hover {
+            background-color: color-mix(in srgb, var(--status-down-fg) 88%, var(--color-text));
+        }
+    }
+
+    .gizmo-native-button--success {
+        background-color: var(--status-up-fg);
+        color: var(--color-text-inverse);
+
+        &:not(:disabled):hover {
+            background-color: color-mix(in srgb, var(--status-up-fg) 88%, var(--color-text));
+        }
+    }
+
+    .gizmo-native-button--danger-outline {
+        border-color: var(--status-down);
+        color: var(--status-down-fg);
+        background-color: var(--status-down-bg);
+
+        &:not(:disabled):hover {
+            border-color: var(--status-down-fg);
+            background-color: var(--status-down-bg);
+        }
+    }
+
+    .gizmo-button.is-icon-only {
+        position: relative;
+        flex: none;
+        width: var(--control-height);
+        padding: 0;
+    }
+
+    .gizmo-button--sm.is-icon-only {
+        width: var(--control-height-sm);
+    }
+
+    .gizmo-button.is-loading {
+        cursor: progress;
+        opacity: 1;
+    }
+
+    .gizmo-button.is-loading.is-icon-only .gizmo-button__content {
+        position: absolute;
+        opacity: 0;
+    }
+
+    .gizmo-button__spinner,
+    .gizmo-loading__spinner,
+    .gizmo-spinner-inline {
+        display: inline-block;
+        flex: none;
+        width: 0.875rem;
+        height: 0.875rem;
+        border: 2px solid currentColor;
+        border-inline-end-color: transparent;
+        border-radius: 50%;
+        animation: gizmo-spin 700ms linear infinite;
+    }
+
+    .gizmo-spinner-inline:not(.gizmo-spinner-inline--sm) {
+        width: 1.25rem;
+        height: 1.25rem;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .gizmo-button__spinner,
+        .gizmo-loading__spinner,
+        .gizmo-spinner-inline {
+            animation: none;
+            border-style: dotted;
+        }
+    }
+
+    .gizmo-action-group {
+        display: inline-flex;
+        min-width: 0;
+        max-width: 100%;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.5rem;
+    }
+
+    .gizmo-choice-input {
+        position: absolute;
+        opacity: 0;
+        pointer-events: none;
+
+        &:focus-visible + .gizmo-native-button {
+            outline: 2px solid var(--color-focus-ring);
+            outline-offset: 2px;
+        }
+
+        &:checked + .gizmo-native-button {
+            border-color: var(--color-interactive);
+            background-color: var(--color-interactive);
+            color: var(--color-text-inverse);
+        }
+
+        &:disabled + .gizmo-native-button {
+            cursor: not-allowed;
+            opacity: 0.55;
+        }
+    }
+
+    .gizmo-control,
+    .gizmo-native-control {
+        display: block;
+        min-width: 0;
+        width: 100%;
+        min-height: var(--control-height);
+        padding: 0.5rem 0.75rem;
+        border: 1px solid $field-border;
+        border-radius: var(--radius-sm);
+        background-color: var(--color-surface);
+        color: var(--color-text);
+        font: inherit;
+        font-size: var(--control-font-size);
+        line-height: 1.375rem;
+        transition-property: border-color, background-color;
+        transition-duration: var(--control-duration);
+        transition-timing-function: var(--easing-out);
+
+        &::placeholder {
+            color: var(--color-text-subtle);
+            opacity: 1;
+        }
+
+        &:where(:hover:not(:disabled)) {
+            border-color: var(--color-text-muted);
+        }
+
+        &:focus {
+            border-color: var(--color-focus-ring);
+        }
+
+        &[readonly],
+        &:disabled {
+            background-color: var(--color-surface-subtle);
+        }
+
+        &:disabled {
+            color: var(--color-text-muted);
+            cursor: not-allowed;
+        }
+
+        &[aria-invalid="true"],
+        &.gizmo-native-control--invalid {
+            border-color: var(--status-down);
+        }
+    }
+
+    .gizmo-control--textarea,
+    textarea.gizmo-native-control {
+        min-height: 5rem;
+        resize: vertical;
+    }
+
+    .gizmo-control--select,
+    .gizmo-native-select {
+        appearance: none;
+        padding-inline-end: 2.25rem;
+        background-image: linear-gradient(45deg, transparent 50%, var(--color-text-muted) 50%), linear-gradient(135deg, var(--color-text-muted) 50%, transparent 50%);
+        background-position: calc(100% - 1rem) 50%, calc(100% - 0.72rem) 50%;
+        background-repeat: no-repeat;
+        background-size: 0.3rem 0.3rem;
+    }
+
+    .gizmo-field {
+        display: grid;
+        min-width: 0;
+        grid-template-columns: minmax(0, 1fr);
+        align-content: start;
+        gap: 0.375rem;
+    }
+
+    .gizmo-field__label,
+    .gizmo-field-label {
+        color: var(--color-text);
+        font-size: 0.875rem;
+        font-weight: var(--weight-semibold);
+        line-height: 1.25rem;
+        overflow-wrap: anywhere;
+    }
+
+    .gizmo-field-label {
+        display: inline-block;
+        vertical-align: top;
+        margin-bottom: 0.375rem;
+    }
+
+    .gizmo-field__required {
+        margin-inline-start: 0.2rem;
+        color: var(--status-down-fg);
+    }
+
+    .gizmo-field__help,
+    .gizmo-field__error,
+    .gizmo-field-help,
+    .gizmo-field-error {
+        margin: 0;
+        font-size: 0.8125rem;
+        line-height: 1.125rem;
+        color: var(--color-text-muted);
+        overflow-wrap: anywhere;
+    }
+
+    .gizmo-field-help,
+    .gizmo-field-error {
+        margin-top: 0.375rem;
+    }
+
+    .gizmo-field__error,
+    .gizmo-field-error {
+        color: var(--status-down-fg);
+    }
+
+    .gizmo-field-error { display: none; }
+    .gizmo-native-control--invalid ~ .gizmo-field-error { display: block; }
+
+    .gizmo-inline-action,
+    .gizmo-input-prefix,
+    .gizmo-input-group {
+        display: flex;
+        min-width: 0;
+        align-items: stretch;
+
+        > :focus-visible {
+            z-index: 1;
+        }
+    }
+
+    .gizmo-inline-action {
+        position: relative;
+    }
+
+    .gizmo-inline-action .gizmo-control,
+    .gizmo-inline-action .gizmo-native-control {
+        min-width: 0;
+        flex: 1 1 auto;
+        border-start-end-radius: 0;
+        border-end-end-radius: 0;
+    }
+
+    .gizmo-inline-action .gizmo-button,
+    .gizmo-inline-action .gizmo-native-button {
+        flex: 0 0 auto;
+        border-start-start-radius: 0;
+        border-end-start-radius: 0;
+    }
+
+    .gizmo-input-group__text,
+    .gizmo-input-prefix__label {
+        display: inline-flex;
+        align-items: center;
+        border: 1px solid $field-border;
+        background: var(--color-surface-subtle);
+        color: var(--color-text-muted);
+        padding: 0.5rem 0.75rem;
+        font-size: 0.875rem;
+        line-height: 1.375rem;
+    }
+
+    .gizmo-input-prefix__label {
+        border-inline-end: 0;
+        border-start-start-radius: var(--radius-sm);
+        border-end-start-radius: var(--radius-sm);
+    }
+
+    .gizmo-input-prefix .gizmo-control {
+        border-start-start-radius: 0;
+        border-end-start-radius: 0;
+    }
+
+    .gizmo-input-group > .gizmo-native-control { min-width: 0; border-radius: 0; }
+    .gizmo-input-group > :first-child { border-start-start-radius: var(--radius-sm); border-end-start-radius: var(--radius-sm); }
+    .gizmo-input-group > :last-child { border-start-end-radius: var(--radius-sm); border-end-end-radius: var(--radius-sm); }
+
+    .gizmo-floating-field { position: relative; }
+    .gizmo-floating-field > .gizmo-native-control { min-height: 3.25rem; padding-top: 1.35rem; padding-bottom: 0.3rem; }
+    .gizmo-floating-field > label {
+        position: absolute;
+        z-index: 1;
+        top: 0.4rem;
+        inset-inline-start: 0.75rem;
+        margin: 0;
+        color: var(--color-text-muted);
+        font-size: 0.75rem;
+        pointer-events: none;
+    }
+
+    .gizmo-check,
+    .gizmo-switch,
+    .gizmo-native-check {
+        display: flex;
+        min-width: 0;
+        max-width: 100%;
+        align-items: flex-start;
+        column-gap: 0.625rem;
+        color: var(--color-text);
+        font-size: 0.875rem;
+        line-height: 1.25rem;
+        overflow-wrap: anywhere;
+    }
+
+    .gizmo-check,
+    .gizmo-switch {
+        display: inline-flex;
+        min-height: var(--control-height);
+        align-items: center;
+    }
+
+    .gizmo-check,
+    .gizmo-switch,
+    .gizmo-native-check__label {
+        cursor: pointer;
+    }
+
+    .gizmo-native-check__label {
+        min-width: 0;
+        flex: 1 1 0;
+    }
+
+    /* Keep the actual form control visible, focusable and clickable. */
+    .gizmo-check__input,
+    .gizmo-switch__input,
+    .gizmo-native-check__input {
+        appearance: none;
+        display: inline-grid;
+        flex: none;
+        place-items: center;
+        width: 1rem;
+        height: 1rem;
+        border: 1px solid var(--color-text-subtle);
+        border-radius: var(--radius-xs);
+        background-color: var(--color-surface);
+        cursor: pointer;
+        transition-property: background-color, border-color;
+        transition-duration: var(--control-duration);
+        transition-timing-function: var(--easing-out);
+
+        &:where(:hover:not(:disabled)) {
+            border-color: var(--color-interactive);
+        }
+
+        &:checked,
+        &:indeterminate:where([type="checkbox"]) {
+            border-color: var(--color-interactive);
+            background-color: var(--color-interactive);
+        }
+
+        &:checked::before,
+        &:indeterminate:where([type="checkbox"])::before {
+            width: 0.625rem;
+            height: 0.625rem;
+            content: "";
+            background-color: var(--color-text-inverse);
+            clip-path: polygon(0 50%, 15% 35%, 40% 60%, 85% 10%, 100% 25%, 40% 90%);
+        }
+
+        &:indeterminate:where([type="checkbox"])::before {
+            height: 0.125rem;
+            clip-path: none;
+        }
+
+        &[type="radio"] {
+            border-radius: 50%;
+
+            &::before {
+                width: 0.5rem;
+                height: 0.5rem;
+                border-radius: 50%;
+                clip-path: none;
+            }
+        }
+
+        &:disabled {
+            cursor: not-allowed;
+            opacity: 0.55;
+        }
+    }
+
+    .gizmo-native-check > .gizmo-native-check__input {
+        align-self: flex-start;
+        margin-top: 0.125rem;
+    }
+
+    .gizmo-check:has(:disabled),
+    .gizmo-switch:has(:disabled),
+    .gizmo-native-check__input:disabled + .gizmo-native-check__label {
+        color: var(--color-text-muted);
+        cursor: not-allowed;
+    }
+
+    .gizmo-switch__input,
+    .gizmo-native-switch .gizmo-native-check__input {
+        position: relative;
+        width: 2.25rem;
+        height: 1.25rem;
+        margin-top: 0;
+        border-radius: var(--radius-pill);
+        background-color: var(--color-surface-subtle);
+
+        &::before {
+            content: "";
+            position: absolute;
+            inset-inline-start: 0.125rem;
+            width: 0.875rem;
+            height: 0.875rem;
+            border-radius: 50%;
+            background-color: var(--color-text-muted);
+            transition: inset-inline-start var(--control-duration) var(--easing-out);
+        }
+
+        &:checked {
+            background-color: var(--color-interactive);
+        }
+
+        &:checked::before {
+            inset-inline-start: 1.125rem;
+            width: 0.875rem;
+            height: 0.875rem;
+            background-color: var(--color-text-inverse);
+            clip-path: none;
+        }
+    }
+
+    @media (max-width: 767.98px), (pointer: coarse) {
+        .gizmo-native-check > .gizmo-native-check__input {
+            margin-top: 0.75rem;
+        }
+
+        .gizmo-native-switch .gizmo-native-check__input {
+            margin-top: 0.625rem;
+        }
+
+        .gizmo-native-check__label {
+            padding-block: 0.625rem;
+        }
+    }
+
+    @media (forced-colors: active) {
+        .gizmo-control--select,
+        .gizmo-native-select,
+        .gizmo-native-check__input,
+        .gizmo-check__input,
+        .gizmo-switch__input {
+            appearance: auto;
+            background-image: none;
+
+            &::before { display: none; }
+        }
+    }
+}

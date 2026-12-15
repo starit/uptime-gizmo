@@ -1,5 +1,5 @@
 <template>
-    <label class="gizmo-check gizmo-focus-within">
+    <label class="gizmo-check">
         <input
             v-bind="$attrs"
             :checked="modelValue === value"
@@ -8,7 +8,6 @@
             class="gizmo-check__input"
             @change="handleChange"
         />
-        <span class="gizmo-check__box gizmo-check__box--radio" aria-hidden="true"></span>
         <span class="gizmo-check__label"><slot /></span>
     </label>
 </template>

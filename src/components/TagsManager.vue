@@ -69,12 +69,9 @@
                                 <input
                                     v-model="newDraftTag.name"
                                     class="gizmo-native-control"
-                                    :class="{
-                                        'gizmo-native-control--invalid':
-                                            validateDraftTag.invalid &&
-                                            (validateDraftTag.messageKey === 'tagNameColorRequired' ||
-                                                validateDraftTag.messageKey === 'tagNameExists'),
-                                    }"
+                                    :aria-label="$t('Name')"
+                                    :aria-invalid="draftNameInvalid"
+                                    :aria-describedby="draftNameInvalid ? 'draft-tag-error' : undefined"
                                     :placeholder="$t('Name')"
                                     data-testid="tag-name-input"
                                     @keydown.enter.prevent="onEnter"
@@ -106,11 +103,9 @@
                             <input
                                 v-model="newDraftTag.value"
                                 class="gizmo-native-control"
-                                :class="{
-                                    'gizmo-native-control--invalid':
-                                        validateDraftTag.invalid &&
-                                        validateDraftTag.messageKey === 'tagAlreadyOnMonitor',
-                                }"
+                                :aria-label="$t('value (optional)')"
+                                :aria-invalid="draftValueInvalid"
+                                :aria-describedby="draftValueInvalid ? 'draft-tag-error' : undefined"
                                 :placeholder="$t('value (optional)')"
                                 data-testid="tag-value-input"
                                 @keydown.enter.prevent="onEnter"
@@ -119,7 +114,9 @@
 
                         <div
                             v-if="validateDraftTag.invalid && validateDraftTag.messageKey"
+                            id="draft-tag-error"
                             class="gizmo-field-help tw-text-status-down-fg tw-mb-2"
+                            role="alert"
                         >
                             {{ $t(validateDraftTag.messageKey, validateDraftTag.messageParams) }}
                         </div>
@@ -209,6 +206,14 @@ export default {
         };
     },
     computed: {
+        draftNameInvalid() {
+            const { invalid, messageKey } = this.validateDraftTag;
+            return invalid && (messageKey === "tagNameColorRequired" || messageKey === "tagNameExists");
+        },
+        draftValueInvalid() {
+            const { invalid, messageKey } = this.validateDraftTag;
+            return invalid && messageKey === "tagAlreadyOnMonitor";
+        },
         tagOptions() {
             const tagOptions = [...this.existingTags]; // Create a copy
 

@@ -35,6 +35,12 @@
     --radius-lg: 0.75rem;
     --radius-pill: 999px;
 
+    /* Shared by the Vue controls and their native HTML equivalents. */
+    --control-height: 2.5rem;
+    --control-height-sm: 2rem;
+    --control-font-size: 0.875rem;
+    --control-duration: 140ms;
+
     /* Weight scale. IBM Plex Sans ships static cuts, so 650/750 rounded
        anyway; naming the four real steps keeps call sites honest. */
     --weight-normal: 400;
@@ -84,6 +90,19 @@
     --chart-ping-average: var(--status-up);
     --chart-ping-max: #0f5c3c;
     --color-status-down: var(--status-down);
+}
+
+@media (max-width: 767.98px), (pointer: coarse) {
+    :root {
+        --control-height-sm: var(--control-height);
+        --control-font-size: 1rem;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    :root {
+        --control-duration: 0ms;
+    }
 }
 
 .dark,

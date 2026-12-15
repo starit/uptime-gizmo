@@ -54,10 +54,12 @@
                             type="password"
                             class="gizmo-native-control"
                             :class="{ 'gizmo-native-control--invalid': invalidPassword }"
+                            :aria-invalid="invalidPassword"
+                            :aria-describedby="invalidPassword ? 'repeat-new-password-error' : undefined"
                             autocomplete="new-password"
                             required
                         />
-                        <div class="gizmo-field-error">
+                        <div id="repeat-new-password-error" class="gizmo-field-error" role="alert">
                             {{ $t("passwordNotMatchMsg") }}
                         </div>
                     </div>

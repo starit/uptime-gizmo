@@ -62,8 +62,8 @@ optgroup {
 .VuePagination__pagination-item .page-link {
     display: grid;
     place-items: center;
-    min-width: 2rem;
-    height: 2rem;
+    min-width: var(--control-height-sm);
+    min-height: var(--control-height-sm);
     padding: 0 0.5rem;
     border: 1px solid var(--color-border);
     border-radius: var(--radius-sm);
@@ -73,14 +73,11 @@ optgroup {
     font-variant-numeric: tabular-nums;
     line-height: 1;
     cursor: pointer;
-    transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    transition-property: background-color, border-color, color;
+    transition-duration: var(--control-duration);
+    transition-timing-function: var(--easing-out);
 
-    /*
-     * :not(.active) is load-bearing. A hover rule with two pseudo-classes
-     * outranks the single class below it, so hovering the current page replaced
-     * its brand background with the plain one while keeping the light-on-brand
-     * text — leaving the number you are standing on the hardest to read.
-     */
+    /* Keep the selected page's fill and foreground paired on hover. */
     &:hover:not(:disabled):not(.active) {
         border-color: var(--color-border-strong);
         background: var(--color-surface-hover);
@@ -92,14 +89,14 @@ optgroup {
     }
 
     &.active {
-        border-color: var(--color-brand);
-        background: var(--color-brand);
-        color: var(--color-brand-contrast);
+        border-color: var(--color-interactive);
+        background: var(--color-interactive);
+        color: var(--color-text-inverse);
         font-weight: var(--weight-semibold);
 
         &:hover {
-            border-color: var(--color-brand-hover);
-            background: var(--color-brand-hover);
+            border-color: var(--color-interactive-hover);
+            background: var(--color-interactive-hover);
         }
     }
 
@@ -132,6 +129,10 @@ optgroup {
 .slide-fade-up-enter-active,
 .slide-fade-up-leave-active {
     transition: opacity 0.2s $easing-in, transform 0.2s $easing-in;
+
+    @media (prefers-reduced-motion: reduce) {
+        transition: none;
+    }
 }
 
 .slide-fade-enter-from,

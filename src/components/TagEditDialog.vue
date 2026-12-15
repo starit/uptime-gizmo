@@ -18,10 +18,12 @@
                                 type="text"
                                 class="gizmo-native-control"
                                 :class="{ 'gizmo-native-control--invalid': nameInvalid }"
+                                :aria-invalid="nameInvalid"
+                                :aria-describedby="nameInvalid ? 'tag-name-error' : undefined"
                                 required
                                 autofocus
                             />
-                            <div class="gizmo-field-error">
+                            <div id="tag-name-error" class="gizmo-field-error" role="alert">
                                 {{ $t("Tag with this name already exist.") }}
                             </div>
                         </div>

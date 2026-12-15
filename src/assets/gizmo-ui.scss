@@ -161,51 +161,6 @@ a:not(.gizmo-native-button):where(:not(.gizmo-menu__item)) {
     }
 }
 
-/*
- * Native / Gizmo secondary chrome is unlayered on purpose. Tailwind Preflight
- * sets `border-width: 0` on every element inside `@layer base`; recipes that
- * only set `border-color` inside `@layer components` can lose the stroke.
- * Fill is `--color-surface-subtle` so the control still reads on a white
- * `--color-surface` panel, and the stroke is `--color-border-strong` so it
- * does not vanish into Cloud White.
- */
-.gizmo-native-button--secondary,
-.gizmo-button--secondary {
-    border: 1px solid var(--color-border-strong);
-    background: var(--color-surface-subtle);
-    color: var(--color-text);
-
-    &:hover:not(:disabled) {
-        border: 1px solid var(--color-border-strong);
-        background: var(--color-surface-hover);
-        color: var(--color-text);
-    }
-}
-
-.gizmo-native-button--light {
-    border: 1px solid var(--color-border-strong);
-    background: var(--color-surface-subtle);
-    color: var(--color-text);
-
-    &:hover:not(:disabled) {
-        border: 1px solid var(--color-border-strong);
-        background: var(--color-surface-hover);
-        color: var(--color-text);
-    }
-}
-
-.gizmo-native-button--danger-outline {
-    border: 1px solid var(--status-down);
-    background: var(--status-down-bg);
-    color: var(--status-down-fg);
-
-    &:hover:not(:disabled) {
-        border: 1px solid var(--status-down-fg);
-        background: var(--status-down-bg);
-        color: var(--status-down-fg);
-    }
-}
-
 .bg-maintenance {
     background-color: var(--status-maintenance) !important;
     color: var(--color-text-inverse) !important;

@@ -191,6 +191,15 @@ Density does not excuse inaccessible UI: keyboard focus, labels, contrast, error
 - Keep most surfaces Cloud White or neutral gray. The mascot may be expressive; the interface should remain simple.
 - Do not use Gold for small body text on a light surface. Use Navy or a suitable neutral instead.
 
+### Shared controls
+
+- Keep Vue controls and matching native HTML on the same rules in [gizmo-controls.scss](src/assets/gizmo-controls.scss). Use [tokens.scss](src/assets/tokens.scss) for sizing and motion. Keep page-specific layout in the view.
+- Default buttons and single-line inputs use a 2.5rem minimum height. Compact actions use 2rem on desktop and 2.5rem below 768px or with a coarse pointer. In those touch layouts, use 1rem input text to avoid focus zoom.
+- Reserve Gold for primary actions. Use interaction Blue for checked controls, selected segments and the current page. Destructive actions use the down foreground token with inverse text.
+- Preserve visible keyboard focus and native form semantics. Keep read-only values selectable. Pair invalid fields with an error message using `aria-invalid` and `aria-describedby`. Loading buttons remain disabled and expose `aria-busy`.
+- Wrap long labels and action groups. Keep wide tables and long menus scrollable within their own bounds. Let short landscape screens scroll the entire dialog so every action stays reachable.
+- Check shared states in **Settings → Appearance → UI Components** under both themes. The preview uses live controls with local sample data.
+
 ### Chrome and elevation
 
 Authenticated product chrome is flat. In-page panels, tables, rails, and headers use a 1px `--color-border` and no drop shadow. `--shadow-raised` and `--shadow-panel` are intentionally empty so those surfaces stay level with the page.
