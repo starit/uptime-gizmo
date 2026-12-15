@@ -1,6 +1,6 @@
 <template>
     <div class="inventory-identity">
-        <router-link v-if="linked" :to="href" class="monitor-name-link monitor-name-link--linked">
+        <router-link v-if="linked" :to="href" class="monitor-name-link monitor-name-link--linked" :title="monitor.name">
             {{ monitor.name }}
         </router-link>
         <span v-else class="monitor-name-link">{{ monitor.name }}</span>

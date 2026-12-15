@@ -26,9 +26,8 @@ export async function login(page) {
     await page.getByPlaceholder("Password", { exact: true }).fill("admin123");
     await page.getByLabel("Remember me").check();
     await page.getByRole("button", { name: "Log in" }).click();
-    // page.isVisible() was removed in Playwright; the sidebar link is what
-    // appears once the session is actually in the app.
-    await page.getByRole("link", { name: "Add New Monitor" }).first().waitFor();
+    // Settings and phone layouts do not have a persistent monitor rail.
+    await page.locator(".app-workspace").waitFor();
 }
 
 /**

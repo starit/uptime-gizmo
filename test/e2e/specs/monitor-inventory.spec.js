@@ -6,6 +6,50 @@ test.describe("Monitor inventory", () => {
         await restoreSqliteSnapshot(page);
     });
 
+    test("tablet picker, theme switch and phone status filters work by keyboard", async ({ page }) => {
+        await page.setViewportSize({ width: 768, height: 900 });
+        await page.goto("./add");
+        await login(page);
+        await page.getByTestId("monitor-type-select").selectOption("group");
+        await page.getByTestId("friendly-name-input").fill("Test group");
+        await page.getByTestId("save-button").click();
+        await page.waitForURL("/dashboard/*");
+        await page.getByRole("link", { name: "Dashboard", exact: true }).click();
+
+        const picker = page.getByRole("button", { name: "Monitors", exact: true });
+        await picker.press("Enter");
+        const dialog = page.getByRole("dialog", { name: "Monitors" });
+        await expect(dialog.getByRole("link", { name: /Test group/ })).toBeVisible();
+        await page.keyboard.press("Escape");
+        await expect(dialog).toBeHidden();
+        await expect(picker).toBeFocused();
+
+        await page.setViewportSize({ width: 390, height: 844 });
+        await expect(picker).toBeHidden();
+        for (const theme of ["Dark", "Light"]) {
+            await page.getByRole("button", { name: "Theme" }).click();
+            await page.getByRole("menuitem", { name: theme }).click();
+            await expect(page.locator("body")).toHaveClass(new RegExp(theme.toLowerCase()));
+        }
+
+        const stats = page.getByRole("navigation", { name: "Quick Stats" });
+        await expect(stats.getByRole("link")).toHaveCount(6);
+        await stats.getByRole("link", { name: /Pause/ }).press("Enter");
+        await expect(page).toHaveURL(/\/list\?status=pause$/);
+        await expect(page.getByText("No monitors match these filters.")).toBeVisible();
+        await page.getByRole("button", { name: "Clear current filters" }).first().click();
+        await expect(page).toHaveURL(/\/list$/);
+        await expect(page.getByTestId("monitor-inventory")).toContainText("Test group");
+
+        const status = page.getByRole("button", { name: "Status", exact: true });
+        await status.press("Enter");
+        const paused = page.getByRole("dialog").getByRole("button", { name: /^Paused/ });
+        await paused.press("Space");
+        await expect(paused).toHaveAttribute("aria-pressed", "true");
+        await page.keyboard.press("Escape");
+        await expect(page.locator(".filter-dropdown-status").first()).toBeFocused();
+    });
+
     test("desktop inventory lists a monitor and opens its detail", async ({ page }, testInfo) => {
         await page.setViewportSize({ width: 1280, height: 800 });
         await page.goto("./add");
@@ -229,6 +273,9 @@ test.describe("Monitor inventory", () => {
                     )
                     .toEqual({ offenders: [], overflow: 0 });
                 if (width < 768) {
+                    const filtersButton = page.getByRole("button", { name: "Filters", exact: true });
+                    await expect(filtersButton).toHaveAttribute("aria-expanded", "false");
+                    await filtersButton.click();
                     await expect
                         .poll(async () =>
                             page.locator(".inventory-toolbar").evaluate((toolbar) => {
@@ -252,6 +299,7 @@ test.describe("Monitor inventory", () => {
                             searchAboveFilters: true,
                             typeFilterWideEnough: true,
                         });
+                    await filtersButton.click();
                 }
             });
         }

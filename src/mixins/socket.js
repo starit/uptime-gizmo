@@ -45,6 +45,7 @@ export default {
             loggedIn: false,
             lastServerVersion: null, // See serverVersionChanged()
             monitorList: {},
+            monitorListLoaded: false,
             monitorTypeList: {},
             maintenanceList: {},
             apiKeyList: {},
@@ -151,6 +152,7 @@ export default {
             socket.on("monitorList", (data) => {
                 this.assignMonitorUrlParser(data);
                 this.monitorList = data;
+                this.monitorListLoaded = true;
             });
 
             socket.on("updateMonitorIntoList", (data) => {
@@ -494,6 +496,7 @@ export default {
             this.storage().removeItem("token");
             this.socket.token = null;
             this.loggedIn = false;
+            this.monitorListLoaded = false;
             this.username = null;
             this.clearData();
         },

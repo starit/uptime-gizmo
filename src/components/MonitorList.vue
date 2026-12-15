@@ -1,12 +1,12 @@
 <template>
-    <div class="gizmo-workspace-panel monitor-list-panel tw-p-0">
+    <div class="monitor-list-panel">
         <div class="list-header">
-            <!-- Line 1: Checkbox + Status + Tags + Search Bar -->
             <div class="filter-row">
                 <div class="search-wrapper">
-                    <a v-if="searchText != ''" class="search-icon" @click="clearSearchText">
+                    <button v-if="searchText" type="button" class="search-icon" :aria-label="$t('monitorInventoryClearSearch')" @click="clearSearchText">
                         <font-awesome-icon icon="times" />
-                    </a>
+                    </button>
+                    <font-awesome-icon v-else class="search-hint" icon="search" />
                     <form @submit.prevent>
                         <input
                             v-model="searchText"
@@ -19,34 +19,27 @@
                 </div>
 
                 <div class="filters-group">
-                    <input
-                        v-if="!selectMode"
-                        v-model="selectMode"
-                        class="gizmo-native-check__input"
-                        type="checkbox"
-                        :aria-label="$t('selectAllMonitorsAria')"
-                        @change="selectAll = selectMode"
-                    />
-                    <input
-                        v-else
-                        v-model="selectAll"
-                        class="gizmo-native-check__input"
-                        type="checkbox"
-                        :aria-label="selectAll ? $t('deselectAllMonitorsAria') : $t('selectAllMonitorsAria')"
-                    />
+                    <label class="select-all">
+                        <input
+                            v-model="selectAll"
+                            class="gizmo-native-check__input"
+                            type="checkbox"
+                            :disabled="!sortedMonitorList.length && !selectMode"
+                            :aria-label="selectAll ? $t('deselectAllMonitorsAria') : $t('selectAllMonitorsAria')"
+                        />
+                    </label>
 
                     <MonitorListFilter
                         :filterState="filterState"
                         :allCollapsed="allGroupsCollapsed"
-                        :hasGroups="groupMonitors.length >= 2"
+                        :hasGroups="!filtersActive && groupMonitors.length >= 2"
                         @update-filter="updateFilter"
                         @toggle-collapse-all="toggleCollapseAll"
                     />
                 </div>
             </div>
 
-            <!-- Line 2: Cancel + Actions (shown when selection mode is active) -->
-            <div v-if="selectMode && selectedMonitorCount > 0" class="selection-row">
+            <div v-if="selectMode" class="selection-row">
                 <button class="gizmo-native-button gizmo-native-button--secondary" @click="cancelSelectMode">
                     {{ $t("Cancel") }}
                 </button>
@@ -57,7 +50,7 @@
                                 class="gizmo-native-button gizmo-native-button--secondary"
                                 type="button"
                                 :aria-label="$t('Actions')"
-                                :disabled="bulkActionInProgress"
+                                :disabled="bulkActionInProgress || !selectedMonitorCount"
                             >
                                 {{ $t("Actions") }}
                             </button>
@@ -87,15 +80,20 @@
             :class="{ scrollbar: scrollbar }"
             data-testid="monitor-list"
         >
-            <div v-if="Object.keys($root.monitorList).length === 0" class="tw-text-center tw-mt-3">
+            <div v-if="!$root.monitorListLoaded" class="tw-p-3" role="status">{{ $t("Loading...") }}</div>
+            <div v-else-if="Object.keys($root.monitorList).length === 0" class="tw-text-center tw-mt-3">
                 {{ $t("No Monitors, please") }}
                 <router-link to="/add">{{ $t("add one") }}</router-link>
+            </div>
+            <div v-else-if="!sortedMonitorList.length" class="tw-p-3 tw-text-sm" role="status">
+                {{ $t("monitorInventoryEmpty") }}
             </div>
 
             <MonitorListItem
                 v-for="item in sortedMonitorList"
                 :key="`${item.id}-${collapseKey}`"
                 :monitor="item"
+                :filters-active="filtersActive"
                 :isSelectMode="selectMode"
                 :isSelected="isSelected"
                 :select="select"
@@ -141,8 +139,6 @@ export default {
         return {
             searchText: "",
             selectMode: false,
-            selectAll: false,
-            disableSelectAllWatcher: false,
             selectedMonitors: {},
             bulkActionInProgress: false,
             filterState: {
@@ -176,8 +172,10 @@ export default {
             return result;
         },
 
-        isDarkTheme() {
-            return document.body.classList.contains("dark");
+        selectableMonitors() {
+            return this.filtersActive
+                ? Object.values(this.$root.monitorList).filter(this.matchesFilters)
+                : this.sortedMonitorList;
         },
 
         selectedMonitorCount() {
@@ -226,40 +224,16 @@ export default {
             const storageObject = JSON.parse(storage);
             return this.groupMonitors.every((group) => storageObject[`monitor_${group.id}`] !== false);
         },
-    },
-    watch: {
-        searchText() {
-            for (let monitor of this.sortedMonitorList) {
-                if (!this.selectedMonitors[monitor.id]) {
-                    if (this.selectAll) {
-                        this.disableSelectAllWatcher = true;
-                        this.selectAll = false;
-                    }
-                    break;
-                }
-            }
-        },
-        selectAll() {
-            if (!this.disableSelectAllWatcher) {
-                this.selectedMonitors = {};
-
-                if (this.selectAll) {
-                    this.sortedMonitorList.forEach((item) => {
-                        this.selectedMonitors[item.id] = true;
-                    });
-                } else {
-                    // Exit select mode when unchecking "select all"
-                    this.selectMode = false;
-                }
-            } else {
-                this.disableSelectAllWatcher = false;
-            }
-        },
-        selectMode() {
-            if (!this.selectMode) {
-                this.selectAll = false;
-                this.selectedMonitors = {};
-            }
+        selectAll: {
+            get() {
+                return this.selectableMonitors.length > 0 && this.selectableMonitors.every((item) => this.isSelected(item.id));
+            },
+            set(checked) {
+                this.selectMode = checked;
+                this.selectedMonitors = checked
+                    ? Object.fromEntries(this.selectableMonitors.map((item) => [item.id, true]))
+                    : {};
+            },
         },
     },
     methods: {
@@ -466,14 +440,15 @@ export default {
          * @returns {boolean} Should the monitor be displayed
          */
         filterFunc(monitor) {
-            // Group monitors bypass filter if at least 1 of children matched
-            if (monitor.type === "group") {
-                const children = Object.values(this.$root.monitorList).filter((m) => m.parent === monitor.id);
-                if (children.some((child, index, children) => this.filterFunc(child))) {
-                    return true;
-                }
+            if (this.matchesFilters(monitor)) {
+                return true;
             }
-
+            // Group monitors bypass filter if at least 1 of children matched
+            return monitor.type === "group" && Object.values(this.$root.monitorList).some(
+                (child) => child.parent === monitor.id && this.filterFunc(child)
+            );
+        },
+        matchesFilters(monitor) {
             // filter by search text
             // finds monitor name, tag name or tag value
             let searchTextMatch = true;
@@ -491,16 +466,13 @@ export default {
             // filter by status
             let statusMatch = true;
             if (this.filterState.status != null && this.filterState.status.length > 0) {
-                if (monitor.id in this.$root.lastHeartbeatList && this.$root.lastHeartbeatList[monitor.id]) {
-                    monitor.status = this.$root.lastHeartbeatList[monitor.id].status;
-                }
-                statusMatch = this.filterState.status.includes(monitor.status);
+                statusMatch = this.filterState.status.includes(this.$root.lastHeartbeatList[monitor.id]?.status ?? -1);
             }
 
             // filter by active
             let activeMatch = true;
             if (this.filterState.active != null && this.filterState.active.length > 0) {
-                activeMatch = this.filterState.active.includes(monitor.active);
+                activeMatch = this.filterState.active.includes(Boolean(monitor.active));
             }
 
             // filter by tags
@@ -553,13 +525,11 @@ export default {
     min-height: 0;
     display: flex;
     flex-direction: column;
-    overflow: hidden;
 }
 
 .list-header {
     flex: 0 0 auto;
-    padding: 0.875rem;
-    background: var(--color-surface-subtle);
+    padding: 0.75rem;
     border-bottom: 1px solid var(--color-border);
     border-radius: var(--radius-md) var(--radius-md) 0 0;
     display: flex;
@@ -569,16 +539,16 @@ export default {
 
 .filter-row {
     display: flex;
-    justify-content: flex-start;
-    align-items: center;
-    gap: 0.625rem;
-    flex-wrap: nowrap;
+    flex-direction: column;
+    gap: 0.5rem;
     width: 100%;
 
-    .gizmo-native-check__input {
+    .select-all {
+        display: grid;
+        place-items: center;
+        flex: 0 0 2.5rem;
+        min-height: 2.5rem;
         cursor: pointer;
-        margin: 0;
-        margin-left: 0.25rem;
     }
 }
 
@@ -586,6 +556,12 @@ export default {
     display: flex;
     align-items: center;
     gap: 0.5rem;
+
+    :deep(.filter-dropdown-status) {
+        justify-content: space-between;
+        min-width: 0;
+        flex: 1 1 auto;
+    }
 }
 
 .actions-wrapper {
@@ -595,6 +571,7 @@ export default {
 
 .selection-row {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 0.5rem;
     width: 100%;
@@ -606,64 +583,35 @@ export default {
     color: var(--color-interactive);
 }
 
-@media (max-width: 975px) {
-    .filter-row {
-        flex-direction: column-reverse;
-        align-items: stretch;
-        gap: 0.625rem;
-    }
-
-    .search-wrapper {
-        width: 100% !important;
-        max-width: 100% !important;
-        margin-left: 0 !important;
-        flex: 1 1 100%;
-    }
-
-    .filters-group {
-        width: 100%;
-    }
-}
-
-@media (max-width: 770px) {
-    .list-header {
-        margin-bottom: 0.625rem;
-        padding: 1rem;
-    }
-}
-
 .search-wrapper {
-    display: flex;
-    align-items: center;
     position: relative;
-    flex: 1 1 auto;
-    min-width: 0;
-    max-width: 300px;
-    margin-left: auto;
-    order: 1;
+}
 
-    form {
-        width: 100%;
-    }
+.search-icon,
+.search-hint {
+    position: absolute;
+    color: var(--color-text-muted);
 }
 
 .search-icon {
-    position: absolute;
-    right: 10px;
-    color: var(--color-text-muted);
-    cursor: pointer;
-    transition: all ease-in-out 0.1s;
-    z-index: 1;
+    inset-inline-end: 0;
+    width: 2.5rem;
+    height: 2.5rem;
 
     &:hover {
-        opacity: 0.5;
+        color: var(--color-interactive);
     }
 }
 
+.search-hint {
+    inset-inline-end: 0.875rem;
+    top: 0.8125rem;
+    font-size: 0.875rem;
+    pointer-events: none;
+}
+
 .search-input {
-    width: 100%;
-    padding-right: 30px;
-    transition: none !important;
+    padding-inline-end: 2.5rem;
 }
 
 .monitor-list {

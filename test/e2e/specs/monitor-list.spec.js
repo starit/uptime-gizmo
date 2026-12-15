@@ -50,13 +50,22 @@ test.describe("Monitor list rail", () => {
         const list = page.getByTestId("monitor-list");
         await expect(list).toContainText("zzz-group");
 
-        const groupRow = list.locator(".item").filter({ hasText: "zzz-group" }).first();
-        const chevron = groupRow.locator(".collapse-padding");
-        if (await chevron.locator(".collapsed").count()) {
+        const chevron = list.getByRole("button", { name: /group zzz-group$/ });
+        if (await chevron.getAttribute("aria-expanded") === "true") {
             await chevron.click();
         }
 
         const lastMember = list.getByText("zzz-member-06", { exact: true });
+        const search = page.getByRole("textbox", { name: "Search monitored sites" });
+        await search.fill("member-06");
+        await expect(lastMember).toBeVisible();
+        await page.getByRole("checkbox", { name: "Select all monitors" }).check();
+        await expect(list.getByRole("checkbox", { name: /zzz-member-06/ })).toBeChecked();
+        await expect(list.getByRole("checkbox", { name: /zzz-group/ })).not.toBeChecked();
+        await page.getByRole("button", { name: "Cancel" }).click();
+        await search.clear();
+        await expect(chevron).toHaveAttribute("aria-expanded", "false");
+        await chevron.click();
         await expect(lastMember).toBeAttached();
 
         const lastMemberVisibleInList = await lastMember.evaluate((element) => {

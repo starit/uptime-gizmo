@@ -1,105 +1,62 @@
 <template>
-    <div tabindex="-1" class="filter-dropdown" @focusin="openMenu" @focusout="handleFocusOut">
-        <button type="button" class="filter-dropdown-status" :class="{ active: filterActive }" tabindex="0">
-            <!-- Padding belongs to the button, not to two inner spans: the button
-                 had none of its own, so the label sat against its own border. -->
-            <div class="tw-flex tw-items-center">
-                <slot name="status"></slot>
-            </div>
-            <span class="filter-dropdown-caret">
-                <font-awesome-icon icon="angle-down" />
-            </span>
-        </button>
-        <ul class="filter-dropdown-menu" :class="{ open: open }">
-            <slot name="dropdown"></slot>
-        </ul>
-    </div>
+    <PopoverRoot @update:open="onOpenChange">
+        <PopoverTrigger as-child>
+            <button type="button" class="filter-dropdown-status" :class="{ active: filterActive }">
+                <span class="filter-label"><slot name="status"></slot></span>
+                <font-awesome-icon class="filter-dropdown-caret" icon="angle-down" />
+            </button>
+        </PopoverTrigger>
+        <PopoverPortal>
+            <PopoverContent
+                class="gizmo-menu filter-dropdown-menu"
+                :aria-label="label"
+                align="start"
+                :side-offset="4"
+                :collision-padding="8"
+            >
+                <slot name="dropdown"></slot>
+            </PopoverContent>
+        </PopoverPortal>
+    </PopoverRoot>
 </template>
 
-<script>
-export default {
-    components: {},
-    props: {
-        filterActive: {
-            type: Boolean,
-            required: true,
-        },
-    },
-    emits: ["openMenu"],
-    data() {
-        return {
-            open: false,
-        };
-    },
-    methods: {
-        openMenu() {
-            this.$emit("openMenu");
-            this.open = true;
-        },
+<script setup>
+import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from "reka-ui";
 
-        handleFocusOut(e) {
-            if (e.relatedTarget != null && this.$el.contains(e.relatedTarget)) {
-                return;
-            }
-            this.open = false;
-        },
-    },
-};
+defineProps({
+    filterActive: Boolean,
+    label: { type: String, required: true },
+});
+
+const emit = defineEmits(["openMenu"]);
+
+/**
+ * Refresh the available tags on demand.
+ * @param {boolean} open Whether the popover is visible.
+ * @returns {void}
+ */
+function onOpenChange(open) {
+    if (open) {
+        emit("openMenu");
+    }
+}
 </script>
 
 <style lang="scss" scoped>
-/* Bootstrap's .dropdown supplied the positioning context that
-   .filter-dropdown-menu is absolutely positioned against. */
-.filter-dropdown {
-    position: relative;
-}
-
 .filter-dropdown-menu {
-    z-index: 100;
-    transition: opacity 160ms ease;
-    padding: 0.25rem 0 !important;
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-md);
-    overflow: hidden;
-
-    /* Measured from the trigger rather than nudged down by a hard 2.5rem, which
-       had to be kept in step with the trigger's height by hand and was not. */
-    position: absolute;
-    inset: calc(100% + 0.25rem) auto auto 0;
-
-    /* Without a floor, "No tags found." wrapped onto three lines in a box barely
-       wider than the word. */
-    min-width: 10rem;
-    margin: 0;
-    box-shadow: var(--shadow-float);
-    visibility: hidden;
-    list-style: none;
-    height: 0;
-    opacity: 0;
-    background: var(--color-surface);
-    color: var(--color-text);
-
-    &.open {
-        height: unset;
-        visibility: inherit;
-        opacity: 1;
-    }
-
-    :deep(.gizmo-menu__item) {
-        padding: 0.375rem 0.875rem;
-    }
-
-    :deep(.gizmo-menu__item:focus) {
-        background: var(--color-surface-hover);
-    }
+    z-index: 1300;
+    overflow-y: auto;
+    max-height: min(22rem, var(--reka-popover-content-available-height));
 }
 
-/*
- * These sit in a row with the search box and should read as its siblings. They
- * did not: 2.25rem against the input's 2.5rem, inherited 1rem type against its
- * 0.875rem, and blue label text at rest, so an unused filter looked livelier
- * than the field beside it and the row had two different heights in it.
- */
+.filter-label {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
 .filter-dropdown-status {
     display: flex;
     align-items: center;
@@ -137,12 +94,8 @@ export default {
 }
 
 .filter-dropdown-caret {
-    display: inline-flex;
-    color: var(--color-text-subtle);
+    flex: none;
+    color: var(--color-text-muted);
     font-size: 0.8125rem;
-}
-
-:deep(.filter-active) {
-    color: var(--color-interactive);
 }
 </style>

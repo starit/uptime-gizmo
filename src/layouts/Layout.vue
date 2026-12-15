@@ -12,8 +12,7 @@
             </div>
         </div>
 
-        <!-- Desktop header -->
-        <header v-if="!$root.isMobile" class="app-header">
+        <header class="app-header" :class="{ 'app-header-mobile': $root.isMobile }">
             <div class="app-identity">
                 <router-link
                     to="/dashboard"
@@ -25,7 +24,7 @@
             </div>
 
             <a
-                v-if="hasNewVersion"
+                v-if="!$root.isMobile && hasNewVersion"
                 target="_blank"
                 href="https://github.com/starit/uptime-gizmo/releases"
                 class="gizmo-native-button gizmo-native-button--primary app-header-update"
@@ -34,26 +33,44 @@
                 {{ $t("New Update") }}
             </a>
 
-            <ul class="app-nav">
-                <li v-if="$root.loggedIn" class="app-nav-item">
-                    <router-link to="/manage-status-page" class="app-nav-link" :class="{ active: onStatusPages }">
-                        <font-awesome-icon icon="stream" />
-                        {{ $t("Status Pages") }}
-                    </router-link>
-                </li>
-                <li v-if="$root.loggedIn" class="app-nav-item">
-                    <router-link to="/dashboard" class="app-nav-link" :class="{ active: onDashboard }">
+            <ul v-if="$root.loggedIn" class="app-nav">
+                <li v-if="!$root.isMobile" class="app-nav-item">
+                    <router-link to="/dashboard" class="app-nav-link" :class="{ active: onDashboard }" :title="$t('Dashboard')">
                         <font-awesome-icon icon="tachometer-alt" />
-                        {{ $t("Dashboard") }}
+                        <span>{{ $t("Dashboard") }}</span>
                     </router-link>
                 </li>
-                <li v-if="$root.loggedIn" class="app-nav-item">
-                    <router-link to="/list" class="app-nav-link" :class="{ active: onMonitors }">
+                <li v-if="!$root.isMobile" class="app-nav-item">
+                    <router-link to="/list" class="app-nav-link" :class="{ active: onMonitors }" :title="$t('monitorInventory')">
                         <font-awesome-icon icon="list" />
-                        {{ $t("monitorInventory") }}
+                        <span>{{ $t("monitorInventory") }}</span>
                     </router-link>
                 </li>
-                <li v-if="$root.loggedIn" class="app-nav-item">
+                <li v-if="!$root.isMobile" class="app-nav-item">
+                    <router-link to="/manage-status-page" class="app-nav-link" :class="{ active: onStatusPages }" :title="$t('Status Pages')">
+                        <font-awesome-icon icon="stream" />
+                        <span>{{ $t("Status Pages") }}</span>
+                    </router-link>
+                </li>
+                <li class="app-nav-item">
+                    <GizmoMenu align="end">
+                        <template #trigger>
+                            <button class="theme-trigger" type="button" :aria-label="$t('Theme')" :title="$t('Theme')">
+                                <font-awesome-icon icon="palette" />
+                            </button>
+                        </template>
+                        <GizmoMenuItem
+                            v-for="mode in themeChoices"
+                            :key="mode.id"
+                            :class="{ active: $root.userTheme === mode.id }"
+                            @select="$root.userTheme = mode.id"
+                        >
+                            {{ mode.name }}
+                            <font-awesome-icon v-if="$root.userTheme === mode.id" icon="check" />
+                        </GizmoMenuItem>
+                    </GizmoMenu>
+                </li>
+                <li v-if="!$root.isMobile" class="app-nav-item">
                     <div class="dropdown-profile-pic">
                         <GizmoMenu align="end">
                             <template #trigger>
@@ -123,25 +140,14 @@
             </ul>
         </header>
 
-        <!-- Mobile header -->
-        <header v-else class="app-header app-header-mobile">
-            <div class="app-identity">
-                <router-link to="/dashboard" class="app-brand">
-                    <BrandLogo class="app-brand-logo" />
-                </router-link>
-                <InstanceBadge v-if="instanceLabel" :label="instanceLabel" :tone="$root.info.instanceLabelTone" />
-            </div>
-        </header>
-
         <main class="app-main">
             <router-view v-if="$root.loggedIn" />
             <Login v-if="!$root.loggedIn && $root.allowLoginDialog" />
         </main>
 
         <!-- Mobile Only -->
-        <div v-if="$root.isMobile" style="width: 100%; height: calc(60px + env(safe-area-inset-bottom))" />
         <nav v-if="$root.isMobile && $root.loggedIn" class="bottom-nav" :aria-label="$t('Dashboard')">
-            <router-link to="/dashboard" class="bottom-nav-link">
+            <router-link to="/dashboard" class="bottom-nav-link" :class="{ active: onDashboard }">
                 <div><font-awesome-icon icon="tachometer-alt" /></div>
                 {{ $t("Home") }}
             </router-link>
@@ -156,7 +162,7 @@
                 {{ $t("Add") }}
             </router-link>
 
-            <router-link to="/settings" class="bottom-nav-link">
+            <router-link to="/settings" class="bottom-nav-link" :class="{ active: onSettings || onApiDocs || onMaintenance || onStatusPages }">
                 <div><font-awesome-icon icon="cog" /></div>
                 {{ $t("Settings") }}
             </router-link>
@@ -203,6 +209,15 @@ export default {
     },
 
     computed: {
+        themeChoices() {
+            return [
+                { id: "light", name: this.$t("Light") },
+                { id: "dark", name: this.$t("Dark") },
+                { id: "auto", name: this.$t("Auto") },
+                ...this.$root.customThemes,
+            ];
+        },
+
         // Sent only to signed-in sessions, so the login screen never shows it.
         instanceLabel() {
             return this.$root.loggedIn ? this.$root.info.instanceLabel || "" : "";
@@ -253,6 +268,7 @@ export default {
             const classes = {};
             classes[this.$root.theme] = true;
             classes["mobile"] = this.$root.isMobile;
+            classes["app-workspace"] = this.$root.loggedIn;
             return classes;
         },
 
@@ -302,8 +318,22 @@ export default {
 
 <style lang="scss" scoped>
 .app-shell {
+    --app-header-height: 4rem;
+
     min-height: 100vh;
     background: var(--color-bg);
+
+    &.app-workspace.light {
+        background: var(--color-surface-subtle);
+    }
+
+    &.mobile {
+        --app-header-height: 3.5rem;
+    }
+
+    &.mobile.app-workspace {
+        --app-bottom-height: calc(64px + env(safe-area-inset-bottom));
+    }
 }
 
 .app-header {
@@ -312,22 +342,15 @@ export default {
     z-index: 1000;
     display: flex;
     align-items: center;
-    min-height: 3.5rem;
-    padding: 0.5rem clamp(1rem, 3vw, 2rem);
-    background: var(--color-bg);
+    height: var(--app-header-height);
+    padding-inline: clamp(0.75rem, 2vw, 2rem);
+    background: var(--color-surface);
     border-bottom: 1px solid var(--color-border);
 }
 
 .app-header-mobile {
-    justify-content: center;
-    min-height: 3.5rem;
-
-    .app-identity {
-        margin-right: 0;
-    }
-
     .instance-badge {
-        max-width: 40vw;
+        max-width: 36vw;
     }
 }
 
@@ -347,30 +370,55 @@ export default {
 
 .app-brand-logo {
     display: block;
-    width: min(13rem, 42vw);
-    height: auto;
-    border-radius: var(--radius-sm);
+    width: min(11rem, 46vw);
+    height: calc(var(--app-header-height) - 4px);
+    object-fit: contain;
+    margin-inline-start: -0.75rem;
 }
 
 .app-header-update {
     margin-right: 0.75rem;
+    white-space: nowrap;
 }
 
 .app-nav {
     display: flex;
     align-items: center;
+    height: 100%;
     gap: 0.35rem;
     padding: 0;
     margin: 0;
     list-style: none;
 }
 
+.app-nav-item {
+    display: flex;
+    align-items: center;
+    height: 100%;
+}
+
+.theme-trigger {
+    width: 2.5rem;
+    height: 2.5rem;
+    color: var(--color-text-muted);
+    border-radius: var(--radius-sm);
+
+    &:hover {
+        background: var(--color-surface-hover);
+    }
+}
+
 .app-nav-link {
     display: inline-flex;
     align-items: center;
     gap: 0.5rem;
-    padding: 0.6rem 0.8rem;
-    border-radius: var(--radius-sm);
+    height: 100%;
+    min-width: 2.5rem;
+    justify-content: center;
+    padding: 2px 0.75rem 0;
+    border-bottom: 2px solid transparent;
+    font-size: 0.9375rem;
+    white-space: nowrap;
     color: var(--color-text-muted);
     font-weight: var(--weight-semibold);
     text-decoration: none;
@@ -387,14 +435,14 @@ export default {
      * already computing an `active` class for.
      */
     &.active {
-        background-color: var(--color-interactive-subtle);
+        border-bottom-color: var(--color-interactive);
         color: var(--color-interactive);
     }
 }
 
 .app-main {
-    min-height: calc(100vh - 3.5rem);
-    padding: clamp(0.75rem, 1.5vw, 1.25rem) 0;
+    min-height: calc(100vh - var(--app-header-height));
+    padding: 1rem 0 calc(1rem + var(--app-bottom-height, 0px));
 }
 
 .lost-connection {
@@ -450,9 +498,9 @@ export default {
     left: 0;
     display: grid;
     grid-template-columns: repeat(4, 1fr);
-    height: calc(64px + env(safe-area-inset-bottom));
+    height: var(--app-bottom-height);
     padding: 0.35rem 0.5rem env(safe-area-inset-bottom);
-    background: var(--color-bg);
+    background: var(--color-surface);
     border-top: 1px solid var(--color-border);
 }
 
@@ -462,7 +510,7 @@ export default {
     gap: 0.2rem;
     min-width: 0;
     color: var(--color-text-subtle);
-    font-size: 0.72rem;
+    font-size: 0.75rem;
     font-weight: var(--weight-bold);
     text-align: center;
     text-decoration: none;
@@ -474,6 +522,8 @@ export default {
     &.router-link-exact-active,
     &.active {
         color: var(--color-interactive);
+        background: var(--color-interactive-subtle);
+        border-radius: var(--radius-sm);
     }
 }
 
@@ -512,19 +562,25 @@ export default {
     }
 }
 
-@media (max-width: 900px) {
+@media (max-width: 1023px) {
     .app-nav-link {
-        font-size: 0;
+        gap: 0.375rem;
+        padding-inline: 0.5rem;
+        font-size: 0.875rem;
+    }
 
-        :deep(svg) {
-            font-size: 1rem;
-        }
+    .app-header:has(.instance-badge, .app-header-update) .app-nav-link span {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
     }
 }
 
 @media (max-width: 770px) {
     .clear-all-toast-btn {
-        bottom: 72px;
+        bottom: calc(var(--app-bottom-height, 0px) + 0.5rem);
     }
 }
 </style>

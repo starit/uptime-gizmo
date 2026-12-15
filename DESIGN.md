@@ -176,6 +176,13 @@ The private monitoring workspace is an operational tool, not a marketing surface
 
 Density does not excuse inaccessible UI: keyboard focus, labels, contrast, error messages, and touch targets remain mandatory. If density and clarity conflict, preserve clarity first.
 
+### Private workspace
+
+- Use a sticky 4rem header with a surface background. Below 768px use a 3.5rem header and reserve space for the bottom navigation and safe area. Keep the same surface, border, interaction, and status tokens in both themes. Use the subtle surface behind panels in light mode and the page background in dark mode.
+- On the dashboard and monitor detail pages, keep the monitor rail visible from 1120px. From 768px to 1119px, open it in a searchable dialog. On phones, make the list available in the bottom navigation.
+- Link each dashboard status count to its matching monitors. Show failures and retries above recent events, with the latest check time. Keep the operational status visible when history bars are hidden.
+- At 960px and below, show the monitor inventory as a single compact list. On phones, keep search visible and put secondary filters behind a labelled button with an active count.
+
 ### Brand and interaction
 
 - Use Gold for the logo, mascot details, branded highlights, and selected primary calls to action.

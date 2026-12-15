@@ -11,17 +11,27 @@
             @drop.prevent="onDrop"
         >
             <!-- Checkbox -->
-            <div v-if="isSelectMode" class="select-input-wrapper">
+            <label v-if="isSelectMode" class="select-input-wrapper">
                 <input
                     class="gizmo-native-check__input select-input"
                     type="checkbox"
-                    :aria-label="$t('Check/Uncheck')"
+                    :aria-label="$t('Check/Uncheck') + ' ' + monitor.name"
                     :checked="isSelected(monitor.id)"
                     @click.stop="toggleSelection"
                 />
-            </div>
+            </label>
 
-            <router-link :to="monitorURL(monitor.id)" class="item" :class="{ disabled: !monitor.active }">
+            <button
+                v-if="hasChildren && !filtersActive"
+                type="button"
+                class="collapse-padding"
+                :aria-expanded="!isCollapsed"
+                :aria-label="$t(isCollapsed ? 'monitorInventoryExpandGroup' : 'monitorInventoryCollapseGroup', { name: monitor.name })"
+                @click="changeCollapsed"
+            >
+                <font-awesome-icon icon="chevron-down" class="animated" :class="{ collapsed: isCollapsed }" />
+            </button>
+            <router-link :to="monitorURL(monitor.id)" class="item" :class="{ 'is-paused': !monitor.active, 'is-current': String(monitor.id) === $route.params.id }">
                 <div class="monitor-row" :class="monitorStyle">
                     <!--
                         Reading order for a monitoring tool: what state is it in,
@@ -30,15 +40,10 @@
                         put the least changeable number where the eye lands.
                     -->
                     <div class="monitor-row__identity small-padding tw-flex tw-gap-2 tw-items-center">
-                        <span class="monitor-row__state" :class="`monitor-row__state--${stateTone}`" :title="stateLabel" />
+                        <span class="monitor-row__state" :class="`monitor-row__state--${stateTone}`" :title="stateLabel">
+                            <span class="tw-sr-only">{{ stateLabel }}</span>
+                        </span>
                         <div class="tw-flex tw-items-center tw-gap-2 tw-flex-1" style="min-width: 0">
-                            <span v-if="hasChildren" class="collapse-padding" @click.prevent="changeCollapsed">
-                                <font-awesome-icon
-                                    icon="chevron-down"
-                                    class="animated"
-                                    :class="{ collapsed: isCollapsed }"
-                                />
-                            </span>
                             <div class="tw-flex-1" style="min-width: 0">
                                 <div class="monitor-row__name" :title="monitor.name">{{ monitor.name }}</div>
                                 <div v-if="monitor.tags.length > 0" class="tags tw-gap-1">
@@ -80,11 +85,12 @@
         </div>
 
         <transition name="slide-fade-up">
-            <div v-if="!isCollapsed" class="childs">
+            <div v-if="hasChildren && (filtersActive || !isCollapsed)" class="childs">
                 <MonitorListItem
-                    v-for="(item, index) in sortedChildMonitorList"
-                    :key="index"
+                    v-for="item in sortedChildMonitorList"
+                    :key="item.id"
                     :monitor="item"
+                    :filters-active="filtersActive"
                     :isSelectMode="isSelectMode"
                     :isSelected="isSelected"
                     :select="select"
@@ -117,6 +123,7 @@ export default {
             type: Object,
             default: null,
         },
+        filtersActive: Boolean,
         /** If the user is in select mode */
         isSelectMode: {
             type: Boolean,
@@ -178,7 +185,7 @@ export default {
         },
         depthMargin() {
             return {
-                marginLeft: `${20 * this.depth}px`,
+                marginInlineStart: `${16 * Math.min(this.depth, 3)}px`,
             };
         },
         /**
@@ -370,8 +377,7 @@ export default {
 
 <style lang="scss" scoped>
 .small-padding {
-    padding-left: 0.5rem !important;
-    padding-right: 0.5rem !important;
+    min-width: 0;
 }
 
 .monitor-row {
@@ -448,7 +454,7 @@ export default {
     overflow: hidden;
 
     /* Quieter than the name they belong to. */
-    font-size: 0.68rem;
+    font-size: 0.75rem;
 }
 
 .collapsed {
@@ -459,14 +465,19 @@ export default {
     transition: transform 0.2s ease-in;
 }
 
-.select-input-wrapper {
-    float: left;
-    margin-top: 0.875rem;
-    margin-left: 0.25rem;
-    margin-right: 0.625rem;
-    padding-left: 0.25rem;
-    position: relative;
-    z-index: 15;
+.select-input-wrapper,
+.collapse-padding {
+    display: grid;
+    place-items: center;
+    flex: 0 0 2.5rem;
+    min-height: 2.5rem;
+    color: var(--color-text-muted);
+}
+
+.collapse-padding:hover {
+    color: var(--color-interactive);
+    background: var(--color-surface-hover);
+    border-radius: var(--radius-sm);
 }
 
 .drag-over {
@@ -481,29 +492,50 @@ export default {
 }
 
 .draggable-item {
+    display: flex;
+    align-items: center;
     cursor: grab;
     position: relative;
 
     .item {
         display: block;
-        margin: 0.25rem 0;
-        padding: 0.75rem;
+        flex: 1;
+        min-width: 0;
+        margin-block: 0.125rem;
+        padding: 0.625rem 0.5rem;
+        font-size: 0.9375rem;
+        container-type: inline-size;
         color: var(--color-text);
         background: var(--color-surface);
         border: 1px solid transparent;
         border-radius: var(--radius-md);
-        transition: background-color 160ms ease, border-color 160ms ease, transform 160ms ease;
+        transition: background-color 160ms ease, border-color 160ms ease;
 
         &:hover {
             color: var(--color-text);
             background: var(--color-surface-hover);
             border-color: var(--color-border);
-            transform: translateX(2px);
         }
 
-        &.disabled {
-            opacity: 0.58;
+        &.is-current {
+            color: var(--color-interactive);
+            background: var(--color-interactive-subtle);
         }
+
+        &.is-paused {
+            color: var(--color-text-muted);
+        }
+    }
+}
+
+@container (max-width: 14rem) {
+    .monitor-row--split {
+        grid-template-columns: minmax(0, 1fr) auto;
+    }
+
+    .monitor-row__heartbeat {
+        grid-column: 1 / -1;
+        grid-row: 2;
     }
 }
 

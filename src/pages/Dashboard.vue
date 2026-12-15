@@ -1,42 +1,81 @@
 <template>
-    <div class="dashboard-shell" :class="{ 'dashboard-shell--inventory': isInventoryPage }">
-        <aside v-if="showMonitorRail" class="monitor-rail">
+    <div class="dashboard-shell" :class="{ 'has-rail': showMonitorRail, 'dashboard-shell--inventory': isInventoryPage }">
+        <aside v-if="showMonitorRail" class="monitor-rail" :aria-label="$t('monitorInventory')">
             <div class="monitor-rail-action">
-                <router-link to="/add" class="gizmo-native-button gizmo-native-button--primary tw-mb-3">
+                <span class="rail-title">{{ $t("monitorInventory") }}</span>
+                <router-link v-if="showAdd" to="/add" class="gizmo-native-button gizmo-native-button--primary">
                     <font-awesome-icon icon="plus" />
                     {{ $t("Add New Monitor") }}
                 </router-link>
             </div>
-            <div class="monitor-rail-body">
-                <MonitorList :scrollbar="true" />
-            </div>
+            <MonitorList :scrollbar="true" />
         </aside>
 
         <section ref="container" class="workspace-canvas">
+            <div v-if="useMonitorPicker" class="monitor-picker">
+                <button
+                    type="button"
+                    class="gizmo-native-button gizmo-native-button--secondary"
+                    aria-haspopup="dialog"
+                    @click="pickerOpen = true"
+                >
+                    <font-awesome-icon icon="list" />
+                    {{ $t("monitorInventory") }}
+                </button>
+                <router-link v-if="showAdd" to="/add" class="gizmo-native-button gizmo-native-button--primary">
+                    <font-awesome-icon icon="plus" />
+                    {{ $t("Add New Monitor") }}
+                </router-link>
+                <GizmoDialog v-model:open="pickerOpen" :title="$t('monitorInventory')" :close-label="$t('Close')" size="sm">
+                    <div class="picker-list">
+                        <MonitorList :scrollbar="true" />
+                    </div>
+                </GizmoDialog>
+            </div>
             <!-- Add :key to disable vue router re-use the same component -->
-            <router-view :key="$route.fullPath" :calculatedHeight="height" />
+            <router-view :key="isInventoryPage ? $route.path : $route.fullPath" :calculatedHeight="height" />
         </section>
     </div>
 </template>
 
 <script>
 import MonitorList from "../components/MonitorList.vue";
+import GizmoDialog from "../components/gizmo/GizmoDialog.vue";
 
 export default {
     components: {
         MonitorList,
+        GizmoDialog,
     },
     data() {
         return {
             height: 0,
+            pickerOpen: false,
         };
     },
     computed: {
         isInventoryPage() {
             return this.$route.path === "/list";
         },
+        showAdd() {
+            return this.$route.name !== "DashboardHome" || Object.keys(this.$root.monitorList).length > 0;
+        },
+        hasMonitorNavigation() {
+            return !this.$root.isMobile && !this.isInventoryPage && !this.$route.path.startsWith("/settings");
+        },
         showMonitorRail() {
-            return !this.$root.isMobile && !this.isInventoryPage;
+            return this.hasMonitorNavigation && this.$root.windowWidth >= 1120;
+        },
+        useMonitorPicker() {
+            return this.hasMonitorNavigation && !this.showMonitorRail;
+        },
+    },
+    watch: {
+        "$route.fullPath"() {
+            this.pickerOpen = false;
+        },
+        useMonitorPicker() {
+            this.pickerOpen = false;
         },
     },
     mounted() {
@@ -47,45 +86,60 @@ export default {
 
 <style lang="scss" scoped>
 .dashboard-shell {
-    display: grid;
-    grid-template-columns: minmax(17rem, 0.8fr) minmax(0, 2fr);
-    gap: clamp(1rem, 2vw, 2rem);
-    width: min(100% - 2rem, 1540px);
+    width: min(100% - 2rem, 1240px);
     margin: 0 auto;
+
+    &.has-rail {
+        display: grid;
+        grid-template-columns: clamp(20rem, 24vw, 23rem) minmax(0, 1fr);
+        gap: clamp(1rem, 1.6vw, 1.75rem);
+        width: min(100% - 2rem, 1580px);
+    }
 }
 
 .dashboard-shell--inventory {
-    grid-template-columns: minmax(0, 1fr);
     width: min(100% - 2rem, 1680px);
 }
 
 .monitor-rail {
     position: sticky;
-    top: 4.5rem;
+    top: calc(var(--app-header-height) + 1rem);
     align-self: start;
     display: flex;
     flex-direction: column;
     min-height: 0;
-    max-height: calc(100vh - 5.5rem);
-    padding: 1rem;
-    overflow: hidden;
+    max-height: calc(100dvh - var(--app-header-height) - 2rem);
     background: var(--color-surface);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-md);
 }
 
-.monitor-rail-action {
+.monitor-rail-action,
+.monitor-picker {
     display: flex;
-    flex: 0 0 auto;
-    justify-content: flex-end;
+    gap: 0.5rem;
+    align-items: center;
+    justify-content: space-between;
 }
 
-.monitor-rail-body {
+.monitor-rail-action {
+    padding: 0.875rem 1rem 0;
+}
+
+.rail-title {
+    color: var(--color-text);
+    font-weight: var(--weight-semibold);
+    font-size: 1.0625rem;
+}
+
+.monitor-picker {
+    margin-bottom: 1rem;
+}
+
+.picker-list {
     display: flex;
-    flex: 1 1 auto;
     flex-direction: column;
-    min-height: 0;
-    overflow: hidden;
+    max-height: 65dvh;
 }
 
 .workspace-canvas {
@@ -94,8 +148,7 @@ export default {
 
 @media (max-width: 767.98px) {
     .dashboard-shell {
-        display: block;
-        width: min(100% - 1.25rem, 1540px);
+        width: calc(100% - 1.5rem);
     }
 }
 </style>

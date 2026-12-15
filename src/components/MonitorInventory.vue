@@ -8,6 +8,16 @@
                 </div>
             </template>
             <template #actions>
+                <label v-if="effectiveLayout === 'compact' && visibleMonitorList.length" class="select-all">
+                    <input
+                        class="gizmo-native-check__input"
+                        type="checkbox"
+                        :checked="allVisibleSelected"
+                        :aria-label="$t('selectAllMonitorsAria')"
+                        @change="onToggleSelectAll"
+                    />
+                    {{ $t("selectAllMonitorsAria") }}
+                </label>
                 <router-link to="/add" class="gizmo-native-button gizmo-native-button--primary add-monitor-action">
                     <font-awesome-icon icon="plus" />
                     {{ $t("Add New Monitor") }}
@@ -37,11 +47,23 @@
                     </form>
                 </div>
 
-                <div class="filters-group">
+                <button
+                    v-if="$root.isMobile"
+                    class="gizmo-native-button gizmo-native-button--secondary filters-toggle"
+                    type="button"
+                    :aria-expanded="showFilters"
+                    aria-controls="inventory-filters"
+                    @click="showFilters = !showFilters"
+                >
+                    <font-awesome-icon icon="filter" />
+                    {{ $t("monitorFilters") }}
+                    <span v-if="filterCount">({{ filterCount }})</span>
+                </button>
+                <div v-show="!$root.isMobile || showFilters" id="inventory-filters" class="filters-group">
                     <MonitorListFilter
                         :filterState="filterState"
                         :allCollapsed="allGroupsCollapsed"
-                        :hasGroups="groupMonitors.length >= 2"
+                        :hasGroups="!filtersActive && groupMonitors.length >= 2"
                         @update-filter="updateFilter"
                         @toggle-collapse-all="toggleCollapseAll"
                     />
@@ -121,6 +143,16 @@
                             {{ $t("monitorInventoryShowHistory") }}
                         </label>
                     </div>
+                    <button
+                        v-if="filtersActive"
+                        class="gizmo-native-button gizmo-native-button--secondary"
+                        type="button"
+                        :aria-label="$t('Clear current filters')"
+                        :title="$t('Clear current filters')"
+                        @click="clearFilters"
+                    >
+                        <font-awesome-icon icon="times" />
+                    </button>
                 </div>
             </div>
 
@@ -157,8 +189,9 @@
                 </GizmoMenu>
             </div>
 
+            <p v-if="!$root.monitorListLoaded" class="tw-p-4" role="status">{{ $t("Loading...") }}</p>
             <GizmoEmptyState
-                v-if="Object.keys($root.monitorList).length === 0"
+                v-else-if="totalMonitorCount === 0"
                 :title="$t('No Monitors')"
                 :description="$t('No Monitors, please')"
             >
@@ -169,20 +202,28 @@
                 </template>
             </GizmoEmptyState>
 
-            <GizmoEmptyState v-else-if="sortedMonitorList.length === 0" :title="$t('monitorInventoryEmpty')" />
+            <GizmoEmptyState v-else-if="sortedMonitorList.length === 0" :title="$t('monitorInventoryEmpty')">
+                <template #actions>
+                    <button class="gizmo-native-button gizmo-native-button--secondary" type="button" @click="clearFilters">
+                        {{ $t("Clear current filters") }}
+                    </button>
+                </template>
+            </GizmoEmptyState>
 
             <div v-else data-testid="monitor-inventory" class="inventory-results">
                 <GizmoTable v-if="effectiveLayout === 'table'">
                     <thead>
                         <tr>
                             <th class="col-select">
-                                <input
-                                    class="gizmo-native-check__input"
-                                    type="checkbox"
-                                    :checked="allVisibleSelected"
-                                    :aria-label="$t('selectAllMonitorsAria')"
-                                    @change="onToggleSelectAll"
-                                />
+                                <label>
+                                    <input
+                                        class="gizmo-native-check__input"
+                                        type="checkbox"
+                                        :checked="allVisibleSelected"
+                                        :aria-label="$t('selectAllMonitorsAria')"
+                                        @change="onToggleSelectAll"
+                                    />
+                                </label>
                             </th>
                             <th class="col-status" :aria-sort="ariaSort('status')">
                                 <button type="button" class="sort-button" @click="sortBy('status')">
@@ -247,13 +288,15 @@
                             @click="onRowClick($event, item)"
                         >
                             <td class="col-select" @click.stop>
-                                <input
-                                    class="gizmo-native-check__input"
-                                    type="checkbox"
-                                    :aria-label="$t('Check/Uncheck')"
-                                    :checked="isSelected(item.id)"
-                                    @change="toggleSelection(item.id)"
-                                />
+                                <label>
+                                    <input
+                                        class="gizmo-native-check__input"
+                                        type="checkbox"
+                                        :aria-label="$t('Check/Uncheck') + ' ' + item.name"
+                                        :checked="isSelected(item.id)"
+                                        @change="toggleSelection(item.id)"
+                                    />
+                                </label>
                             </td>
                             <td class="col-status">
                                 <span v-if="!isActive(item)" class="gizmo-status gizmo-status--unknown">
@@ -327,7 +370,7 @@
                 </GizmoTable>
 
                 <div v-else class="inventory-card-view">
-                    <div class="inventory-cards__toolbar" @click.stop>
+                    <div v-if="isMultiColumnLayout" class="inventory-cards__toolbar" @click.stop>
                         <label class="select-all">
                             <input
                                 class="gizmo-native-check__input"
@@ -376,6 +419,7 @@
                             {
                                 'inventory-cards--grid': effectiveLayout === 'grid',
                                 'inventory-cards--cards': effectiveLayout === 'cards',
+                                'inventory-cards--compact': effectiveLayout === 'compact',
                             },
                             isMultiColumnLayout ? `inventory-cards--columns-${activeColumnCount}` : '',
                         ]"
@@ -402,15 +446,15 @@
                                 :to="monitorURL(item.id)"
                                 :aria-label="$t('monitorInventoryOpenMonitor', { name: item.name })"
                             />
-                            <div class="inventory-card__select" @click.stop>
+                            <label class="inventory-card__select" @click.stop>
                                 <input
                                     class="gizmo-native-check__input"
                                     type="checkbox"
-                                    :aria-label="$t('Check/Uncheck')"
+                                    :aria-label="$t('Check/Uncheck') + ' ' + item.name"
                                     :checked="isSelected(item.id)"
                                     @change="toggleSelection(item.id)"
                                 />
-                            </div>
+                            </label>
                             <div class="inventory-card__body">
                                 <div
                                     v-if="isMultiColumnLayout && item._inventoryDepth > 0"
@@ -436,7 +480,7 @@
                                             />
                                         </button>
                                         <span
-                                            v-else-if="effectiveLayout === 'compact' || item._inventoryDepth > 0"
+                                            v-else-if="isMultiColumnLayout && item._inventoryDepth > 0"
                                             class="group-toggle-spacer"
                                             aria-hidden="true"
                                         ></span>
@@ -464,7 +508,7 @@
                                     v-if="showHeartbeatBelow && effectiveLayout !== 'grid'"
                                     class="inventory-card__signal"
                                 >
-                                    <span class="inventory-card__section-label">
+                                    <span v-if="isMultiColumnLayout" class="inventory-card__section-label">
                                         {{ $t("monitorInventoryHeartbeat") }}
                                     </span>
                                     <HeartbeatBar size="small" class="heartbeat-below" :monitor-id="item.id" />
@@ -546,7 +590,9 @@ import {
     monitorTargetLabel,
     monitorTypeLabel,
 } from "../monitor-identity.ts";
-import { getMonitorRelativeURL } from "../util.ts";
+import { DOWN, MAINTENANCE, PENDING, UP, getMonitorRelativeURL } from "../util.ts";
+
+const DASHBOARD_STATUSES = { down: DOWN, pending: PENDING, up: UP, maintenance: MAINTENANCE, unknown: -1 };
 
 const LAYOUT_STORAGE_KEY = "monitorInventoryLayout";
 const GRID_COLUMNS_STORAGE_KEY = "monitorInventoryGridColumns";
@@ -628,6 +674,7 @@ export default {
             searchText: "",
             selectedMonitors: {},
             bulkActionInProgress: false,
+            showFilters: Boolean(this.$route.query.status),
             typeFilter: "",
             sortKey: null,
             sortDir: "asc",
@@ -636,7 +683,7 @@ export default {
             cardColumnPreference: [2, 4].includes(storedCardColumns) ? storedCardColumns : 2,
             showHistory: storedHistory !== "false",
             collapsedGroups: storedCollapsedGroups(),
-            filterState: {
+            manualFilter: {
                 status: null,
                 active: null,
                 tags: null,
@@ -644,17 +691,30 @@ export default {
         };
     },
     computed: {
+        dashboardFilter() {
+            const key = this.$route.query.status;
+            if (key === "pause") {
+                return { status: null, active: [false], tags: null };
+            }
+            if (typeof key === "string" && Object.hasOwn(DASHBOARD_STATUSES, key)) {
+                return { status: [DASHBOARD_STATUSES[key]], active: [true], tags: null };
+            }
+            return null;
+        },
+        filterState() {
+            return this.dashboardFilter || this.manualFilter;
+        },
         totalMonitorCount() {
             return Object.keys(this.$root.monitorList).length;
         },
+        filterCount() {
+            if (this.dashboardFilter) {
+                return 1 + Number(Boolean(this.typeFilter));
+            }
+            return Object.values(this.filterState).reduce((sum, items) => sum + (items?.length || 0), this.typeFilter ? 1 : 0);
+        },
         filtersActive() {
-            return (
-                this.searchText !== "" ||
-                this.typeFilter !== "" ||
-                (this.filterState.status != null && this.filterState.status.length > 0) ||
-                (this.filterState.active != null && this.filterState.active.length > 0) ||
-                (this.filterState.tags != null && this.filterState.tags.length > 0)
-            );
+            return this.searchText !== "" || this.filterCount > 0;
         },
         countLabel() {
             if (this.filtersActive) {
@@ -689,6 +749,9 @@ export default {
          * address. Four across leaves room for one; two across for three.
          */
         cardTagLimit() {
+            if (this.effectiveLayout === "compact") {
+                return 1;
+            }
             if (!this.isMultiColumnLayout) {
                 return 0;
             }
@@ -761,6 +824,11 @@ export default {
             );
         },
         visibleMonitorList() {
+            // A dashboard count links to exactly that set. A healthy parent
+            // must not be picked up by a bulk action on failed monitors.
+            if (this.dashboardFilter) {
+                return this.sortedMonitorList;
+            }
             const monitors = Object.values(this.$root.monitorList);
             const monitorById = new Map(monitors.map((monitor) => [String(monitor.id), monitor]));
             const includedIds = new Set(this.sortedMonitorList.map((monitor) => String(monitor.id)));
@@ -807,7 +875,7 @@ export default {
                 result.push({
                     ...monitor,
                     _inventoryDepth: depth,
-                    _inventoryHasChildren: includedChildren.length > 0,
+                    _inventoryHasChildren: !this.filtersActive && includedChildren.length > 0,
                 });
 
                 if (includedChildren.length > 0 && !this.isGroupCollapsedForDisplay(monitor)) {
@@ -957,7 +1025,18 @@ export default {
             this.searchText = "";
         },
         updateFilter(newFilter) {
-            this.filterState = newFilter;
+            // The running-only constraint came from the dashboard status link.
+            this.manualFilter = this.dashboardFilter?.status && !newFilter.status
+                ? { ...newFilter, active: null }
+                : newFilter;
+            if (this.$route.query.status) {
+                this.$router.replace({ path: "/list" });
+            }
+        },
+        clearFilters() {
+            this.searchText = "";
+            this.typeFilter = "";
+            this.updateFilter({ status: null, active: null, tags: null });
         },
         lastBeat(monitor) {
             return this.$root.lastHeartbeatList[monitor.id] || null;
@@ -1288,11 +1367,8 @@ export default {
 
 .inventory-heading h1 {
     margin: 0;
-    color: var(--color-text-muted);
-    font-size: 0.78rem;
-    font-weight: var(--weight-bold);
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
+    font-size: 1.5rem;
+    font-weight: var(--weight-semibold);
 }
 
 .inventory-heading p {
@@ -1303,7 +1379,12 @@ export default {
 }
 
 .inventory-panel {
+    :deep(.gizmo-panel__header) {
+        padding: 0.625rem 1rem;
+    }
+
     :deep(.gizmo-panel__body) {
+        grid-template-columns: minmax(0, 1fr);
         gap: 0;
         padding: 0;
     }
@@ -1363,7 +1444,7 @@ export default {
     align-items: center;
     gap: 0.625rem;
     padding: 0.75rem;
-    background: var(--color-surface-subtle);
+    background: var(--color-surface);
     border-bottom: 1px solid var(--color-border);
 }
 
@@ -1396,12 +1477,12 @@ export default {
  */
 .search-clear {
     position: absolute;
-    right: 0.25rem;
+    right: 0;
     z-index: 1;
     display: inline-grid;
     place-items: center;
-    width: 2rem;
-    height: 2rem;
+    width: 2.5rem;
+    height: 2.5rem;
     padding: 0;
     border: 0;
     border-radius: var(--radius-sm);
@@ -1432,30 +1513,28 @@ export default {
 .filters-group {
     display: flex;
     flex: 0 1 auto;
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
     align-items: center;
     gap: 0.5rem;
 
     :deep(.monitor-list-filter) {
         display: flex;
-        flex: 0 0 auto;
+        flex-wrap: wrap;
         align-items: center;
         gap: 0.5rem;
     }
 
     :deep(.filter-dropdown-status) {
         justify-content: space-between;
-        width: 9rem;
-    }
-
-    :deep(.filter-dropdown-status > div) {
-        flex: 1;
-        min-width: 0;
+        min-width: 6.5rem;
+        max-width: 12rem;
     }
 }
 
 .type-filter {
+    width: auto;
     min-width: 11rem;
+    max-width: 15rem;
 }
 
 .layout-toggle {
@@ -1464,6 +1543,7 @@ export default {
 
 .selection-row {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 0.5rem;
     padding: 0.5rem 0.75rem;
@@ -1501,8 +1581,17 @@ export default {
     transform: rotate(180deg);
 }
 
-.col-select {
+.inventory-panel :deep(.gizmo-table .col-select) {
     width: 2.5rem;
+    padding: 0;
+
+    label {
+        display: grid;
+        place-items: center;
+        width: 2.5rem;
+        min-height: 2.5rem;
+        cursor: pointer;
+    }
 }
 
 .col-status {
@@ -1981,9 +2070,11 @@ export default {
 .inventory-card__select {
     position: relative;
     z-index: 1;
-    display: flex;
-    align-items: flex-start;
-    padding-top: 0.15rem;
+    display: grid;
+    align-self: start;
+    place-items: center;
+    min-height: 2.5rem;
+    cursor: pointer;
 }
 
 /*
@@ -2117,6 +2208,85 @@ export default {
     .col-heartbeat {
         display: none;
     }
+
+    .inventory-cards--compact {
+        .inventory-card {
+            padding: 0.375rem 0.75rem 0.375rem 0.25rem;
+            gap: 0.25rem;
+            font-size: 0.9375rem;
+        }
+
+        .inventory-card__body {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) auto;
+            align-items: center;
+            gap: 0.125rem 0.625rem;
+        }
+
+        .inventory-card__top {
+            grid-column: 1 / -1;
+        }
+
+        .inventory-identity-cell {
+            padding-inline-start: min(calc(var(--inventory-depth, 0) * 0.75rem), 1.5rem);
+        }
+
+        :deep(.monitor-name-link),
+        :deep(.type-id) {
+            display: block;
+            max-width: 100%;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        :deep(.monitor-meta) {
+            flex-wrap: nowrap;
+            gap: 0.25rem;
+        }
+
+        :deep(.monitor-tags) {
+            max-width: 45%;
+            flex-wrap: nowrap;
+        }
+
+        .heartbeat-below {
+            margin: 0;
+            max-width: none;
+        }
+
+        .inventory-card__metrics {
+            margin: 0;
+            padding: 0;
+            font-size: 0.8125rem;
+            gap: 0.5rem;
+        }
+
+        .inventory-card__signal {
+            min-width: 0;
+        }
+    }
+
+    .inventory-panel :deep(.gizmo-panel__actions) {
+        display: flex;
+        gap: 0.75rem;
+    }
+}
+
+@media (min-width: 768px) and (max-width: 960px) {
+    .inventory-cards--compact .inventory-card__body {
+        grid-template-columns: minmax(0, 1fr) 25% auto;
+        gap: 1rem;
+    }
+
+    .inventory-cards--compact .inventory-card__top {
+        grid-column: 1;
+        align-items: center;
+    }
+
+    .inventory-toolbar .search-wrapper {
+        flex-basis: 12rem;
+    }
 }
 
 @media (max-width: 767.98px) {
@@ -2126,7 +2296,25 @@ export default {
 
     .inventory-toolbar {
         display: grid;
-        grid-template-columns: minmax(0, 1fr);
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 0.5rem;
+        padding: 0.5rem 0.75rem;
+    }
+
+    .inventory-panel :deep(.gizmo-panel__header) {
+        padding: 0.375rem 0.75rem;
+    }
+
+    .inventory-heading h1 {
+        font-size: 1.25rem;
+    }
+
+    .filters-toggle {
+        font-size: 0.875rem;
+    }
+
+    .search-input {
+        font-size: 1rem;
     }
 
     .search-wrapper {
@@ -2136,29 +2324,55 @@ export default {
     }
 
     .filters-group {
+        grid-column: 1 / -1;
         width: 100%;
         max-width: none;
         min-width: 0;
         flex-wrap: wrap;
 
+        :deep(.monitor-list-filter) {
+            display: contents;
+        }
+
         :deep(.filter-dropdown-status) {
             width: auto;
             min-width: 4.75rem;
+            max-width: 9rem;
         }
 
         .type-filter {
             flex: 1 1 8rem;
             min-width: 8rem;
         }
-
-        :deep(.monitor-list-filter > .filter-dropdown:last-of-type .filter-dropdown-menu) {
-            inset-inline: auto 0;
-        }
     }
 
     .inventory-heading {
         flex-wrap: wrap;
         gap: 0.25rem 0.75rem;
+    }
+}
+
+@media (max-width: 447px) {
+    .filters-group {
+        :deep(.filter-dropdown-status) {
+            flex: 1 1 35%;
+            max-width: none;
+        }
+
+        .type-filter {
+            flex-basis: 60%;
+            max-width: none;
+        }
+    }
+}
+
+@media (max-width: 359px) {
+    .inventory-cards--compact .inventory-card__body {
+        column-gap: 0.25rem;
+    }
+
+    .inventory-card__top {
+        gap: 0.25rem;
     }
 }
 
