@@ -1,29 +1,25 @@
 <template>
-    <div class="inventory-identity">
+    <div class="inventory-identity" :class="{ 'has-status': $slots.default }">
         <router-link v-if="linked" :to="href" class="monitor-name-link monitor-name-link--linked" :title="monitor.name">
             {{ monitor.name }}
         </router-link>
         <span v-else class="monitor-name-link" :title="monitor.name">{{ monitor.name }}</span>
+        <slot />
         <div v-if="hasMeta" class="monitor-meta">
-            <!--
-                Two groups, not one run of words. The written metadata reads as a
-                sentence and the tags read as chips, so a row with several tags
-                still scans in the same order as a row with none.
-            -->
             <span class="meta-text">
                 <span class="type-id" :title="typeLabel">{{ typeLabel }}</span>
                 <span v-if="target" class="target-label" :title="target">{{ target }}</span>
-                <span v-if="groupLabel" class="group-path" :title="groupLabel">{{ groupLabel }}</span>
             </span>
-            <!--
-                Whole tags or none. A chip cut down the middle by an overflow
-                reads as a rendering fault rather than as "there are more", so
-                where the room runs out a count says so instead.
-            -->
-            <span v-if="shownTags.length > 0" class="monitor-tags">
-                <Tag v-for="tag in shownTags" :key="tag.tag_id" :item="tag" size="sm" />
-                <span v-if="hiddenTagCount > 0" class="tag-overflow" :title="hiddenTagNames">
-                    +{{ hiddenTagCount }}
+            <span v-if="groupLabel || shownTags.length" class="monitor-context">
+                <span v-if="groupLabel" class="group-path" :title="groupLabel">
+                    <font-awesome-icon icon="folder-open" aria-hidden="true" />
+                    {{ groupLabel }}
+                </span>
+                <span v-if="shownTags.length" class="monitor-tags">
+                    <Tag v-for="tag in shownTags" :key="tag.tag_id" :item="tag" size="sm" />
+                    <span v-if="hiddenTagCount > 0" class="tag-overflow" :title="hiddenTagNames">
+                        +{{ hiddenTagCount }}
+                    </span>
                 </span>
             </span>
         </div>
@@ -92,13 +88,16 @@ export default {
 <style lang="scss" scoped>
 .inventory-identity {
     min-width: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+    gap: 0.2rem 0.5rem;
+
+    &.has-status { grid-template-columns: minmax(0, 1fr) auto; }
 }
 
 .monitor-name-link {
-    display: block;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
+    line-height: 1.3;
     color: var(--color-text);
     font-weight: var(--weight-semibold);
     text-decoration: none;
@@ -116,64 +115,77 @@ export default {
     }
 }
 
-.monitor-meta {
+.monitor-meta,
+.monitor-context {
+    grid-column: 1 / -1;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.25rem 0.75rem;
-    margin-top: 0.2rem;
+    gap: 0.125rem 0.625rem;
     min-width: 0;
-}
-
-/*
- * The written half. Separated by a middot rather than by spacing alone, so the
- * three values stay distinguishable when the row is narrow enough to wrap.
- */
-.meta-text {
-    display: flex;
-    align-items: center;
-    flex: 1 1 auto;
-    min-width: 0;
-    gap: 0.4rem;
     color: var(--color-text-muted);
     font-size: 0.75rem;
     line-height: 1.1rem;
+}
 
-    > * + *::before {
-        content: "·";
-        margin-inline-end: 0.4rem;
-        color: var(--color-text-subtle);
-    }
+.monitor-name-link,
+.meta-text,
+.group-path {
+    /* stylelint-disable-next-line value-no-vendor-prefix */
+    display: -webkit-box;
+    /* stylelint-disable-next-line value-no-vendor-prefix */
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    overflow: hidden;
+    overflow-wrap: anywhere;
 }
 
 .type-id {
-    flex: 0 0 auto;
-    max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
     font-family: "IBM Plex Mono", "Noto Sans Mono", monospace;
 }
 
-/*
- * Truncated rather than wrapped. A long URL broken across three lines pushed
- * the status and uptime of every row below it out of alignment, and the whole
- * value is on the element's title for when it is actually wanted.
- */
-.target-label,
-.group-path {
-    min-width: 0;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-}
-
-.target-label {
-    flex: 1 1 auto;
+.target-label::before {
+    content: "·";
+    margin-inline: 0.375rem;
 }
 
 .group-path {
-    flex: 0 1 auto;
+    -webkit-line-clamp: 2;
+
+    svg { margin-inline-end: 0.125rem; }
+}
+
+/* In a narrow card, put type and status together above two full-width lines
+   of information. Keep the names and endpoints free of side columns. */
+@container (max-width: 18rem) {
+    .has-status {
+        .monitor-meta,
+        .meta-text { display: contents; }
+
+        .type-id {
+            grid-row: 1;
+            align-self: center;
+            overflow-wrap: anywhere;
+        }
+
+        .monitor-name-link {
+            grid-column: 1 / -1;
+            grid-row: 2;
+        }
+
+        .target-label {
+            grid-column: 1 / -1;
+            /* stylelint-disable-next-line value-no-vendor-prefix */
+            display: -webkit-box;
+            /* stylelint-disable-next-line value-no-vendor-prefix */
+            -webkit-box-orient: vertical;
+            -webkit-line-clamp: 4;
+            overflow: hidden;
+            overflow-wrap: anywhere;
+        }
+
+        .target-label::before { content: none; }
+    }
 }
 
 /*

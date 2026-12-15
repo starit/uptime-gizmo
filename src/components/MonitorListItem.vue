@@ -55,21 +55,13 @@
                             </div>
                         </div>
                     </div>
-                    <div
-                        v-show="$root.userHeartbeatBar == 'normal'"
-                        :key="$root.userHeartbeatBar"
-                        class="monitor-row__heartbeat"
-                    >
-                        <HeartbeatBar ref="heartbeatBar" size="small" :monitor-id="monitor.id" />
-                    </div>
-                    <!--
-                        pill=false, so the figure takes this column's colour
-                        rather than the monitor's state colour. A green 27% beside
-                        a green dot said "fine" about a number that was not; the
-                        dot says the state, this says how much.
-                    -->
-                    <div class="monitor-row__uptime">
-                        <Uptime :monitor="monitor" type="24" />
+                    <div class="monitor-row__metrics">
+                        <div v-if="$root.userHeartbeatBar === 'normal'" class="monitor-row__heartbeat">
+                            <HeartbeatBar ref="heartbeatBar" size="small" :monitor-id="monitor.id" />
+                        </div>
+                        <div class="monitor-row__uptime">
+                            <Uptime :monitor="monitor" type="24" />
+                        </div>
                     </div>
                 </div>
 
@@ -381,13 +373,23 @@ export default {
     gap: 0.75rem;
 }
 
-/*
- * Name takes leftover width. The bar is a compact sparkline, not a second
- * title; a 7rem column left about six characters on a typical rail.
- */
+/* Keep the trend and uptime together. When the name needs more room, the
+   pair moves below it instead of taking a fixed slice out of every name. */
 .monitor-row--split {
-    grid-template-columns: minmax(0, 1fr) 4.25rem auto;
-    gap: 0.5rem;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 0.5rem;
+
+    .monitor-row__identity { flex: 1 1 auto; }
+
+    .monitor-row__metrics {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: center;
+        flex: 1 0 min(7.5rem, 100%);
+        gap: 0.5rem;
+        min-width: 0;
+    }
 }
 
 .monitor-row--uptime-end {
@@ -396,13 +398,13 @@ export default {
 }
 
 .monitor-row__name {
-    /* stylelint-disable-next-line value-no-vendor-prefix -- the two-line clamp needs the legacy box display; no unprefixed equivalent is honoured by Safari or Firefox yet */
+    /* stylelint-disable-next-line value-no-vendor-prefix */
     display: -webkit-box;
     overflow: hidden;
     overflow-wrap: anywhere;
     -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
     line-height: 1.25;
 }
 
@@ -525,17 +527,6 @@ export default {
         &.is-paused {
             color: var(--color-text-muted);
         }
-    }
-}
-
-@container (max-width: 14rem) {
-    .monitor-row--split {
-        grid-template-columns: minmax(0, 1fr) auto;
-    }
-
-    .monitor-row__heartbeat {
-        grid-column: 1 / -1;
-        grid-row: 2;
     }
 }
 

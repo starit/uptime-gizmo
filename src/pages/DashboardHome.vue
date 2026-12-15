@@ -54,13 +54,15 @@
                             :class="{ 'has-history': $root.userHeartbeatBar !== 'none' }"
                         >
                             <Status :status="beat.status" />
-                            <div class="monitor-identity">
-                                <router-link :to="'/dashboard/' + monitor.id" :title="monitor.name">
-                                    {{ monitor.name }}
-                                </router-link>
-                                <span v-if="monitor.parent">{{ getGroupName(monitor.id) }}</span>
+                            <div class="issue-content">
+                                <div class="monitor-identity">
+                                    <router-link :to="'/dashboard/' + monitor.id" :title="monitor.name">
+                                        {{ monitor.name }}
+                                    </router-link>
+                                    <span v-if="monitor.parent">{{ getGroupName(monitor.id) }}</span>
+                                </div>
+                                <HeartbeatMessage class="issue-message" :message="beat.msg" />
                             </div>
-                            <HeartbeatMessage class="issue-message" :message="beat.msg" />
                             <HeartbeatBar
                                 v-if="$root.userHeartbeatBar !== 'none'"
                                 class="issue-history"
@@ -447,14 +449,14 @@ export default {
 .issue-row {
     display: grid;
     align-items: center;
-    grid-template-columns: 6.75rem minmax(0, 1fr) minmax(0, 1fr) 5rem;
-    gap: 0.875rem;
+    grid-template-columns: minmax(7rem, max-content) minmax(0, 1fr) 4.5rem;
+    gap: 1rem;
     padding: 0.625rem 1rem;
     min-height: 3.75rem;
     font-size: 0.875rem;
 
     &.has-history {
-        grid-template-columns: 6.75rem minmax(0, 1.25fr) minmax(0, 1fr) minmax(5rem, 16%) 5rem;
+        grid-template-columns: minmax(7rem, max-content) minmax(0, 1fr) minmax(5rem, 16%) 4.5rem;
     }
 
     & + & {
@@ -478,14 +480,15 @@ export default {
 }
 
 .monitor-identity {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.125rem 0.625rem;
     overflow-wrap: anywhere;
 
     > * {
-        display: block;
-        width: fit-content;
+        min-width: 0;
         max-width: 100%;
-        overflow: hidden;
-        text-overflow: ellipsis;
     }
 
     > :first-child {
@@ -493,13 +496,17 @@ export default {
         display: -webkit-box;
         /* stylelint-disable-next-line value-no-vendor-prefix */
         -webkit-box-orient: vertical;
-        -webkit-line-clamp: 2;
+        -webkit-line-clamp: 3;
+        overflow: hidden;
+        line-height: 1.3;
         color: var(--color-text);
         font-weight: var(--weight-semibold);
     }
 
     > :nth-child(2) {
+        overflow: hidden;
         white-space: nowrap;
+        text-overflow: ellipsis;
         font-size: 0.75rem;
         color: var(--color-text-muted);
     }
@@ -511,10 +518,13 @@ export default {
 }
 
 .issue-message {
-    overflow-wrap: anywhere;
+    margin-top: 0.125rem;
+    font-size: 0.8125rem;
+    line-height: 1.35;
     color: var(--color-text-muted);
 }
-@container (max-width: 45rem) {
+
+@container (max-width: 52rem) {
     .stat-grid {
         grid-template-columns: repeat(3, minmax(0, 1fr));
         row-gap: 0.25rem;
@@ -536,44 +546,30 @@ export default {
     .stat-value { font-size: 1.25rem; }
     .stat-label { font-size: 0.75rem; }
     .dashboard-overview-header h1 { font-size: 1.25rem; }
+}
 
+@container (max-width: 38rem) {
     .issue-row,
     .issue-row.has-history {
-        grid-template-columns: auto minmax(0, 1fr) 4.25rem;
-        gap: 0.125rem 0.625rem;
-        padding: 0.625rem 0.75rem;
+        grid-template-columns: auto minmax(0, 1fr) auto;
+        gap: 0.125rem 0.75rem;
+        padding: 0.5rem 0.75rem;
 
         time {
             grid-column: 3;
-            grid-row: 2;
+            grid-row: 1;
             font-size: 0.75rem;
         }
     }
 
-    .issue-message {
-        grid-column: 2;
-        grid-row: 2;
-        font-size: 0.8125rem;
-    }
+    .issue-content { grid-column: 1 / -1; }
 
     .issue-history {
-        grid-column: 3;
+        grid-column: 2;
         grid-row: 1;
-    }
-
-    .issue-row .monitor-identity {
-        min-width: 0;
-
-        > :first-child {
-            display: block;
-            overflow: hidden;
-            text-overflow: ellipsis;
-            white-space: nowrap;
-        }
-
-        > span {
-            display: none;
-        }
+        width: 100%;
+        max-width: 9rem;
+        justify-self: end;
     }
 }
 

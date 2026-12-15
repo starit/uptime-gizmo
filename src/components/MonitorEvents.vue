@@ -15,17 +15,20 @@
             <thead>
                 <tr>
                     <th>{{ $t("Status") }}</th>
-                    <th v-if="$slots.monitor">{{ $t("Name") }}</th>
+                    <th>
+                        <template v-if="$slots.monitor">{{ $t("Name") }} / </template>{{ $t("Message") }}
+                    </th>
                     <th>{{ $t("DateTime") }}</th>
-                    <th>{{ $t("Message") }}</th>
                 </tr>
             </thead>
             <tbody>
                 <tr v-for="beat in records" :key="beat.id ?? beat.monitorID + '-' + beat.time">
                     <td><Status :status="beat.status" /></td>
-                    <td v-if="$slots.monitor"><slot name="monitor" :beat="beat" /></td>
+                    <td class="event-content">
+                        <slot name="monitor" :beat="beat" />
+                        <HeartbeatMessage class="heartbeat-msg" :message="beat.msg" />
+                    </td>
                     <td class="event-time"><Datetime :value="beat.time" /></td>
-                    <td class="heartbeat-msg"><HeartbeatMessage :message="beat.msg" /></td>
                 </tr>
             </tbody>
         </GizmoTable>
@@ -149,8 +152,10 @@ export default {
     :deep(.gizmo-table) { table-layout: fixed; }
 
     th:first-child { width: 9rem; }
-    th:nth-last-child(2) { width: 11rem; }
-    &.has-monitor th:nth-child(2) { width: 32%; }
+    th:last-child { width: 12rem; }
+
+    th:last-child,
+    .event-time { text-align: end; }
 
     th,
     td {
@@ -182,12 +187,17 @@ export default {
     color: var(--color-text-muted);
 }
 
-@container (max-width: 45rem) {
-    .event-panel {
-        thead { display: none; }
+.has-monitor .heartbeat-msg {
+    margin-top: 0.125rem;
+    font-size: 0.8125rem;
+}
 
+@container (max-width: 38rem) {
+    .event-panel {
         :deep(.gizmo-table),
         tbody { display: block; }
+
+        thead { display: none; }
 
         tbody tr {
             display: grid;
@@ -203,14 +213,13 @@ export default {
             border: 0;
         }
 
-        .event-time,
-        .heartbeat-msg {
+        .event-time {
             grid-column: 2;
-            font-size: 0.8125rem;
+            grid-row: 1;
+            font-size: 0.75rem;
         }
 
-        &:not(.has-monitor) .event-time { text-align: end; }
-        &:not(.has-monitor) .heartbeat-msg { grid-column: 1 / -1; }
+        .event-content { grid-column: 1 / -1; }
     }
 }
 

@@ -1,6 +1,21 @@
 import { expect, test } from "@playwright/test";
 import { login, restoreSqliteSnapshot } from "../util-test";
 
+/**
+ * Assert that the user can actually see the end of a string, including text
+ * that a line clamp would leave in the DOM.
+ * @param {import("@playwright/test").Locator} locator Text block
+ * @param {string} text Expected full value
+ * @returns {Promise<void>}
+ */
+async function expectReadable(locator, text) {
+    await expect(locator).toBeVisible();
+    await expect(locator).toHaveText(text);
+    await expect.poll(() => locator.evaluate((el) =>
+        el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1
+    )).toBe(true);
+}
+
 test.describe("Monitor workspace", () => {
     test.beforeEach(async ({ page }) => {
         await restoreSqliteSnapshot();
@@ -34,6 +49,50 @@ test.describe("Monitor workspace", () => {
         await expect(trigger).toBeFocused();
         await expect(page.getByTestId("save-button")).toBeInViewport();
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+    });
+
+    test("similar monitor names and their failure reasons stay distinguishable on phones", async ({ page }) => {
+        const checks = [ "01", "02" ].map((id) => ({
+            name: "订单结算与支付回调 · production-ap-southeast-1 / worker-" + id,
+            message: "Upstream timed out while waiting for the payment callback from worker-" + id,
+        }));
+        for (const { name, message } of checks) {
+            await page.goto("./add");
+            await page.getByTestId("monitor-type-select").selectOption("push");
+            await page.getByTestId("friendly-name-input").fill(name);
+            const push = new URL(await page.locator("#push-url").inputValue());
+            await page.getByTestId("save-button").click();
+            await page.waitForURL("/dashboard/*");
+            const response = await page.request.get(push.pathname, { params: { status: "down", msg: message } });
+            expect((await response.json()).ok).toBe(true);
+            await expectReadable(page.locator(".detail-name"), name);
+            await expectReadable(page.locator(".health-message .message-text"), message);
+        }
+
+        await page.goto("./dashboard");
+        for (const { name, message } of checks) {
+            const issue = page.locator(".issue-row").filter({ hasText: name });
+            await expectReadable(issue.getByRole("link"), name);
+            await expectReadable(issue.locator(".message-text"), message);
+            const event = page.locator(".event-panel tbody tr").filter({ hasText: name });
+            await expectReadable(event.getByRole("link"), name);
+            await expectReadable(event.locator(".message-text"), message);
+        }
+
+        await page.goto("./list");
+        for (const { name } of checks) {
+            await expectReadable(page.locator(".monitor-name-link").filter({ hasText: name }), name);
+        }
+        await page.locator(".monitor-name-link").filter({ hasText: checks[0].name }).click();
+        const more = page.getByRole("button", { name: "More", exact: true });
+        await more.press("Enter");
+        await page.getByRole("menuitem", { name: "Delete" }).press("Enter");
+        await page.getByRole("dialog").getByRole("button", { name: "No" }).click();
+        await expectReadable(page.locator(".detail-name"), checks[0].name);
+        await more.click();
+        await page.getByRole("menuitem", { name: "Clone" }).click();
+        await page.waitForURL("/clone/*");
+        await expect(page.getByTestId("friendly-name-input")).toHaveValue(/worker-01$/);
     });
 
     test("a live failure reaches the monitor summary and events even with the heartbeat bar hidden", async ({ page }) => {

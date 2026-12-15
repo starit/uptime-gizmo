@@ -1,27 +1,34 @@
 <template>
     <transition name="slide-fade" appear>
-        <div v-if="monitor" class="monitor-detail" :class="{ 'identity-collapsed': hasLongIdentity && !identityExpanded }">
+        <div v-if="monitor" class="monitor-detail" :class="{ 'identity-collapsed': !identityExpanded }">
             <header class="detail-header">
-                <div class="detail-identity">
-                    <router-link v-if="group" class="detail-parent" :to="monitorURL(monitor.parent)">
+                <div class="detail-context">
+                    <GizmoStatusBadge
+                        class="monitor-status"
+                        :tone="monitor.active ? statusTone : 'unknown'"
+                        :icon="monitor.active ? '' : 'pause'"
+                        :text="monitor.active ? status.text : $t('filterActivePaused')"
+                        data-testid="monitor-status"
+                    />
+                    <span class="monitor-id">#{{ monitor.id }}</span>
+                    <router-link
+                        v-if="group"
+                        v-observe-overflow="value => groupClipped = value"
+                        class="detail-parent"
+                        :to="monitorURL(monitor.parent)"
+                    >
                         {{ group }}
                     </router-link>
-                    <div class="detail-title-row">
-                        <h1 class="monitor-detail-title">
-                            <span class="detail-name">{{ monitor.name }}</span>
-                            <span class="monitor-id">#{{ monitor.id }}</span>
-                        </h1>
-                        <GizmoStatusBadge
-                            class="monitor-status"
-                            :tone="monitor.active ? statusTone : 'unknown'"
-                            :icon="monitor.active ? '' : 'pause'"
-                            :text="monitor.active ? status.text : $t('filterActivePaused')"
-                            data-testid="monitor-status"
-                        />
-                    </div>
                 </div>
+                <h1 v-observe-overflow="value => nameClipped = value" class="monitor-detail-title detail-name">
+                    {{ monitor.name }}
+                </h1>
 
                 <div class="monitor-detail-actions" role="group" :aria-label="$t('Actions')">
+                    <router-link :to="'/edit/' + monitor.id" class="gizmo-native-button gizmo-native-button--secondary">
+                        <font-awesome-icon icon="edit" />
+                        {{ $t("Edit") }}
+                    </router-link>
                     <GizmoButton v-if="monitor.active" variant="secondary" @click="pauseDialog">
                         <font-awesome-icon icon="pause" />
                         {{ $t("Pause") }}
@@ -30,21 +37,28 @@
                         <font-awesome-icon icon="play" />
                         {{ $t("Resume") }}
                     </GizmoButton>
-                    <router-link :to="'/edit/' + monitor.id" class="gizmo-native-button gizmo-native-button--secondary">
-                        <font-awesome-icon icon="edit" />
-                        {{ $t("Edit") }}
-                    </router-link>
-                    <router-link :to="'/clone/' + monitor.id" class="gizmo-native-button gizmo-native-button--secondary">
-                        <font-awesome-icon icon="clone" />
-                        {{ $t("Clone") }}
-                    </router-link>
-                    <button type="button" class="gizmo-native-button gizmo-native-button--danger-outline" @click="deleteDialog">
-                        <font-awesome-icon icon="trash" />
-                        {{ $t("Delete") }}
-                    </button>
+                    <GizmoMenu align="end">
+                        <template #trigger>
+                            <GizmoButton variant="secondary">
+                                {{ $t("monitorMoreActions") }}
+                                <font-awesome-icon icon="chevron-down" />
+                            </GizmoButton>
+                        </template>
+                        <GizmoMenuItem as-child>
+                            <router-link :to="'/clone/' + monitor.id">
+                                <font-awesome-icon icon="clone" />
+                                {{ $t("Clone") }}
+                            </router-link>
+                        </GizmoMenuItem>
+                        <div class="gizmo-menu__separator" role="separator"></div>
+                        <GizmoMenuItem variant="danger" @select="deleteDialog">
+                            <font-awesome-icon icon="trash" />
+                            {{ $t("Delete") }}
+                        </GizmoMenuItem>
+                    </GizmoMenu>
                 </div>
 
-                <p class="url">
+                <p v-observe-overflow="value => targetClipped = value" class="url">
                     <a
                         v-if="
                             monitor.type === 'http' ||
@@ -152,7 +166,7 @@
                     <span v-if="!identityExpanded && monitor.tags?.length > 4">+{{ monitor.tags.length - 4 }}</span>
                 </div>
                 <!-- eslint-disable-next-line vue/no-v-html -->
-                <div v-if="monitor.description" class="detail-description" v-html="descriptionHTML"></div>
+                <div v-if="monitor.description" v-observe-overflow="value => descriptionClipped = value" class="detail-description" v-html="descriptionHTML"></div>
                 <button
                     v-if="hasLongIdentity"
                     type="button"
@@ -406,8 +420,10 @@ import "vue-prism-editor/dist/prismeditor.min.css";
 import ScreenshotDialog from "../components/ScreenshotDialog.vue";
 import GizmoMenu from "../components/gizmo/GizmoMenu.vue";
 import GizmoMenuItem from "../components/gizmo/GizmoMenuItem.vue";
+import observeOverflow from "../components/gizmo/observeOverflow.js";
 
 export default {
+    directives: { observeOverflow },
     components: {
         GizmoMenu,
         GizmoMenuItem,
@@ -430,6 +446,10 @@ export default {
         return {
             toggleCertInfoBox: false,
             identityExpanded: false,
+            nameClipped: false,
+            groupClipped: false,
+            targetClipped: false,
+            descriptionClipped: false,
             showPingChartBox: true,
             cacheTime: Date.now(),
             pushMonitor: {
@@ -446,11 +466,8 @@ export default {
             return this.$root.monitorList[id];
         },
         hasLongIdentity() {
-            return (
-                this.monitor.name?.length > 40 || this.group.length > 40 ||
-                this.monitor.url?.length > 100 || this.monitor.tags?.length > 4 ||
-                this.monitor.description?.length > 160
-            );
+            return this.identityExpanded || this.nameClipped || this.targetClipped || (this.group && this.groupClipped) ||
+                this.monitor.tags?.length > 4 || (this.monitor.description && this.descriptionClipped);
         },
         uptimePeriods() {
             return [
@@ -862,23 +879,52 @@ export default {
 .detail-header {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
-    align-items: start;
+    align-items: center;
     gap: 0.375rem 1rem;
 }
 
-.detail-parent {
-    display: block;
-    width: fit-content;
-    margin-bottom: 0.25rem;
-    font-size: 0.8125rem;
-}
-
-.detail-title-row,
-.monitor-detail-title {
+.detail-context {
     display: flex;
-    min-width: 0;
     align-items: center;
     gap: 0.625rem;
+    min-width: 0;
+    font-size: 0.875rem;
+}
+
+.monitor-id {
+    flex: none;
+    color: var(--color-text-muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.detail-parent {
+    min-width: 0;
+    padding-inline-start: 0.625rem;
+    border-inline-start: 1px solid var(--color-border-strong);
+}
+
+.monitor-status {
+    flex: none;
+    max-width: 50%;
+    font-size: 0.875rem;
+    padding: 0.25rem 0.5rem;
+}
+
+.monitor-detail-actions {
+    grid-column: 2;
+    grid-row: 1;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    max-width: 55cqi;
+}
+
+.monitor-detail-title,
+.url,
+.tags,
+.detail-description,
+.identity-toggle {
+    grid-column: 1 / -1;
 }
 
 .monitor-detail-title {
@@ -888,41 +934,7 @@ export default {
     letter-spacing: -0.025em;
 }
 
-.monitor-id {
-    flex: none;
-    font-weight: var(--weight-medium);
-    font-size: 0.875rem;
-    color: var(--color-text-muted);
-    letter-spacing: 0;
-}
-
-.monitor-status {
-    flex: none;
-    max-width: 38%;
-    font-size: 0.875rem;
-    padding: 0.25rem 0.5rem;
-}
-
-.monitor-detail-actions {
-    grid-column: 2;
-    grid-row: 1 / span 2;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem;
-    max-width: 55cqi;
-
-    > * { padding-inline: 0.75rem; }
-}
-
-.url,
-.tags,
-.detail-description,
-.identity-toggle {
-    grid-column: 1 / -1;
-}
-
 .url {
-    grid-column: 1;
     margin: 0;
     color: var(--color-text-muted);
     font-size: 0.875rem;
@@ -956,11 +968,14 @@ export default {
         display: -webkit-box;
         /* stylelint-disable-next-line value-no-vendor-prefix */
         -webkit-box-orient: vertical;
-        -webkit-line-clamp: 2;
+        -webkit-line-clamp: 4;
         overflow: hidden;
     }
 
-    .detail-description { max-height: 4.5em; }
+    .detail-description {
+        max-height: 6em;
+        overflow-y: hidden;
+    }
 }
 
 .identity-toggle {
@@ -995,6 +1010,8 @@ export default {
 }
 
 .health-message {
+    --message-lines: 6;
+
     padding: 0.5rem 0.75rem;
     border-radius: var(--radius-sm);
     border-inline-start: 3px solid;
@@ -1107,7 +1124,13 @@ export default {
 @container (max-width: 30rem) {
     .monitor-detail-actions {
         display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+
+        :deep(.gizmo-button),
+        .gizmo-native-button {
+            width: 100%;
+            padding-inline: 0.375rem;
+        }
     }
 
     .health-summary { padding: 0.75rem; }

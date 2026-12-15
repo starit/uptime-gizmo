@@ -477,11 +477,6 @@
                                                 :class="{ collapsed: isGroupCollapsedForDisplay(item) }"
                                             />
                                         </button>
-                                        <span
-                                            v-else-if="isMultiColumnLayout && item._inventoryDepth > 0"
-                                            class="group-toggle-spacer"
-                                            aria-hidden="true"
-                                        ></span>
                                         <div class="inventory-identity-content">
                                             <MonitorInventoryIdentity
                                                 :monitor="item"
@@ -491,12 +486,13 @@
                                                 :group-label="isMultiColumnLayout ? '' : parentPath(item)"
                                                 :linked="effectiveLayout !== 'cards'"
                                                 :max-tags="cardTagLimit"
-                                            />
+                                            >
+                                                <div class="inventory-card__status">
+                                                    <GizmoStatusBadge v-if="!isActive(item)" tone="unknown" icon="pause" :text="$t('pauseDashboardHome')" />
+                                                    <Status v-else :status="heartbeatStatus(item)" />
+                                                </div>
+                                            </MonitorInventoryIdentity>
                                         </div>
-                                    </div>
-                                    <div class="inventory-card__status">
-                                        <GizmoStatusBadge v-if="!isActive(item)" tone="unknown" icon="pause" :text="$t('pauseDashboardHome')" />
-                                        <Status v-else :status="heartbeatStatus(item)" />
                                     </div>
                                 </div>
                                 <div
@@ -1603,8 +1599,7 @@ export default {
 .col-name {
     /*
      * Keep long, unbroken targets (most often URLs) out of the table's
-     * intrinsic width calculation. The identity component can then apply its
-     * own ellipsis inside the space left by the fixed-width metric columns.
+     * intrinsic width calculation so they wrap within the name column.
      */
     width: 100%;
     min-width: 14rem;
@@ -1750,7 +1745,6 @@ export default {
 
     .inventory-card__metric-label {
         display: block;
-        font-size: 0.6875rem;
     }
 }
 
@@ -1856,36 +1850,18 @@ export default {
         }
     }
 
-    /*
-     * One line, whatever the column count or the language.
-     *
-     * Both halves of a reading wrapped in a four-across card, which made one of
-     * the three boxes taller than its neighbours and left the row ragged. The
-     * label is a heading for a number, and the value carries its full form on
-     * the element's title, so losing a tail to an ellipsis costs less than
-     * losing the alignment.
-     *
-     * The value is the half that varies by language: English says "5m ago" in
-     * six characters where Vietnamese says "đã qua 5m giây" in fourteen, so a
-     * width that never wrapped in one wraps in the next.
-     */
     .inventory-card__metric-label,
     .inventory-card__metric > .last-check,
     .inventory-card__metric > .interval-value,
     .inventory-card__metric > .empty-value {
         display: block;
         max-width: 100%;
-        overflow: hidden;
-        white-space: nowrap;
-        text-overflow: ellipsis;
+        overflow-wrap: anywhere;
+        white-space: normal;
     }
 }
 
-/*
- * Dense cards should read as a compact dashboard, not merely the same card in
- * narrower columns. Remove the vertical alignment spacers that are useful in
- * the comfortable view and let each section follow the one above it.
- */
+/* Keep the readings aligned across a row in both card densities. */
 .inventory-cards--cards.inventory-cards--columns-4 {
     gap: 0.75rem;
     padding: 0.75rem;
@@ -1904,13 +1880,11 @@ export default {
 
     .inventory-card__signal {
         gap: 0.2rem;
-        margin-top: 0;
         padding: 0 0 0.45rem;
     }
 
     .inventory-card__metrics {
         gap: 0;
-        margin-top: 0;
     }
 
     .inventory-card__metric {
@@ -1925,6 +1899,10 @@ export default {
 
 .inventory-cards--columns-4 {
     grid-template-columns: repeat(4, minmax(0, 1fr));
+
+    @media (max-width: 75rem) {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
 }
 
 .inventory-cards--grid,
@@ -1937,12 +1915,12 @@ export default {
         padding-inline-start: min(calc(var(--inventory-depth, 0) * 0.75rem), 1.5rem);
     }
 
+    /* Only groups need a disclosure. Keep it at the trailing edge so members
+       can use the space beside their names for the endpoint and its suffix. */
+    .group-toggle { order: 1; }
+
     :deep(.monitor-meta) {
         gap: 0.25rem;
-    }
-
-    :deep(.meta-text) {
-        flex-basis: 6rem;
     }
 
     .inventory-card__group-context {
@@ -1960,9 +1938,13 @@ export default {
 
         span {
             min-width: 0;
+            /* stylelint-disable-next-line value-no-vendor-prefix */
+            display: -webkit-box;
+            /* stylelint-disable-next-line value-no-vendor-prefix */
+            -webkit-box-orient: vertical;
+            -webkit-line-clamp: 2;
+            overflow-wrap: anywhere;
             overflow: hidden;
-            white-space: nowrap;
-            text-overflow: ellipsis;
         }
     }
 
@@ -2090,14 +2072,13 @@ export default {
     gap: 0.4rem;
 }
 
-.inventory-card__top {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 0.5rem;
-    align-items: start;
+.inventory-card__top .inventory-identity-content {
+    container-type: inline-size;
 }
 
 .inventory-card__status {
+    grid-column: 2;
+    grid-row: 1;
     justify-self: end;
 }
 
@@ -2165,17 +2146,8 @@ export default {
     }
 }
 
-/* Keep both the name and the status legible in narrow cards. */
 @container (max-width: 16rem) {
     .inventory-cards--columns-4 {
-        .inventory-card__top {
-            grid-template-columns: minmax(0, 1fr);
-        }
-
-        .inventory-card__status {
-            justify-self: start;
-        }
-
         .inventory-identity-cell {
             padding-inline-start: min(calc(var(--inventory-depth, 0) * 0.375rem), 0.75rem);
         }
@@ -2184,18 +2156,25 @@ export default {
             overflow-wrap: anywhere;
         }
     }
+}
 
-    .inventory-cards--cards.inventory-cards--columns-4 {
+/* A label and its reading share a row when there is no room for three columns. */
+@container (max-width: 22rem) {
+    .inventory-cards--cards {
         .inventory-card__metrics {
             grid-template-columns: minmax(0, 1fr);
             gap: 0;
         }
 
         .inventory-card__metric {
-            min-height: 2.25rem;
+            min-height: 2rem;
             flex-direction: row;
+            gap: 0.5rem;
+            justify-content: space-between;
             align-items: center;
             padding: 0.35rem 0;
+
+            .last-check { text-align: end; }
 
             & + .inventory-card__metric {
                 border-inline-start: 0;
@@ -2232,16 +2211,6 @@ export default {
             padding-inline-start: min(calc(var(--inventory-depth, 0) * 0.75rem), 1.5rem);
         }
 
-        :deep(.monitor-meta) {
-            flex-wrap: nowrap;
-            gap: 0.25rem;
-        }
-
-        :deep(.monitor-tags) {
-            max-width: 45%;
-            flex-wrap: nowrap;
-        }
-
         .heartbeat-below {
             margin: 0;
             max-width: none;
@@ -2273,7 +2242,6 @@ export default {
 
     .inventory-cards--compact .inventory-card__top {
         grid-column: 1;
-        align-items: center;
     }
 
     .inventory-toolbar .search-wrapper {
@@ -2361,10 +2329,6 @@ export default {
 @media (max-width: 359px) {
     .inventory-cards--compact .inventory-card__body {
         column-gap: 0.25rem;
-    }
-
-    .inventory-card__top {
-        gap: 0.25rem;
     }
 }
 

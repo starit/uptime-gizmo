@@ -5301,17 +5301,13 @@ message HealthCheckResponse {
 
 .monitor-editor-title {
     display: flex;
-    align-items: baseline;
-    gap: 0.75rem;
+    flex-direction: column;
+    gap: 0.25rem;
     margin: 0 0 1rem;
     font-size: clamp(1.25rem, 3cqi, 1.625rem);
 
     span {
-        flex: 1;
-        min-width: 0;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
+        line-height: 1.4;
         font-size: 0.9375rem;
         font-weight: var(--weight-medium);
         color: var(--color-text-muted);
