@@ -708,7 +708,18 @@ export default {
          * @returns {void}
          */
         clearEvents(monitorID, callback) {
-            socket.emit("clearEvents", monitorID, callback);
+            // Mirror the server's update without erasing a new heartbeat that
+            // arrived while the clear request was in flight.
+            const existing = this.heartbeatList[monitorID]?.slice() ?? [];
+            this.emitWithTimeout(REQUEST_TIMEOUT_MS, "clearEvents", monitorID, (res) => {
+                if (res.ok) {
+                    for (const beat of existing) {
+                        beat.msg = "";
+                        beat.important = false;
+                    }
+                }
+                callback(res);
+            });
         },
 
         /**
@@ -749,7 +760,7 @@ export default {
          * @returns {void}
          */
         getMonitorChartData(monitorID, period, callback) {
-            socket.emit("getMonitorChartData", monitorID, period, callback);
+            this.emitWithTimeout(REQUEST_TIMEOUT_MS, "getMonitorChartData", monitorID, period, callback);
         },
     },
 

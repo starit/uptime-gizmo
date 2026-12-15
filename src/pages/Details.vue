@@ -1,20 +1,146 @@
 <template>
     <transition name="slide-fade" appear>
         <div v-if="monitor" class="monitor-detail" :class="{ 'identity-collapsed': hasLongIdentity && !identityExpanded }">
-            <router-link v-if="group !== ''" class="detail-parent" :to="monitorURL(monitor.parent)">
-                {{ group }}
-            </router-link>
-            <h1 class="monitor-detail-title">
-                <span class="detail-name">{{ monitor.name }}</span>
-                <div class="monitor-id">
-                    <div class="hash">#</div>
-                    <div>{{ monitor.id }}</div>
+            <header class="detail-header">
+                <div class="detail-identity">
+                    <router-link v-if="group" class="detail-parent" :to="monitorURL(monitor.parent)">
+                        {{ group }}
+                    </router-link>
+                    <div class="detail-title-row">
+                        <h1 class="monitor-detail-title">
+                            <span class="detail-name">{{ monitor.name }}</span>
+                            <span class="monitor-id">#{{ monitor.id }}</span>
+                        </h1>
+                        <GizmoStatusBadge
+                            class="monitor-status"
+                            :tone="monitor.active ? statusTone : 'unknown'"
+                            :icon="monitor.active ? '' : 'pause'"
+                            :text="monitor.active ? status.text : $t('filterActivePaused')"
+                            data-testid="monitor-status"
+                        />
+                    </div>
                 </div>
-            </h1>
-            <!-- eslint-disable-next-line vue/no-v-html-->
-            <p v-if="monitor.description" v-html="descriptionHTML"></p>
-            <div class="tw-flex">
-                <div class="tags">
+
+                <div class="monitor-detail-actions" role="group" :aria-label="$t('Actions')">
+                    <GizmoButton v-if="monitor.active" variant="secondary" @click="pauseDialog">
+                        <font-awesome-icon icon="pause" />
+                        {{ $t("Pause") }}
+                    </GizmoButton>
+                    <GizmoButton v-else :disabled="monitor.forceInactive" @click="resumeMonitor">
+                        <font-awesome-icon icon="play" />
+                        {{ $t("Resume") }}
+                    </GizmoButton>
+                    <router-link :to="'/edit/' + monitor.id" class="gizmo-native-button gizmo-native-button--secondary">
+                        <font-awesome-icon icon="edit" />
+                        {{ $t("Edit") }}
+                    </router-link>
+                    <router-link :to="'/clone/' + monitor.id" class="gizmo-native-button gizmo-native-button--secondary">
+                        <font-awesome-icon icon="clone" />
+                        {{ $t("Clone") }}
+                    </router-link>
+                    <button type="button" class="gizmo-native-button gizmo-native-button--danger-outline" @click="deleteDialog">
+                        <font-awesome-icon icon="trash" />
+                        {{ $t("Delete") }}
+                    </button>
+                </div>
+
+                <p class="url">
+                    <a
+                        v-if="
+                            monitor.type === 'http' ||
+                            monitor.type === 'keyword' ||
+                            monitor.type === 'json-query' ||
+                            monitor.type === 'real-browser' ||
+                            monitor.type === 'websocket-upgrade'
+                        "
+                        :href="monitor.url"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                    >
+                        {{ filterPassword(monitor.url) }}
+                    </a>
+                    <span v-if="monitor.type === 'llm'" data-testid="llm-target">
+                        <span class="keyword">{{ llmModelName }}</span>
+                        {{ llmTargetName }}
+                    </span>
+                    <span v-if="isWeb3Monitor" data-testid="web3-target">
+                        {{ web3TargetLabel }}
+                    </span>
+                    <span v-if="monitor.type === 'port'">TCP Port {{ monitor.hostname }}:{{ monitor.port }}</span>
+                    <span v-if="monitor.type === 'ping'">Ping: {{ monitor.hostname }}</span>
+                    <span v-if="monitor.type === 'globalping'">
+                        <a v-if="monitor.subtype === 'http'" :href="monitor.url" target="_blank" rel="noopener noreferrer">
+                            {{ filterPassword(monitor.url) }}
+                        </a>
+                        <span v-if="monitor.hostname">{{ monitor.hostname }}</span>
+                        <br />
+                        <span>{{ $t("Location") }}:</span>
+                        <span class="keyword">{{ monitor.location }}</span>
+                        <br />
+                        <span v-if="monitor.subtype === 'dns'">
+                            [{{ monitor.dns_resolve_type }}]
+                            <br />
+                            <span>{{ $t("Last Result") }}:</span>
+                            <span class="keyword">{{ monitor.dns_last_result }}</span>
+                        </span>
+                    </span>
+                    <span v-if="monitor.type === 'keyword'">
+                        <br />
+                        <span>{{ $t("Keyword") }}:</span>
+                        <span class="keyword">{{ monitor.keyword }}</span>
+                        <span v-if="monitor.invertKeyword" alt="Inverted keyword" class="keyword-inverted">↧</span>
+                    </span>
+                    <span v-if="monitor.type === 'json-query'">
+                        <br />
+                        <span>{{ $t("Json Query") }}:</span>
+                        <span class="keyword">{{ monitor.jsonPath }}</span>
+                        <br />
+                        <span>{{ $t("Expected Value") }}:</span>
+                        <span class="keyword">{{ monitor.expectedValue }}</span>
+                    </span>
+                    <span v-if="monitor.type === 'dns'">
+                        [{{ monitor.dns_resolve_type }}] {{ monitor.hostname }}
+                        <br />
+                        <span>{{ $t("Last Result") }}:</span>
+                        <span class="keyword">{{ monitor.dns_last_result }}</span>
+                    </span>
+                    <span v-if="monitor.type === 'docker'">Docker container: {{ monitor.docker_container }}</span>
+                    <span v-if="monitor.type === 'gamedig'">
+                        Gamedig - {{ monitor.game }}: {{ monitor.hostname }}:{{ monitor.port }}
+                    </span>
+                    <span v-if="monitor.type === 'grpc-keyword'">
+                        gRPC - {{ filterPassword(monitor.grpcUrl) }}
+                        <br />
+                        <span>{{ $t("Keyword") }}:</span>
+                        <span class="keyword">{{ monitor.keyword }}</span>
+                    </span>
+                    <span v-if="monitor.type === 'mongodb'">{{ filterPassword(monitor.databaseConnectionString) }}</span>
+                    <span v-if="monitor.type === 'mqtt'">
+                        MQTT: {{ monitor.hostname }}:{{ monitor.port }}/{{ monitor.mqttTopic }}
+                    </span>
+                    <span v-if="monitor.type === 'mysql'">{{ filterPassword(monitor.databaseConnectionString) }}</span>
+                    <span v-if="monitor.type === 'oracledb'">
+                        {{
+                            $t("oracledbConnectionString", {
+                                connectionString: filterPassword(monitor.databaseConnectionString),
+                            })
+                        }}
+                    </span>
+                    <span v-if="monitor.type === 'postgres'">{{ filterPassword(monitor.databaseConnectionString) }}</span>
+                    <span v-if="monitor.type === 'push'">
+                        Push:
+                        <a :href="pushURL" target="_blank" rel="noopener noreferrer">{{ pushURL }}</a>
+                    </span>
+                    <span v-if="monitor.type === 'radius'">Radius: {{ filterPassword(monitor.hostname) }}</span>
+                    <span v-if="monitor.type === 'redis'">{{ filterPassword(monitor.databaseConnectionString) }}</span>
+                    <span v-if="monitor.type === 'sqlserver'">
+                        SQL Server: {{ filterPassword(monitor.databaseConnectionString) }}
+                    </span>
+                    <span v-if="monitor.type === 'steam'">
+                        Steam Game Server: {{ monitor.hostname }}:{{ monitor.port }}
+                    </span>
+                </p>
+                <div v-if="monitor.tags?.length" class="tags">
                     <Tag
                         v-for="tag in identityExpanded ? monitor.tags : monitor.tags?.slice(0, 4)"
                         :key="tag.id"
@@ -25,171 +151,103 @@
                     />
                     <span v-if="!identityExpanded && monitor.tags?.length > 4">+{{ monitor.tags.length - 4 }}</span>
                 </div>
-            </div>
-            <p class="url">
-                <a
-                    v-if="
-                        monitor.type === 'http' ||
-                        monitor.type === 'keyword' ||
-                        monitor.type === 'json-query' ||
-                        monitor.type === 'real-browser' ||
-                        monitor.type === 'websocket-upgrade'
-                    "
-                    :href="monitor.url"
-                    target="_blank"
-                    rel="noopener noreferrer"
+                <!-- eslint-disable-next-line vue/no-v-html -->
+                <div v-if="monitor.description" class="detail-description" v-html="descriptionHTML"></div>
+                <button
+                    v-if="hasLongIdentity"
+                    type="button"
+                    class="identity-toggle"
+                    :aria-expanded="identityExpanded"
+                    @click="identityExpanded = !identityExpanded"
                 >
-                    {{ filterPassword(monitor.url) }}
-                </a>
-                <span v-if="monitor.type === 'llm'" data-testid="llm-target">
-                    <span class="keyword">{{ llmModelName }}</span>
-                    {{ llmTargetName }}
-                </span>
-                <span v-if="isWeb3Monitor" data-testid="web3-target">
-                    {{ web3TargetLabel }}
-                </span>
-                <span v-if="monitor.type === 'port'">TCP Port {{ monitor.hostname }}:{{ monitor.port }}</span>
-                <span v-if="monitor.type === 'ping'">Ping: {{ monitor.hostname }}</span>
-                <span v-if="monitor.type === 'globalping'">
-                    <a v-if="monitor.subtype === 'http'" :href="monitor.url" target="_blank" rel="noopener noreferrer">
-                        {{ filterPassword(monitor.url) }}
-                    </a>
-                    <span v-if="monitor.hostname">{{ monitor.hostname }}</span>
-                    <br />
-                    <span>{{ $t("Location") }}:</span>
-                    <span class="keyword">{{ monitor.location }}</span>
-                    <br />
-                    <span v-if="monitor.subtype === 'dns'">
-                        [{{ monitor.dns_resolve_type }}]
-                        <br />
-                        <span>{{ $t("Last Result") }}:</span>
-                        <span class="keyword">{{ monitor.dns_last_result }}</span>
-                    </span>
-                </span>
-                <span v-if="monitor.type === 'keyword'">
-                    <br />
-                    <span>{{ $t("Keyword") }}:</span>
-                    <span class="keyword">{{ monitor.keyword }}</span>
-                    <span v-if="monitor.invertKeyword" alt="Inverted keyword" class="keyword-inverted">↧</span>
-                </span>
-                <span v-if="monitor.type === 'json-query'">
-                    <br />
-                    <span>{{ $t("Json Query") }}:</span>
-                    <span class="keyword">{{ monitor.jsonPath }}</span>
-                    <br />
-                    <span>{{ $t("Expected Value") }}:</span>
-                    <span class="keyword">{{ monitor.expectedValue }}</span>
-                </span>
-                <span v-if="monitor.type === 'dns'">
-                    [{{ monitor.dns_resolve_type }}] {{ monitor.hostname }}
-                    <br />
-                    <span>{{ $t("Last Result") }}:</span>
-                    <span class="keyword">{{ monitor.dns_last_result }}</span>
-                </span>
-                <span v-if="monitor.type === 'docker'">Docker container: {{ monitor.docker_container }}</span>
-                <span v-if="monitor.type === 'gamedig'">
-                    Gamedig - {{ monitor.game }}: {{ monitor.hostname }}:{{ monitor.port }}
-                </span>
-                <span v-if="monitor.type === 'grpc-keyword'">
-                    gRPC - {{ filterPassword(monitor.grpcUrl) }}
-                    <br />
-                    <span>{{ $t("Keyword") }}:</span>
-                    <span class="keyword">{{ monitor.keyword }}</span>
-                </span>
-                <span v-if="monitor.type === 'mongodb'">{{ filterPassword(monitor.databaseConnectionString) }}</span>
-                <span v-if="monitor.type === 'mqtt'">
-                    MQTT: {{ monitor.hostname }}:{{ monitor.port }}/{{ monitor.mqttTopic }}
-                </span>
-                <span v-if="monitor.type === 'mysql'">{{ filterPassword(monitor.databaseConnectionString) }}</span>
-                <span v-if="monitor.type === 'oracledb'">
-                    {{
-                        $t("oracledbConnectionString", {
-                            connectionString: filterPassword(monitor.databaseConnectionString),
-                        })
-                    }}
-                </span>
-                <span v-if="monitor.type === 'postgres'">{{ filterPassword(monitor.databaseConnectionString) }}</span>
-                <span v-if="monitor.type === 'push'">
-                    Push:
-                    <a :href="pushURL" target="_blank" rel="noopener noreferrer">{{ pushURL }}</a>
-                </span>
-                <span v-if="monitor.type === 'radius'">Radius: {{ filterPassword(monitor.hostname) }}</span>
-                <span v-if="monitor.type === 'redis'">{{ filterPassword(monitor.databaseConnectionString) }}</span>
-                <span v-if="monitor.type === 'sqlserver'">
-                    SQL Server: {{ filterPassword(monitor.databaseConnectionString) }}
-                </span>
-                <span v-if="monitor.type === 'steam'">
-                    Steam Game Server: {{ monitor.hostname }}:{{ monitor.port }}
-                </span>
-            </p>
+                    {{ $t(identityExpanded ? "collapseMonitorDetails" : "expandMonitorDetails") }}
+                    <font-awesome-icon icon="chevron-down" />
+                </button>
+            </header>
 
-            <button
-                v-if="hasLongIdentity"
-                type="button"
-                class="identity-toggle"
-                :aria-expanded="identityExpanded"
-                @click="identityExpanded = !identityExpanded"
-            >
-                {{ $t(identityExpanded ? "collapseMonitorDetails" : "expandMonitorDetails") }}
-                <font-awesome-icon icon="chevron-down" />
-            </button>
-
-            <div class="functions monitor-detail-actions">
-                <div class="gizmo-action-group" role="group">
-                    <button v-if="monitor.active" class="gizmo-native-button gizmo-native-button--secondary" @click="pauseDialog">
-                        <font-awesome-icon icon="pause" />
-                        {{ $t("Pause") }}
-                    </button>
-                    <button
-                        v-if="!monitor.active"
-                        class="gizmo-native-button gizmo-native-button--primary"
-                        :disabled="monitor.forceInactive"
-                        @click="resumeMonitor"
-                    >
-                        <font-awesome-icon icon="play" />
-                        {{ $t("Resume") }}
-                    </button>
-                    <router-link :to="'/edit/' + monitor.id" class="gizmo-native-button gizmo-native-button--secondary">
-                        <font-awesome-icon icon="edit" />
-                        {{ $t("Edit") }}
-                    </router-link>
-                    <router-link :to="'/clone/' + monitor.id" class="gizmo-native-button gizmo-native-button--secondary">
-                        <font-awesome-icon icon="clone" />
-                        {{ $t("Clone") }}
-                    </router-link>
-                    <button class="gizmo-native-button gizmo-native-button--danger-outline" @click="deleteDialog">
-                        <font-awesome-icon icon="trash" />
-                        {{ $t("Delete") }}
-                    </button>
-                </div>
-            </div>
-
-            <div class="gizmo-workspace-panel detail-card detail-card-health">
-                <div class="monitor-health-grid">
-                    <div class="monitor-health-grid__timeline">
-                        <HeartbeatBar :monitor-id="monitor.id" />
-                        <span class="word">
-                            {{ $t("checkEverySecond", [monitor.interval]) }} ({{
-                                secondsToHumanReadableFormat(monitor.interval)
-                            }})
+            <section class="gizmo-workspace-panel detail-health" :aria-label="$t('monitorInventoryHeartbeat')">
+                <div class="health-summary">
+                    <div class="health-meta">
+                        <span>{{ $t("checkEverySecond", [monitor.interval]) }} ({{ secondsToHumanReadableFormat(monitor.interval) }})</span>
+                        <span v-if="lastHeartBeat.time">
+                            {{ $t("monitorInventoryLastCheck") }}
+                            <Datetime :value="lastHeartBeat.time" />
                         </span>
                     </div>
-                    <div class="monitor-health-grid__status tw-text-center">
-                        <GizmoStatusBadge
-                            class="monitor-status"
-                            :tone="statusTone"
-                            :text="status.text"
-                            data-testid="monitor-status"
-                        />
-                    </div>
+                    <HeartbeatBar v-if="$root.userHeartbeatBar !== 'none'" :monitor-id="monitor.id" />
+                    <HeartbeatMessage
+                        v-if="monitor.active && lastHeartBeat.msg && (statusTone === 'down' || statusTone === 'degraded')"
+                        class="health-message"
+                        :class="'health-message--' + statusTone"
+                        :message="lastHeartBeat.msg"
+                    />
                 </div>
-            </div>
+
+                <dl class="monitor-stat-grid">
+                    <template v-if="monitor.type !== 'group'">
+                        <div class="monitor-stat response-stat">
+                            <dt id="current-response">{{ pingTitle() }} <span>{{ $t("Current") }}</span></dt>
+                            <dd>
+                                <button
+                                    id="response-toggle"
+                                    type="button"
+                                    aria-labelledby="current-response response-toggle"
+                                    :aria-expanded="showPingChartBox"
+                                    @click="showPingChartBox = !showPingChartBox"
+                                >
+                                    <CountUp :value="ping" />
+                                    <font-awesome-icon icon="chevron-down" />
+                                </button>
+                            </dd>
+                        </div>
+                        <div class="monitor-stat response-stat">
+                            <dt>{{ pingTitle(true) }} <span>{{ $t("hours", 24) }}</span></dt>
+                            <dd><CountUp :value="avgPing" /></dd>
+                        </div>
+                    </template>
+                    <div v-for="period in uptimePeriods" :key="period.type" class="monitor-stat">
+                        <dt>{{ $t("Uptime") }} <span>{{ period.label }}</span></dt>
+                        <dd><Uptime :monitor="monitor" :type="period.type" /></dd>
+                    </div>
+                    <div v-if="tlsInfo" class="monitor-stat expiry-stat">
+                        <dt id="cert-expiry">{{ $t("Cert Exp.") }} <Datetime :value="tlsInfo.certInfo.validTo" date-only /></dt>
+                        <dd>
+                            <button
+                                id="cert-toggle"
+                                type="button"
+                                aria-labelledby="cert-expiry cert-toggle"
+                                :aria-expanded="showCertInfoBox"
+                                @click="toggleCertInfoBox = !toggleCertInfoBox"
+                            >
+                                {{ $t("days", tlsInfo.certInfo.daysRemaining) }}
+                                <font-awesome-icon icon="chevron-down" />
+                            </button>
+                            <font-awesome-icon
+                                v-if="tlsInfo.hostnameMatchMonitorUrl === false"
+                                class="cert-info-warn"
+                                icon="exclamation-triangle"
+                                :title="$t('certHostnameMismatch')"
+                            />
+                        </dd>
+                    </div>
+                    <div v-if="domainInfo" class="monitor-stat expiry-stat">
+                        <dt>{{ $t("labelDomainExpiry") }} <Datetime :value="domainInfo.expiresOn" date-only /></dt>
+                        <dd>{{ $t("days", domainInfo.daysRemaining) }}</dd>
+                    </div>
+                </dl>
+            </section>
 
             <!-- Push Examples -->
-            <div v-if="monitor.type === 'push'" class="gizmo-workspace-panel detail-card detail-card--spacious">
-                <a href="#" @click="pushMonitor.showPushExamples = !pushMonitor.showPushExamples">
+            <div v-if="monitor.type === 'push'" class="gizmo-workspace-panel">
+                <button
+                    type="button"
+                    class="identity-toggle"
+                    :aria-expanded="pushMonitor.showPushExamples"
+                    @click="pushMonitor.showPushExamples = !pushMonitor.showPushExamples"
+                >
                     {{ $t("pushViewCode") }}
-                </a>
+                    <font-awesome-icon icon="chevron-down" />
+                </button>
 
                 <transition name="slide-fade" appear>
                     <div v-if="pushMonitor.showPushExamples" class="tw-mt-3">
@@ -221,106 +279,18 @@
                 </transition>
             </div>
 
-            <!-- Stats -->
-            <div class="gizmo-workspace-panel tw-text-center stats detail-card detail-card--spacious">
-                <div class="monitor-stat-grid">
-                    <div
-                        v-if="monitor.type !== 'group'"
-                        class="monitor-stat"
-                    >
-                        <h4>{{ pingTitle() }}</h4>
-                        <p class="tw-mb-0">({{ $t("Current") }})</p>
-                        <span class="num">
-                            <a href="#" @click.prevent="showPingChartBox = !showPingChartBox">
-                                <CountUp :value="ping" />
-                            </a>
-                        </span>
-                    </div>
-                    <div
-                        v-if="monitor.type !== 'group'"
-                        class="monitor-stat"
-                    >
-                        <h4>{{ pingTitle(true) }}</h4>
-                        <p class="tw-mb-0">({{ $t("hours", 24) }})</p>
-                        <span class="num">
-                            <CountUp :value="avgPing" />
-                        </span>
-                    </div>
-
-                    <!-- Uptime (24-hour) -->
-                    <div class="monitor-stat">
-                        <h4>{{ $t("Uptime") }}</h4>
-                        <p class="tw-mb-0">({{ $t("hours", 24) }})</p>
-                        <span class="num">
-                            <Uptime :monitor="monitor" type="24" />
-                        </span>
-                    </div>
-
-                    <!-- Uptime (30-day) -->
-                    <div class="monitor-stat">
-                        <h4>{{ $t("Uptime") }}</h4>
-                        <p class="tw-mb-0">({{ $t("days", 30) }})</p>
-                        <span class="num">
-                            <Uptime :monitor="monitor" type="720" />
-                        </span>
-                    </div>
-
-                    <!-- Uptime (1-year) -->
-                    <div class="monitor-stat">
-                        <h4>{{ $t("Uptime") }}</h4>
-                        <p class="tw-mb-0">({{ $t("years", 1) }})</p>
-                        <span class="num">
-                            <Uptime :monitor="monitor" type="1y" />
-                        </span>
-                    </div>
-
-                    <div v-if="tlsInfo" class="monitor-stat">
-                        <h4>{{ $t("Cert Exp.") }}</h4>
-                        <p class="tw-mb-0">
-                            (
-                            <Datetime :value="tlsInfo.certInfo.validTo" date-only />
-                            )
-                        </p>
-                        <span class="num">
-                            <a href="#" @click.prevent="toggleCertInfoBox = !toggleCertInfoBox">
-                                {{ $t("days", tlsInfo.certInfo.daysRemaining) }}
-                            </a>
-                            <font-awesome-icon
-                                v-if="tlsInfo.hostnameMatchMonitorUrl === false"
-                                class="cert-info-warn"
-                                icon="exclamation-triangle"
-                                :title="$t('certHostnameMismatch')"
-                            />
-                        </span>
-                    </div>
-                    <div v-if="domainInfo" class="monitor-stat">
-                        <h4>{{ $t("labelDomainExpiry") }}</h4>
-                        <p class="tw-mb-0">
-                            (
-                            <Datetime :value="domainInfo.expiresOn" date-only />
-                            )
-                        </p>
-                        <span class="num">
-                            {{ $t("days", domainInfo.daysRemaining) }}
-                        </span>
-                    </div>
-                </div>
-            </div>
-
             <!-- Cert Info Box -->
             <transition name="slide-fade" appear>
-                <div v-if="showCertInfoBox" class="gizmo-workspace-panel tw-text-center detail-card detail-card--spacious">
+                <div v-if="showCertInfoBox" class="gizmo-workspace-panel tw-text-center">
                     <certificate-info :certInfo="tlsInfo.certInfo" :valid="tlsInfo.valid" />
                 </div>
             </transition>
 
             <!-- Ping Chart -->
-            <div v-if="showPingChartBox" class="gizmo-workspace-panel tw-text-center ping-chart-wrapper detail-card detail-card--spacious">
-                <PingChart :monitor-id="monitor.id" />
-            </div>
+            <PingChart v-if="showPingChartBox" :monitor-id="monitor.id" :title="pingTitle()" />
 
             <!-- Screenshot -->
-            <div v-if="monitor.type === 'real-browser'" class="gizmo-workspace-panel detail-card">
+            <div v-if="monitor.type === 'real-browser'" class="gizmo-workspace-panel">
                 <div class="monitor-screenshot-grid">
                     <div class="zoom-cursor">
                         <img
@@ -334,55 +304,24 @@
                 </div>
             </div>
 
-            <div class="gizmo-workspace-panel detail-table-panel detail-card">
-                <GizmoMenu align="end" class="dropdown-clear-data">
-                    <template #trigger>
-                        <button class="gizmo-native-button gizmo-native-button--sm gizmo-native-button--danger-outline" type="button">
-                            <font-awesome-icon icon="trash" />
-                            {{ $t("Clear Data") }}
-                        </button>
-                    </template>
-                    <GizmoMenuItem @select="clearEventsDialog">
-                        {{ $t("Events") }}
-                    </GizmoMenuItem>
-                    <GizmoMenuItem @select="clearHeartbeatsDialog">
-                        {{ $t("Heartbeats") }}
-                    </GizmoMenuItem>
-                </GizmoMenu>
-                <table class="gizmo-data-table">
-                    <thead>
-                        <tr>
-                            <th>{{ $t("Status") }}</th>
-                            <th>{{ $t("DateTime") }}</th>
-                            <th>{{ $t("Message") }}</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr v-for="(beat, index) in displayedRecords" :key="index" style="padding: 10px">
-                            <td><Status :status="beat.status" /></td>
-                            <td :class="{ 'tw-border-0': !beat.msg }">
-                                <Datetime :value="beat.time" />
-                            </td>
-                            <td class="tw-border-0 heartbeat-msg"><HeartbeatMessage :message="beat.msg" /></td>
-                        </tr>
-
-                        <tr v-if="importantHeartBeatListLength === 0">
-                            <td colspan="3">
-                                {{ $t("No important events") }}
-                            </td>
-                        </tr>
-                    </tbody>
-                </table>
-
-                <div class="tw-flex tw-justify-center">
-                    <pagination
-                        v-model="page"
-                        :records="importantHeartBeatListLength"
-                        :per-page="perPage"
-                        :options="paginationConfig"
-                    />
-                </div>
-            </div>
+            <MonitorEvents ref="events" :monitor-id="monitor.id">
+                <template #actions>
+                    <GizmoMenu align="end">
+                        <template #trigger>
+                            <GizmoButton variant="secondary" size="sm">
+                                {{ $t("Clear Data") }}
+                                <font-awesome-icon icon="chevron-down" />
+                            </GizmoButton>
+                        </template>
+                        <GizmoMenuItem variant="danger" @select="clearEventsDialog">
+                            {{ $t("Events") }}
+                        </GizmoMenuItem>
+                        <GizmoMenuItem variant="danger" @select="clearHeartbeatsDialog">
+                            {{ $t("Heartbeats") }}
+                        </GizmoMenuItem>
+                    </GizmoMenu>
+                </template>
+            </MonitorEvents>
 
             <Confirm ref="confirmPause" :yes-text="$t('Yes')" :no-text="$t('No')" @yes="pauseMonitor">
                 {{ $t("pauseMonitorMsg") }}
@@ -443,13 +382,13 @@ import { useToast } from "vue-toastification";
 const toast = useToast();
 import Confirm from "../components/Confirm.vue";
 import HeartbeatBar from "../components/HeartbeatBar.vue";
-import Status from "../components/Status.vue";
+import GizmoButton from "../components/gizmo/GizmoButton.vue";
+import MonitorEvents from "../components/MonitorEvents.vue";
 import GizmoStatusBadge from "../components/gizmo/GizmoStatusBadge.vue";
 import HeartbeatMessage from "../components/HeartbeatMessage.vue";
 import Datetime from "../components/Datetime.vue";
 import CountUp from "../components/CountUp.vue";
 import Uptime from "../components/Uptime.vue";
-import Pagination from "v-pagination-3";
 const PingChart = defineAsyncComponent(() => import("../components/PingChart.vue"));
 import Tag from "../components/Tag.vue";
 import CertificateInfo from "../components/CertificateInfo.vue";
@@ -477,10 +416,10 @@ export default {
         Datetime,
         HeartbeatBar,
         Confirm,
-        Status,
+        GizmoButton,
         GizmoStatusBadge,
         HeartbeatMessage,
-        Pagination,
+        MonitorEvents,
         PingChart,
         Tag,
         CertificateInfo,
@@ -489,19 +428,10 @@ export default {
     },
     data() {
         return {
-            page: 1,
-            perPage: 25,
-            heartBeatList: [],
             toggleCertInfoBox: false,
             identityExpanded: false,
             showPingChartBox: true,
-            paginationConfig: {
-                hideCount: true,
-                chunksNavigation: "scroll",
-            },
             cacheTime: Date.now(),
-            importantHeartBeatListLength: 0,
-            displayedRecords: [],
             pushMonitor: {
                 showPushExamples: false,
                 currentExample: "javascript-fetch",
@@ -518,8 +448,16 @@ export default {
         hasLongIdentity() {
             return (
                 this.monitor.name?.length > 40 || this.group.length > 40 ||
-                this.monitor.url?.length > 100 || this.monitor.tags?.length > 4
+                this.monitor.url?.length > 100 || this.monitor.tags?.length > 4 ||
+                this.monitor.description?.length > 160
             );
+        },
+        uptimePeriods() {
+            return [
+                { type: "24", label: this.$t("hours", 24) },
+                { type: "720", label: this.$t("days", 30) },
+                { type: "1y", label: this.$t("years", 1) },
+            ];
         },
 
         /*
@@ -661,7 +599,7 @@ export default {
                 return this.$root.statusList[this.monitor.id];
             }
 
-            return {};
+            return { color: "secondary", text: this.$t("Unknown") };
         },
 
         statusTone() {
@@ -715,13 +653,6 @@ export default {
     },
 
     watch: {
-        page(to) {
-            this.getImportantHeartbeatListPaged();
-        },
-
-        monitor(to) {
-            this.getImportantHeartbeatListLength();
-        },
         "monitor.type"() {
             if (this.monitor && this.monitor.type === "push") {
                 this.loadPushExample();
@@ -733,20 +664,12 @@ export default {
     },
 
     mounted() {
-        this.getImportantHeartbeatListLength();
-
-        this.$root.emitter.on("newImportantHeartbeat", this.onNewImportantHeartbeat);
-
         if (this.monitor && this.monitor.type === "push") {
             if (this.lastHeartBeat.status === -1) {
                 this.pushMonitor.showPushExamples = true;
             }
             this.loadPushExample();
         }
-    },
-
-    beforeUnmount() {
-        this.$root.emitter.off("newImportantHeartbeat", this.onNewImportantHeartbeat);
     },
 
     methods: {
@@ -840,7 +763,7 @@ export default {
         clearEvents() {
             this.$root.clearEvents(this.monitor.id, (res) => {
                 if (res.ok) {
-                    this.getImportantHeartbeatListLength();
+                    this.$refs.events?.reload();
                 } else {
                     toast.error(res.msg);
                 }
@@ -901,55 +824,6 @@ export default {
         },
 
         /**
-         * Retrieves the length of the important heartbeat list for this monitor.
-         * @returns {void}
-         */
-        getImportantHeartbeatListLength() {
-            if (this.monitor) {
-                this.$root.getSocket().emit("monitorImportantHeartbeatListCount", this.monitor.id, (res) => {
-                    if (res.ok) {
-                        this.importantHeartBeatListLength = res.count;
-                        this.getImportantHeartbeatListPaged();
-                    }
-                });
-            }
-        },
-
-        /**
-         * Retrieves the important heartbeat list for the current page.
-         * @returns {void}
-         */
-        getImportantHeartbeatListPaged() {
-            if (this.monitor) {
-                const offset = (this.page - 1) * this.perPage;
-                this.$root
-                    .getSocket()
-                    .emit("monitorImportantHeartbeatListPaged", this.monitor.id, offset, this.perPage, (res) => {
-                        if (res.ok) {
-                            this.displayedRecords = res.data;
-                        }
-                    });
-            }
-        },
-
-        /**
-         * Updates the displayed records when a new important heartbeat arrives.
-         * @param {object} heartbeat - The heartbeat object received.
-         * @returns {void}
-         */
-        onNewImportantHeartbeat(heartbeat) {
-            if (heartbeat.monitorID === this.monitor?.id) {
-                if (this.page === 1) {
-                    this.displayedRecords.unshift(heartbeat);
-                    if (this.displayedRecords.length > this.perPage) {
-                        this.displayedRecords.pop();
-                    }
-                    this.importantHeartBeatListLength += 1;
-                }
-            }
-        },
-
-        /**
          * Highlight the example code
          * @param {string} code Code
          * @returns {string} Highlighted code
@@ -977,20 +851,101 @@ export default {
 
 <style lang="scss" scoped>
 .monitor-detail {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+    container-type: inline-size;
     overflow-wrap: anywhere;
-    max-width: 1120px;
     padding-bottom: 2rem;
 }
 
+.detail-header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    gap: 0.375rem 1rem;
+}
+
+.detail-parent {
+    display: block;
+    width: fit-content;
+    margin-bottom: 0.25rem;
+    font-size: 0.8125rem;
+}
+
+.detail-title-row,
 .monitor-detail-title {
     display: flex;
-    align-items: baseline;
-    gap: 0.5rem;
-    letter-spacing: -0.035em;
+    min-width: 0;
+    align-items: center;
+    gap: 0.625rem;
+}
 
-    /* The name is a flex item; without this an unbroken name pushes the id
-       and the whole page sideways on a phone. */
-    overflow-wrap: anywhere;
+.monitor-detail-title {
+    margin: 0;
+    font-size: clamp(1.25rem, 3cqi, 1.625rem);
+    line-height: 1.25;
+    letter-spacing: -0.025em;
+}
+
+.monitor-id {
+    flex: none;
+    font-weight: var(--weight-medium);
+    font-size: 0.875rem;
+    color: var(--color-text-muted);
+    letter-spacing: 0;
+}
+
+.monitor-status {
+    flex: none;
+    max-width: 38%;
+    font-size: 0.875rem;
+    padding: 0.25rem 0.5rem;
+}
+
+.monitor-detail-actions {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    max-width: 55cqi;
+
+    > * { padding-inline: 0.75rem; }
+}
+
+.url,
+.tags,
+.detail-description,
+.identity-toggle {
+    grid-column: 1 / -1;
+}
+
+.url {
+    grid-column: 1;
+    margin: 0;
+    color: var(--color-text-muted);
+    font-size: 0.875rem;
+
+    &:empty { display: none; }
+}
+
+.keyword { color: var(--color-text); }
+
+.tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.375rem;
+    align-items: center;
+    color: var(--color-text-muted);
+    font-size: 0.8125rem;
+}
+
+.detail-description {
+    min-width: 0;
+    overflow-x: auto;
+    color: var(--color-text-muted);
+    font-size: 0.875rem;
 }
 
 .identity-collapsed {
@@ -1004,146 +959,120 @@ export default {
         -webkit-line-clamp: 2;
         overflow: hidden;
     }
+
+    .detail-description { max-height: 4.5em; }
 }
 
 .identity-toggle {
     display: inline-flex;
+    justify-self: start;
     align-items: center;
     gap: 0.375rem;
-    min-height: 2.5rem;
-    margin-bottom: 0.75rem;
+    min-height: var(--control-height);
     font-size: 0.875rem;
     color: var(--color-interactive);
-
-    &[aria-expanded="true"] :deep(svg) {
-        transform: rotate(180deg);
-    }
 }
 
-@media (max-width: 550px) {
-    .ping-chart-wrapper {
-        padding: 10px !important;
-    }
-
-    .dropdown-clear-data {
-        margin-bottom: 10px;
-    }
+.detail-health {
+    padding: 0;
+    font-variant-numeric: tabular-nums;
 }
 
-@media (max-width: 450px) {
-    .gizmo-native-button {
-        padding-top: 10px;
-        font-size: 0.9em;
-    }
-
-    .gizmo-action-group {
-        width: 100%;
-
-        .gizmo-native-button {
-            display: inline-flex;
-            flex-direction: column;
-            align-items: center;
-            gap: 4px;
-            padding-left: 10px;
-            padding-right: 10px;
-        }
-    }
-}
-
-@media (max-width: 400px) {
-    .dropdown-clear-data {
-        button {
-            display: block;
-            padding-top: 4px;
-        }
-    }
-}
-
-.url {
-    color: var(--color-interactive);
-    margin-bottom: 1.25rem;
-    font-weight: var(--weight-bold);
-
-    a {
-        color: var(--color-interactive);
-    }
-}
-
-.detail-card {
-    padding: 1.25rem;
-    margin-top: 1.25rem;
-    border: 1px solid var(--color-border);
-}
-
-.detail-card--spacious { padding: 1.25rem; }
-
-.monitor-health-grid {
+.health-summary {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    gap: 1rem;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.5rem;
+    padding: 0.875rem 1rem;
 }
-.monitor-health-grid__timeline { min-width: 0; }
 
-.monitor-status {
-    min-width: 7rem;
-    min-height: 2.5rem;
-    justify-content: center;
-    padding: 0.375rem 0.75rem;
-    font-size: 1rem;
-    line-height: 1.375;
+.health-meta {
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.25rem 1rem;
+    color: var(--color-text-muted);
+    font-size: 0.8125rem;
+}
+
+.health-message {
+    padding: 0.5rem 0.75rem;
+    border-radius: var(--radius-sm);
+    border-inline-start: 3px solid;
+    font-size: 0.875rem;
+}
+
+.health-message--down {
+    background: var(--status-down-bg);
+    color: var(--status-down-fg);
+    border-color: var(--status-down);
+}
+
+.health-message--degraded {
+    background: var(--status-degraded-bg);
+    color: var(--status-degraded-fg);
+    border-color: var(--status-degraded);
 }
 
 .monitor-stat-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: 1px;
+    border-top: 1px solid var(--color-border);
+    border-radius: 0 0 var(--radius-md) var(--radius-md);
+    background: var(--color-border);
+    overflow: hidden;
 }
 
 .monitor-stat {
     display: grid;
-    align-content: center;
-    gap: 0.15rem;
-    min-height: 6.5rem;
-    padding: 0.75rem;
-    border-inline-end: 1px solid var(--color-border);
-}
-.monitor-stat:last-child { border-inline-end: 0; }
+    grid-template-rows: 1fr auto;
+    padding: 0.75rem 0.5rem 0.5rem;
+    text-align: center;
+    background: var(--color-surface);
 
-.monitor-stat h4 {
-    margin: 0;
-    font-size: 0.875rem;
-    color: var(--color-text-muted);
-}
+    dt {
+        font-weight: var(--weight-medium);
+        font-size: 0.875rem;
+        color: var(--color-text-muted);
 
-.monitor-stat .num {
-    font-size: clamp(1.1rem, 2vw, 1.5rem);
-    font-weight: var(--weight-bold);
-    font-variant-numeric: tabular-nums;
-
-    /*
-     * Some of these numbers open something — the response time opens its chart,
-     * the certificate its details — and they were link-coloured to say so. In a
-     * row of six figures that reads as a different kind of data rather than as
-     * an affordance: the same 792ms appeared twice, once blue and once not, and
-     * the difference was whether it opened a chart.
-     *
-     * The colour goes back to the data. The invitation is an underline, dotted
-     * until pointed at, which says "there is more here" without claiming the
-     * number means something different.
-     */
-    a {
-        color: inherit;
-        text-decoration: underline;
-        text-decoration-style: dotted;
-        text-decoration-color: var(--color-border-strong);
-        text-underline-offset: 0.2em;
-
-        &:hover,
-        &:focus-visible {
-            text-decoration-style: solid;
-            text-decoration-color: var(--color-interactive);
+        :deep(span) {
+            display: block;
+            font-weight: var(--weight-normal);
+            font-size: 0.75rem;
         }
     }
+
+    dd {
+        min-height: var(--control-height);
+        align-content: center;
+        font-size: clamp(1.0625rem, 2.5cqi, 1.375rem);
+        font-weight: var(--weight-semibold);
+        line-height: 1.25;
+    }
+
+    button {
+        max-width: 100%;
+        min-height: var(--control-height);
+
+        :deep(svg) {
+            margin-inline-start: 0.25rem;
+            font-size: 0.6875rem;
+            color: var(--color-interactive);
+        }
+
+        &:hover { color: var(--color-interactive-hover); }
+    }
+}
+
+.identity-toggle,
+.monitor-stat button {
+    &[aria-expanded="true"] :deep(svg) { transform: rotate(180deg); }
+}
+
+.cert-info-warn {
+    margin-inline-start: 0.25rem;
+    color: var(--status-degraded-fg);
 }
 
 .monitor-screenshot-grid {
@@ -1151,97 +1080,42 @@ export default {
     grid-template-columns: minmax(0, 36rem);
     justify-content: center;
 }
-.detail-table-panel { overflow-x: auto; }
 
-.heartbeat-msg {
-    overflow-wrap: anywhere;
-    white-space: normal;
-}
+@container (max-width: 46rem) {
+    .detail-header { grid-template-columns: minmax(0, 1fr); }
 
-@media (max-width: 640px) {
-    .monitor-health-grid { grid-template-columns: 1fr; }
-    .monitor-health-grid__status { text-align: start; }
+    .monitor-detail-actions {
+        grid-column: 1;
+        grid-row: auto;
+        order: 1;
+        max-width: none;
+        margin-top: 0.25rem;
+    }
 
     .monitor-stat-grid {
-        grid-template-columns: 1fr;
-        text-align: start;
+        grid-auto-flow: row;
+        grid-template-columns: repeat(6, minmax(0, 1fr));
     }
+
+    .monitor-stat { grid-column: span 2; }
+
+    .response-stat,
+    .expiry-stat { grid-column: span 3; }
+    .expiry-stat:last-child:not(.expiry-stat + .expiry-stat) { grid-column: 1 / -1; }
+}
+
+@container (max-width: 30rem) {
+    .monitor-detail-actions {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .health-summary { padding: 0.75rem; }
 
     .monitor-stat {
-        grid-template-columns: minmax(0, 1fr) auto auto;
-        min-height: 0;
-        align-items: baseline;
-        border-inline-end: 0;
-        border-bottom: 1px solid var(--color-border);
-    }
-    .monitor-stat:last-child { border-bottom: 0; }
-}
+        padding: 0.625rem 0.25rem 0.25rem;
 
-.detail-card-health {
-    background: var(--color-surface);
-}
-
-.monitor-detail-actions {
-    margin-top: 1rem;
-}
-
-.word {
-    color: var(--color-text-muted);
-    font-size: 0.875rem;
-}
-
-table {
-    font-size: 0.875rem;
-
-    tr {
-        transition: all ease-in-out 0.2ms;
+        dt { font-size: 0.8125rem; }
     }
 }
-
-.stats p {
-    font-size: 0.8125rem;
-    color: var(--color-text-muted);
-}
-
-.stats {
-    padding: 0.625rem;
-}
-
-.keyword {
-    color: var(--color-text);
-}
-
-.dropdown-clear-data {
-    float: right;
-}
-
-.tags {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 0.25rem;
-    margin-bottom: 0.5rem;
-    min-width: 0;
-    max-width: 100%;
-}
-
-.monitor-id {
-    display: inline-flex;
-    font-size: 0.7em;
-    margin-left: 0.3em;
-    color: var(--color-text-muted);
-    flex-direction: row;
-    flex-wrap: nowrap;
-
-    .hash {
-        user-select: none;
-    }
-
-}
-
-.cert-info-warn {
-    margin-left: 4px;
-    opacity: 0.5;
-}
-
 </style>

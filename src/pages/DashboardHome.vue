@@ -77,65 +77,31 @@
                     </template>
                 </GizmoPanel>
 
-                <GizmoPanel class="overview-panel event-panel" density="compact">
-                    <template #header>
-                        <h2>{{ $t("recentEvents") }}</h2>
-                    </template>
-                    <template #actions>
+                <MonitorEvents ref="events">
+                    <template #actions="{ canClear }">
                         <GizmoButton
                             variant="secondary"
-                            :disabled="clearingAllEvents || eventsLoading || eventsFailed || !importantHeartBeatListLength"
+                            :disabled="clearingAllEvents || !canClear"
                             @click="clearAllEventsDialog"
                         >
                             {{ $t("Clear All Events") }}
                         </GizmoButton>
                     </template>
-                    <p v-if="eventsLoading" class="event-hint" role="status">{{ $t("Loading...") }}</p>
-                    <div v-else-if="eventsFailed" class="event-hint" role="alert">
-                        {{ $t("loadingError") }}
-                        <GizmoButton variant="secondary" @click="getImportantHeartbeatListLength">
-                            {{ $t("Retry") }}
-                        </GizmoButton>
-                    </div>
-                    <p v-else-if="!displayedRecords.length" class="event-hint">{{ $t("No important events") }}</p>
-                    <GizmoTable v-else>
-                        <thead>
-                            <tr>
-                                <th>{{ $t("Status") }}</th>
-                                <th>{{ $t("Name") }}</th>
-                                <th>{{ $t("DateTime") }}</th>
-                                <th>{{ $t("Message") }}</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <tr v-for="beat in displayedRecords" :key="beat.id ?? beat.monitorID + '-' + beat.time">
-                                <td><Status :status="beat.status" /></td>
-                                <td class="monitor-identity">
-                                    <router-link :to="'/dashboard/' + beat.monitorID" :title="$root.monitorList[beat.monitorID]?.name">
-                                        {{ $root.monitorList[beat.monitorID]?.name || '#' + beat.monitorID }}
-                                    </router-link>
-                                    <router-link
-                                        v-if="getGroupName(beat.monitorID)"
-                                        :to="'/dashboard/' + getGroupId(beat.monitorID)"
-                                        :title="getGroupName(beat.monitorID)"
-                                    >
-                                        {{ getGroupName(beat.monitorID) }}
-                                    </router-link>
-                                </td>
-                                <td class="event-time"><Datetime :value="beat.time" /></td>
-                                <td class="heartbeat-msg"><HeartbeatMessage :message="beat.msg" /></td>
-                            </tr>
-                        </tbody>
-                    </GizmoTable>
-                    <template v-if="importantHeartBeatListLength > perPage" #footer>
-                        <pagination
-                            v-model="page"
-                            :records="importantHeartBeatListLength"
-                            :per-page="perPage"
-                            :options="paginationConfig"
-                        />
+                    <template #monitor="{ beat }">
+                        <div class="monitor-identity">
+                            <router-link :to="'/dashboard/' + beat.monitorID" :title="$root.monitorList[beat.monitorID]?.name">
+                                {{ $root.monitorList[beat.monitorID]?.name || '#' + beat.monitorID }}
+                            </router-link>
+                            <router-link
+                                v-if="getGroupName(beat.monitorID)"
+                                :to="'/dashboard/' + getGroupId(beat.monitorID)"
+                                :title="getGroupName(beat.monitorID)"
+                            >
+                                {{ getGroupName(beat.monitorID) }}
+                            </router-link>
+                        </div>
                     </template>
-                </GizmoPanel>
+                </MonitorEvents>
             </template>
         </div>
     </transition>
@@ -153,28 +119,23 @@
 
 <script>
 import { DOWN, PENDING } from "../util.ts";
-import { REQUEST_TIMEOUT_MS } from "../socket-requests.ts";
 import HeartbeatBar from "../components/HeartbeatBar.vue";
 import HeartbeatMessage from "../components/HeartbeatMessage.vue";
 import Status from "../components/Status.vue";
-import Datetime from "../components/Datetime.vue";
+import MonitorEvents from "../components/MonitorEvents.vue";
 import GizmoButton from "../components/gizmo/GizmoButton.vue";
 import GizmoPanel from "../components/gizmo/GizmoPanel.vue";
-import GizmoTable from "../components/gizmo/GizmoTable.vue";
-import Pagination from "v-pagination-3";
 import Confirm from "../components/Confirm.vue";
 import InstanceGuide from "../components/InstanceGuide.vue";
 
 export default {
     components: {
-        Datetime,
+        MonitorEvents,
         HeartbeatBar,
         HeartbeatMessage,
         GizmoButton,
         GizmoPanel,
-        GizmoTable,
         Status,
-        Pagination,
         Confirm,
         InstanceGuide,
     },
@@ -186,8 +147,6 @@ export default {
     },
     data() {
         return {
-            page: 1,
-            perPage: 25,
             stats: [
                 { key: "down", label: "Down" },
                 { key: "pending", label: "Pending" },
@@ -198,14 +157,6 @@ export default {
             ],
             issueLimit: 5,
             showAllIssues: false,
-            eventsLoading: true,
-            eventsFailed: false,
-            paginationConfig: {
-                hideCount: true,
-                chunksNavigation: "scroll",
-            },
-            importantHeartBeatListLength: 0,
-            displayedRecords: [],
             clearingAllEvents: false,
         };
     },
@@ -227,25 +178,6 @@ export default {
             return this.showAllIssues ? this.issues : this.issues.slice(0, this.issueLimit);
         },
     },
-    watch: {
-        page() {
-            if (!this.clearingAllEvents) {
-                this.getImportantHeartbeatListPaged();
-            }
-        },
-    },
-
-    mounted() {
-        if (this.$route.name === "DashboardHome") {
-            this.getImportantHeartbeatListLength();
-            this.$root.emitter.on("newImportantHeartbeat", this.onNewImportantHeartbeat);
-        }
-    },
-
-    beforeUnmount() {
-        this.$root.emitter.off("newImportantHeartbeat", this.onNewImportantHeartbeat);
-    },
-
     methods: {
         /**
          * Returns the group (parent) name for a monitor, or empty string if none.
@@ -271,53 +203,6 @@ export default {
             return monitor && monitor.parent != null ? monitor.parent : null;
         },
 
-        /**
-         * Updates the displayed records when a new important heartbeat arrives.
-         * @param {object} heartbeat - The heartbeat object received.
-         * @returns {void}
-         */
-        onNewImportantHeartbeat(heartbeat) {
-            if (this.page === 1) {
-                this.displayedRecords.unshift(heartbeat);
-                if (this.displayedRecords.length > this.perPage) {
-                    this.displayedRecords.pop();
-                }
-                this.importantHeartBeatListLength += 1;
-            }
-        },
-
-        /**
-         * Retrieves the length of the important heartbeat list for all monitors.
-         * @returns {void}
-         */
-        getImportantHeartbeatListLength() {
-            this.eventsLoading = true;
-            this.eventsFailed = false;
-            this.$root.emitWithTimeout(REQUEST_TIMEOUT_MS, "monitorImportantHeartbeatListCount", null, (res) => {
-                if (!res.ok) {
-                    this.eventsFailed = true;
-                    this.eventsLoading = false;
-                    return;
-                }
-                this.importantHeartBeatListLength = res.count;
-                this.getImportantHeartbeatListPaged();
-            });
-        },
-
-        getImportantHeartbeatListPaged() {
-            const offset = (this.page - 1) * this.perPage;
-            this.eventsLoading = true;
-            this.$root.emitWithTimeout(REQUEST_TIMEOUT_MS, "monitorImportantHeartbeatListPaged", null, offset, this.perPage, (res) => {
-                if (offset !== (this.page - 1) * this.perPage) {
-                    return;
-                }
-                this.eventsLoading = false;
-                this.eventsFailed = !res.ok;
-                if (res.ok) {
-                    this.displayedRecords = res.data;
-                }
-            });
-        },
         clearAllEventsDialog() {
             this.$refs.confirmClearEvents.show();
         },
@@ -333,14 +218,12 @@ export default {
             this.clearingAllEvents = true;
             const results = await Promise.all(
                 monitorIDs.map((id) => new Promise((resolve) => {
-                    this.$root.emitWithTimeout(REQUEST_TIMEOUT_MS, "clearEvents", id, resolve);
+                    this.$root.clearEvents(id, resolve);
                 }))
             );
             const failed = results.filter((result) => !result?.ok).length;
-            this.page = 1;
-            await this.$nextTick();
             this.clearingAllEvents = false;
-            this.getImportantHeartbeatListLength();
+            this.$refs.events?.reload();
             if (failed === 0) {
                 this.$root.toastSuccess(this.$t("Events cleared successfully"));
             } else {
@@ -627,41 +510,10 @@ export default {
     }
 }
 
-.issue-message,
-.heartbeat-msg {
+.issue-message {
     overflow-wrap: anywhere;
     color: var(--color-text-muted);
 }
-
-.event-hint {
-    padding: 1rem;
-    color: var(--color-text-muted);
-    font-size: 0.875rem;
-}
-
-.event-panel {
-    :deep(.gizmo-table) { table-layout: fixed; }
-
-    th:first-child { width: 9rem; }
-    th:nth-child(2) { width: 32%; }
-    th:nth-child(3) { width: 11rem; }
-
-    th,
-    td {
-        padding-inline: 1rem;
-    }
-
-    tr:last-child td {
-        border-bottom: 0;
-    }
-}
-
-.event-time {
-    font-variant-numeric: tabular-nums;
-    color: var(--color-text-muted);
-    font-size: 0.8125rem;
-}
-
 @container (max-width: 45rem) {
     .stat-grid {
         grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -721,35 +573,6 @@ export default {
 
         > span {
             display: none;
-        }
-    }
-
-    .event-panel {
-        thead { display: none; }
-
-        :deep(.gizmo-table),
-        tbody {
-            display: block;
-        }
-
-        tbody tr {
-            display: grid;
-            grid-template-columns: auto minmax(0, 1fr);
-            align-items: center;
-            gap: 0.25rem 0.625rem;
-            padding: 0.625rem 0.75rem;
-            border-bottom: 1px solid var(--color-border);
-        }
-
-        td {
-            padding: 0;
-            border: 0;
-        }
-
-        .event-time,
-        .heartbeat-msg {
-            grid-column: 2;
-            font-size: 0.8125rem;
         }
     }
 }

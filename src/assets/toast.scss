@@ -54,6 +54,10 @@
 .Vue-Toastification__toast-body {
     flex: 1;
     min-width: 0;
+    /* Keep a persistent failure readable without covering the whole workspace. */
+    max-height: min(10rem, 25dvh);
+    overflow-y: auto;
+    overscroll-behavior: contain;
     padding: 0.05rem 0;
     /* The vendor sets these on the body itself, so setting them on the toast
        above is not enough — the message stayed at 16px inside a card scaled for
@@ -91,9 +95,9 @@
 
 .Vue-Toastification__close-button {
     flex: none;
-    width: 1.4rem;
-    height: 1.4rem;
-    margin: 0;
+    width: var(--control-height-sm);
+    height: var(--control-height-sm);
+    margin: calc((1.6rem - var(--control-height-sm)) / 2);
     padding: 0;
     border: 0;
     border-radius: var(--radius-sm);

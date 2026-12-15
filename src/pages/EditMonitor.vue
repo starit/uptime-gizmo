@@ -1,12 +1,15 @@
 <template>
     <transition name="slide-fade" appear>
         <div class="monitor-editor">
-            <h1 class="monitor-editor-title tw-mb-3">{{ pageName }}</h1>
+            <h1 class="monitor-editor-title">
+                {{ pageName }}
+                <span v-if="isEdit || isClone" :title="monitor.name">{{ monitor.name }}</span>
+            </h1>
             <form @submit.prevent="submit">
-                <div class="gizmo-workspace-panel monitor-editor-panel monitor-editor-surface">
-                    <div class="monitor-editor-grid">
-                        <div class="monitor-editor-column">
-                            <h2 class="tw-mb-2">{{ $t("General") }}</h2>
+                <div class="monitor-editor-panel">
+                    <div ref="fields" class="monitor-editor-grid">
+                        <div class="gizmo-workspace-panel monitor-editor-column">
+                            <h2 class="editor-section-title" tabindex="-1">{{ $t("General") }}</h2>
 
                             <i18n-t
                                 v-if="monitor.type === 'globalping'"
@@ -218,7 +221,7 @@
                             </div>
 
                             <template v-if="monitor.type === 'websocket-upgrade'">
-                                <h2 class="tw-mt-5 tw-mb-2">{{ $t("WebSocket Options") }}</h2>
+                                <h2 class="editor-section-title" tabindex="-1">{{ $t("WebSocket Options") }}</h2>
 
                                 <!-- Websocket Subprotocol Docs: https://www.iana.org/assignments/websocket/websocket.xml#subprotocol-name -->
                                 <div class="tw-my-3">
@@ -1950,6 +1953,7 @@
                             />
 
                             <!-- Interval -->
+                            <h2 class="editor-section-title" tabindex="-1">{{ $t("monitorSchedule") }}</h2>
                             <div class="tw-my-3">
                                 <label for="interval" class="gizmo-field-label">
                                     {{ $t("Heartbeat Interval") }} ({{ $t("checkEverySecond", [monitor.interval]) }})
@@ -2091,7 +2095,7 @@
                                 />
                             </div>
 
-                            <h2 v-if="monitor.type !== 'push'" class="tw-mt-5 tw-mb-2">{{ $t("Advanced") }}</h2>
+                            <h2 v-if="monitor.type !== 'push'" class="editor-section-title" tabindex="-1">{{ $t("Advanced") }}</h2>
 
                             <div
                                 v-if="
@@ -2596,17 +2600,16 @@
                                 <div class="gizmo-field-help">{{ $t("descriptionHelpText") }}</div>
                             </div>
 
+                            <h2 class="editor-section-title" tabindex="-1">{{ $t("Tags") }}</h2>
                             <div class="tw-my-3">
                                 <tags-manager ref="tagsManager" :pre-selected-tags="monitor.tags"></tags-manager>
                             </div>
                         </div>
 
-                        <div class="monitor-editor-column">
-                            <div v-if="$root.isMobile" class="tw-mt-3" />
-
+                        <div class="gizmo-workspace-panel monitor-editor-column">
                             <!-- Notifications -->
-                            <h2 class="tw-mb-2">{{ $t("Notifications") }}</h2>
-                            <p v-if="$root.notificationList.length === 0">
+                            <h2 class="editor-section-title" tabindex="-1">{{ $t("Notifications") }}</h2>
+                            <p v-if="$root.notificationList.length === 0" class="editor-hint">
                                 {{ $t("Not available, please setup.") }}
                             </p>
 
@@ -2634,13 +2637,14 @@
                                 </span>
                             </div>
 
-                            <button class="gizmo-native-button gizmo-native-button--secondary tw-me-2" type="button" @click="$refs.notificationDialog.show()">
+                            <GizmoButton variant="secondary" @click="$refs.notificationDialog.show()">
+                                <font-awesome-icon icon="plus" />
                                 {{ $t("Setup Notification") }}
-                            </button>
+                            </GizmoButton>
 
                             <!-- WebSocket Authentication -->
                             <template v-if="monitor.type === 'websocket-upgrade'">
-                                <h2 class="tw-mt-5 tw-mb-2">{{ $t("Authentication") }}</h2>
+                                <h2 class="editor-section-title" tabindex="-1">{{ $t("Authentication") }}</h2>
 
                                 <!-- Auth Method -->
                                 <div class="tw-my-3">
@@ -2831,8 +2835,8 @@
                                     monitor.type === 'json-query'
                                 "
                             >
-                                <h2 class="tw-mt-5 tw-mb-2">{{ $t("Proxy") }}</h2>
-                                <p v-if="$root.proxyList.length === 0">
+                                <h2 class="editor-section-title" tabindex="-1">{{ $t("Proxy") }}</h2>
+                                <p v-if="$root.proxyList.length === 0" class="editor-hint">
                                     {{ $t("Not available, please setup.") }}
                                 </p>
 
@@ -2868,15 +2872,16 @@
                                     </span>
                                 </div>
 
-                                <button class="gizmo-native-button gizmo-native-button--secondary tw-me-2" type="button" @click="$refs.proxyDialog.show()">
+                                <GizmoButton variant="secondary" @click="$refs.proxyDialog.show()">
+                                    <font-awesome-icon icon="plus" />
                                     {{ $t("Setup Proxy") }}
-                                </button>
+                                </GizmoButton>
                             </div>
 
                             <!-- Kafka SASL Options -->
                             <!-- Kafka Producer only -->
                             <template v-if="monitor.type === 'kafka-producer'">
-                                <h2 class="tw-mt-5 tw-mb-2">{{ $t("Kafka SASL Options") }}</h2>
+                                <h2 class="editor-section-title" tabindex="-1">{{ $t("Kafka SASL Options") }}</h2>
                                 <div class="tw-my-3">
                                     <label class="gizmo-field-label" for="kafkaProducerSaslMechanism">
                                         {{ $t("Mechanism") }}
@@ -2976,7 +2981,7 @@
                                     monitor.type === 'json-query'
                                 "
                             >
-                                <h2 class="tw-mt-5 tw-mb-2">{{ $t("HTTP Options") }}</h2>
+                                <h2 class="editor-section-title" tabindex="-1">{{ $t("HTTP Options") }}</h2>
 
                                 <!-- Method -->
                                 <div class="tw-my-3">
@@ -3029,12 +3034,12 @@
                                 </div>
 
                                 <!-- HTTP Auth -->
-                                <h4 class="tw-mt-5 tw-mb-2">{{ $t("Authentication") }}</h4>
+                                <h2 class="editor-section-title" tabindex="-1">{{ $t("Authentication") }}</h2>
 
                                 <!-- Method -->
                                 <div class="tw-my-3">
-                                    <label for="method" class="gizmo-field-label">{{ $t("Method") }}</label>
-                                    <select id="method" v-model="monitor.authMethod" class="gizmo-native-control gizmo-native-select">
+                                    <label for="http-auth-method" class="gizmo-field-label">{{ $t("Method") }}</label>
+                                    <select id="http-auth-method" v-model="monitor.authMethod" class="gizmo-native-control gizmo-native-select">
                                         <option :value="null">
                                             {{ $t("None") }}
                                         </option>
@@ -3239,7 +3244,7 @@
 
                             <!-- Globalping HTTP Options -->
                             <template v-if="monitor.type === 'globalping' && monitor.subtype === 'http'">
-                                <h2 class="tw-mt-5 tw-mb-2">{{ $t("HTTP Options") }}</h2>
+                                <h2 class="editor-section-title" tabindex="-1">{{ $t("HTTP Options") }}</h2>
 
                                 <!-- Method -->
                                 <div class="tw-my-3">
@@ -3263,12 +3268,12 @@
                                 </div>
 
                                 <!-- HTTP Auth -->
-                                <h4 class="tw-mt-5 tw-mb-2">{{ $t("Authentication") }}</h4>
+                                <h2 class="editor-section-title" tabindex="-1">{{ $t("Authentication") }}</h2>
 
                                 <!-- Method -->
                                 <div class="tw-my-3">
-                                    <label for="method" class="gizmo-field-label">{{ $t("Method") }}</label>
-                                    <select id="method" v-model="monitor.authMethod" class="gizmo-native-control gizmo-native-select">
+                                    <label for="http-auth-method" class="gizmo-field-label">{{ $t("Method") }}</label>
+                                    <select id="http-auth-method" v-model="monitor.authMethod" class="gizmo-native-control gizmo-native-select">
                                         <option :value="null">
                                             {{ $t("None") }}
                                         </option>
@@ -3408,7 +3413,7 @@
                                 </template>
 
                                 <!-- Response -->
-                                <h2 class="tw-mt-5 tw-mb-2">{{ $t("Response") }}</h2>
+                                <h2 class="editor-section-title" tabindex="-1">{{ $t("Response") }}</h2>
                                 <div class="tw-my-3">
                                     <label for="checkfor" class="gizmo-field-label">{{ $t("Check for") }}</label>
                                     <select id="checkfor" v-model="monitor.responsecheck" class="gizmo-native-control gizmo-native-select">
@@ -3531,7 +3536,7 @@
                             <!-- gRPC Options -->
                             <template v-if="monitor.type === 'grpc-keyword'">
                                 <!-- Proto service enable TLS -->
-                                <h2 class="tw-mt-5 tw-mb-2">{{ $t("GRPC Options") }}</h2>
+                                <h2 class="editor-section-title" tabindex="-1">{{ $t("GRPC Options") }}</h2>
                                 <div class="tw-my-3 gizmo-native-check">
                                     <input
                                         id="grpc-enable-tls"
@@ -3601,16 +3606,32 @@
                         </div>
                     </div>
 
-                    <div class="monitor-editor-actions tw-p-3">
-                        <button
+                    <div class="monitor-editor-actions gizmo-workspace-panel">
+                        <GizmoMenu class="section-menu" @update:open="collectSections" @close-auto-focus="focusSection">
+                            <template #trigger>
+                                <GizmoButton variant="secondary">
+                                    <font-awesome-icon icon="list" />
+                                    {{ $t("monitorEditorSections") }}
+                                </GizmoButton>
+                            </template>
+                            <GizmoMenuItem
+                                v-for="heading in sections"
+                                :key="heading.textContent"
+                                @select="sectionTarget = heading"
+                            >
+                                {{ heading.textContent }}
+                            </GizmoMenuItem>
+                        </GizmoMenu>
+                        <GizmoButton
                             id="monitor-submit-btn"
-                            class="gizmo-native-button gizmo-native-button--primary"
+                            class="monitor-save"
                             type="submit"
-                            :disabled="processing"
+                            :loading="processing"
                             data-testid="save-button"
                         >
+                            <font-awesome-icon v-if="!processing" icon="save" />
                             {{ $t("Save") }}
-                        </button>
+                        </GizmoButton>
                     </div>
                 </div>
             </form>
@@ -3639,6 +3660,9 @@ import VueMultiselect from "vue-multiselect";
 import { useToast } from "vue-toastification";
 import ActionSelect from "../components/ActionSelect.vue";
 import GizmoAlert from "../components/gizmo/GizmoAlert.vue";
+import GizmoButton from "../components/gizmo/GizmoButton.vue";
+import GizmoMenu from "../components/gizmo/GizmoMenu.vue";
+import GizmoMenuItem from "../components/gizmo/GizmoMenuItem.vue";
 import CopyableInput from "../components/CopyableInput.vue";
 import CreateGroupDialog from "../components/CreateGroupDialog.vue";
 import Confirm from "../components/Confirm.vue";
@@ -3771,6 +3795,9 @@ export default {
         HiddenInput,
         ActionSelect,
         GizmoAlert,
+        GizmoButton,
+        GizmoMenu,
+        GizmoMenuItem,
         ProxyDialog,
         CopyableInput,
         CreateGroupDialog,
@@ -3786,6 +3813,8 @@ export default {
     data() {
         return {
             minInterval: MIN_INTERVAL_SECOND,
+            sections: [],
+            sectionTarget: null,
             processing: false,
             monitor: {
                 notificationIDList: {},
@@ -4568,6 +4597,24 @@ message HealthCheckResponse {
         this.kafkaSaslMechanismOptions = kafkaSaslMechanismOptions;
     },
     methods: {
+        // Read the visible headings when opening the menu so every monitor type
+        // uses the same conditions as its fields, including subtype changes.
+        collectSections(open) {
+            if (open) {
+                this.sections = Array.from(this.$refs.fields.querySelectorAll(".editor-section-title"));
+            }
+        },
+        focusSection(event) {
+            const target = this.sectionTarget;
+            this.sectionTarget = null;
+            this.sections = [];
+            if (target?.isConnected) {
+                event.preventDefault();
+                target.focus({ preventScroll: true });
+                target.scrollIntoView({ block: "start" });
+            }
+        },
+
         loadPM2ProcessList() {
             this.pm2ProcessLoading = true;
             this.pm2ProcessError = "";
@@ -5244,50 +5291,126 @@ message HealthCheckResponse {
 <style lang="scss" scoped>
 
 .monitor-editor {
+    container-type: inline-size;
     max-width: 1240px;
-    padding-bottom: 5.5rem;
+    overflow-wrap: anywhere;
+
+    /* Fade in without moving the sticky actions or a section jump in progress. */
+    &.slide-fade-enter-from { transform: none; }
 }
 
 .monitor-editor-title {
-    letter-spacing: -0.035em;
-}
+    display: flex;
+    align-items: baseline;
+    gap: 0.75rem;
+    margin: 0 0 1rem;
+    font-size: clamp(1.25rem, 3cqi, 1.625rem);
 
-.monitor-editor-surface {
-    border: 1px solid var(--color-border);
+    span {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-size: 0.9375rem;
+        font-weight: var(--weight-medium);
+        color: var(--color-text-muted);
+        letter-spacing: 0;
+    }
 }
-
-.monitor-editor-panel { padding: 1.25rem 1.25rem 0; }
 
 .monitor-editor-grid {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(20rem, 0.78fr);
-    gap: 1.5rem;
+    align-items: start;
+    grid-template-columns: minmax(0, 1fr) minmax(20rem, 0.82fr);
+    gap: 1rem;
 }
-.monitor-editor-column { min-width: 0; }
+
+.monitor-editor-column {
+    min-width: 0;
+    padding: 0 1rem 1rem;
+
+    :deep(input),
+    :deep(select),
+    :deep(textarea) {
+        scroll-margin-block: calc(var(--app-header-height) + 1rem) 10rem;
+    }
+
+    > :last-child { margin-bottom: 0; }
+}
+
+.editor-section-title {
+    display: flex;
+    align-items: center;
+    min-height: 3.25rem;
+    margin: 1.25rem -1rem 0.875rem;
+    padding: 0.625rem 1rem;
+    border-block: 1px solid var(--color-border);
+    background: var(--color-surface-subtle);
+    scroll-margin-top: calc(var(--app-header-height) + 0.75rem);
+    font-size: 1.0625rem;
+    font-weight: var(--weight-semibold);
+
+    &:focus-visible {
+        outline-offset: -2px;
+    }
+}
+
+.monitor-editor-column > .editor-section-title:first-child {
+    margin-top: 0;
+    border-top: 0;
+    border-radius: var(--radius-md) var(--radius-md) 0 0;
+}
+
+.editor-hint {
+    margin-bottom: 0.625rem;
+    color: var(--color-text-muted);
+    font-size: 0.875rem;
+}
 
 .monitor-editor-actions {
     position: sticky;
     z-index: 10;
-    bottom: 0;
+    bottom: var(--app-bottom-height, 0);
     display: flex;
-    margin-inline: -1.25rem;
-    border-top: 1px solid var(--color-border);
-    border-radius: 0 0 var(--radius-md) var(--radius-md);
-    background: var(--color-surface);
-}
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-top: 1rem;
+    padding: 0.625rem 1rem;
 
-@media (max-width: 900px) {
-    .monitor-editor-grid {
-        grid-template-columns: 1fr;
-        gap: 0;
+    .section-menu {
+        min-width: 0;
     }
 }
 
-@media (max-width: 767.98px) {
-    /* Keep the sticky primary action above the fixed mobile navigation. */
+.monitor-save {
+    flex: none;
+    min-width: 7rem;
+}
+
+@container (max-width: 47rem) {
+    .monitor-editor-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+@container (max-width: 32rem) {
+    .monitor-editor-column {
+        padding-inline: 0.75rem;
+    }
+
+    .editor-section-title {
+        margin-inline: -0.75rem;
+        padding-inline: 0.75rem;
+    }
+
     .monitor-editor-actions {
-        bottom: calc(64px + 0.75rem + env(safe-area-inset-bottom));
+        padding: 0.5rem;
+        gap: 0.5rem;
+
+        :deep(.gizmo-button) { padding-inline: 0.625rem; }
     }
+
+    .monitor-save { min-width: 5.5rem; }
 }
 
 textarea {

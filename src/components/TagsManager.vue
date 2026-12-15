@@ -1,6 +1,5 @@
 <template>
     <div>
-        <h4 class="tw-mt-5 tw-mb-3">{{ $t("Tags") }}</h4>
         <div v-if="selectedTags.length > 0" class="tw-mb-2 tw-p-1">
             <tag
                 v-for="item in selectedTags"

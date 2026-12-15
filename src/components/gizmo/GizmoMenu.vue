@@ -1,6 +1,6 @@
 <template>
     <div class="gizmo-menu-anchor">
-        <DropdownMenuRoot v-slot="{ open }">
+        <DropdownMenuRoot v-slot="{ open }" @update:open="$emit('update:open', $event)">
             <DropdownMenuTrigger as-child>
                 <slot name="trigger" :open="open" />
             </DropdownMenuTrigger>
@@ -10,6 +10,7 @@
                     :align="align"
                     :side-offset="sideOffset"
                     :collision-padding="8"
+                    @close-auto-focus="$emit('closeAutoFocus', $event)"
                 >
                     <slot />
                 </DropdownMenuContent>
@@ -25,6 +26,8 @@ import {
     DropdownMenuRoot,
     DropdownMenuTrigger,
 } from "reka-ui";
+
+defineEmits(["update:open", "closeAutoFocus"]);
 
 withDefaults(
     defineProps<{

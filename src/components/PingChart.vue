@@ -1,12 +1,7 @@
 <template>
-    <div>
-        <!--
-            A segmented control instead of a dropdown floated over the plot. Five
-            ranges is few enough to show at once, so switching costs one click
-            rather than two, and the current range is readable without opening
-            anything.
-        -->
-        <div class="chart-toolbar">
+    <GizmoPanel class="ping-chart" density="compact">
+        <template #header><h2>{{ title }}</h2></template>
+        <template #actions>
             <div class="gizmo-action-group chart-period" role="group" :aria-label="$t('chartPeriodLabel')">
                 <template v-for="(item, key) in chartPeriodOptions" :key="key">
                     <input
@@ -25,17 +20,20 @@
                     </label>
                 </template>
             </div>
-        </div>
+        </template>
 
-        <div class="chart-wrapper" :class="{ loading: loading }">
-            <Line :data="chartData" :options="chartOptions" />
-            <!-- The plot used to blur itself while fetching, which read as a
-                 rendering fault rather than as work in progress. -->
-            <div v-if="loading" class="chart-loading">
+        <div class="chart-wrapper">
+            <div v-if="loading" class="chart-hint">
                 <GizmoLoadingIndicator>{{ $t("Loading") }}</GizmoLoadingIndicator>
             </div>
+            <div v-else-if="failed" class="chart-hint" role="alert">
+                {{ $t("loadingError") }}
+                <GizmoButton variant="secondary" @click="loadChart()">{{ $t("Retry") }}</GizmoButton>
+            </div>
+            <p v-else-if="!hasData" class="chart-hint">{{ $t("monitorChartEmpty") }}</p>
+            <Line v-else :data="chartData" :options="chartOptions" :aria-label="title" />
         </div>
-    </div>
+    </GizmoPanel>
 </template>
 
 <script lang="js">
@@ -56,11 +54,13 @@ import "chartjs-adapter-dayjs-4";
 import { Line } from "vue-chartjs";
 import { UP, DOWN, PENDING, MAINTENANCE } from "../util.ts";
 import GizmoLoadingIndicator from "./gizmo/GizmoLoadingIndicator.vue";
+import GizmoButton from "./gizmo/GizmoButton.vue";
+import GizmoPanel from "./gizmo/GizmoPanel.vue";
 
 /* The chart draws on a canvas, so it cannot inherit the page's type. */
 const CHART_FONT = {
     family: "'IBM Plex Sans', 'Noto Sans', sans-serif",
-    size: 11,
+    size: 12,
 };
 
 Chart.register(
@@ -77,8 +77,9 @@ Chart.register(
 );
 
 export default {
-    components: { GizmoLoadingIndicator, Line },
+    components: { GizmoButton, GizmoLoadingIndicator, GizmoPanel, Line },
     props: {
+        title: { type: String, required: true },
         /** ID of monitor */
         monitorId: {
             type: Number,
@@ -88,6 +89,8 @@ export default {
     data() {
         return {
             loading: false,
+            failed: false,
+            chartRequest: 0,
 
             // Time period for the chart to display, in hours
             // Initial value is 0 as a workaround for triggering a data fetch on created()
@@ -131,18 +134,6 @@ export default {
             return {
                 responsive: true,
                 maintainAspectRatio: false,
-                onResize: (chart) => {
-                    chart.canvas.parentNode.style.position = "relative";
-                    if (screen.width < 576) {
-                        chart.canvas.parentNode.style.height = "275px";
-                    } else if (screen.width < 768) {
-                        chart.canvas.parentNode.style.height = "320px";
-                    } else if (screen.width < 992) {
-                        chart.canvas.parentNode.style.height = "300px";
-                    } else {
-                        chart.canvas.parentNode.style.height = "250px";
-                    }
-                },
                 layout: {
                     padding: {
                         left: 0,
@@ -292,6 +283,10 @@ export default {
                 },
             };
         },
+        hasData() {
+            const data = this.chartPeriodHrs === "0" ? this.$root.heartbeatList[this.monitorId] : this.chartRawData;
+            return Boolean(data?.length);
+        },
         chartData() {
             if (this.chartPeriodHrs === "0") {
                 return this.getChartDatapointsFromHeartbeatList();
@@ -301,70 +296,53 @@ export default {
         },
     },
     watch: {
-        // Update chart data when the selected chart period changes
-        chartPeriodHrs: function (newPeriod) {
-            if (this.chartDataFetchInterval) {
-                clearInterval(this.chartDataFetchInterval);
-                this.chartDataFetchInterval = null;
-            }
-
-            // eslint-disable-next-line eqeqeq
-            if (newPeriod == "0") {
-                this.heartbeatList = null;
+        chartPeriodHrs(newPeriod) {
+            clearInterval(this.chartDataFetchInterval);
+            this.chartRequest++;
+            this.failed = false;
+            this.loading = false;
+            this.chartRawData = null;
+            if (newPeriod === "0") {
                 this.$root.storage()["chart-period"] = newPeriod;
-            } else {
-                this.loading = true;
-
-                let period;
-                try {
-                    period = parseInt(newPeriod);
-                } catch (e) {
-                    // Invalid period
-                    period = 24;
-                }
-
-                this.$root.getMonitorChartData(this.monitorId, period, (res) => {
-                    if (!res.ok) {
-                        this.$root.toastError(res.msg);
-                    } else {
-                        this.chartRawData = res.data;
-                        this.$root.storage()["chart-period"] = newPeriod;
-                    }
-                    this.loading = false;
-                });
-
-                this.chartDataFetchInterval = setInterval(
-                    () => {
-                        this.$root.getMonitorChartData(this.monitorId, period, (res) => {
-                            if (res.ok) {
-                                this.chartRawData = res.data;
-                            }
-                        });
-                    },
-                    5 * 60 * 1000
-                );
+                return;
             }
+            this.loadChart();
+            this.chartDataFetchInterval = setInterval(() => this.loadChart(true), 5 * 60 * 1000);
         },
     },
     created() {
-        // Load chart period from storage if saved
-        let period = this.$root.storage()["chart-period"];
-        if (period != null) {
-            // Has this ever been not a string?
-            if (typeof period !== "string") {
-                period = period.toString();
-            }
-            this.chartPeriodHrs = period;
-        } else {
-            this.chartPeriodHrs = "0";
+        const period = this.$root.storage()["chart-period"];
+        if (Object.hasOwn(this.chartPeriodOptions, period)) {
+            this.chartPeriodHrs = String(period);
         }
     },
     beforeUnmount() {
-        if (this.chartDataFetchInterval) {
-            clearInterval(this.chartDataFetchInterval);
-        }
+        clearInterval(this.chartDataFetchInterval);
+        this.chartRequest++;
     },
     methods: {
+        loadChart(background = false) {
+            const request = ++this.chartRequest;
+            const period = this.chartPeriodHrs;
+            if (!background) {
+                this.loading = true;
+            }
+            this.$root.getMonitorChartData(this.monitorId, Number(period), (res) => {
+                // A slow request must not overwrite a later range selection.
+                if (request !== this.chartRequest) {
+                    return;
+                }
+                this.loading = false;
+                if (res.ok) {
+                    this.failed = false;
+                    this.chartRawData = res.data;
+                    this.$root.storage()["chart-period"] = period;
+                } else if (!background) {
+                    this.failed = true;
+                    this.$root.toastError(res.msg);
+                }
+            });
+        },
         // Get color of bar chart for this datapoint
         getBarColorForDatapoint(datapoint) {
             if (datapoint.maintenance != null) {
@@ -692,32 +670,62 @@ export default {
 </script>
 
 <style lang="scss" scoped>
-.chart-toolbar {
-    display: flex;
-    justify-content: flex-end;
-    margin-bottom: 0.5rem;
+.ping-chart {
+    container-type: inline-size;
+
+    h2 {
+        margin: 0;
+        font-size: 1.125rem;
+        font-weight: var(--weight-semibold);
+    }
+
+    :deep(.gizmo-panel__header) { padding: 0.5rem 1rem; }
 }
 
-.chart-period label {
-    min-width: 3rem;
-    font-variant-numeric: tabular-nums;
+.chart-period {
+    gap: 0.25rem;
+
+    label {
+        min-width: 3rem;
+        font-variant-numeric: tabular-nums;
+    }
 }
 
 .chart-wrapper {
     position: relative;
-    margin-bottom: 0.5em;
-
-    &.loading {
-        // Dimmed, not blurred: the plot stays legible while the next range loads.
-        opacity: 0.45;
-    }
+    min-width: 0;
+    height: clamp(13rem, 27cqi, 16rem);
 }
 
-.chart-loading {
-    position: absolute;
-    inset: 0;
-    display: grid;
-    place-items: center;
-    pointer-events: none;
+.chart-hint {
+    display: flex;
+    height: 100%;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    font-size: 0.875rem;
+    color: var(--color-text-muted);
+}
+
+@container (max-width: 29rem) {
+    .ping-chart {
+        :deep(.gizmo-panel__header) {
+            gap: 0.5rem;
+            padding-inline: 0.75rem;
+        }
+
+        :deep(.gizmo-panel__actions) { width: 100%; }
+    }
+
+    .chart-period {
+        display: flex;
+
+        label {
+            flex: 1 0 auto;
+            min-width: var(--control-height);
+            padding-inline: 0.375rem;
+        }
+    }
 }
 </style>

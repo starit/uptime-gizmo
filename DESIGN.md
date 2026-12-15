@@ -182,6 +182,9 @@ Density does not excuse inaccessible UI: keyboard focus, labels, contrast, error
 - On the dashboard and monitor detail pages, keep the monitor rail visible from 1120px. From 768px to 1119px, open it in a searchable dialog. On phones, make the list available in the bottom navigation.
 - Link each dashboard status count to its matching monitors. Show failures and retries above recent events, with the latest check time. Keep the operational status visible when history bars are hidden.
 - At 960px and below, show the monitor inventory as a single compact list. On phones, keep search visible and put secondary filters behind a labelled button with an active count.
+- In monitor details, keep the status beside the name and the latest failure or retry message above the metrics, even when history bars are hidden. Let users open the full message and toggle chart and certificate details from the keyboard.
+- Use the same recent events panel on the dashboard and in monitor details. Reflow rows into stacked entries in narrow panels. Distinguish loading, empty results and request failures, and offer a retry on failure.
+- Keep the monitor editor's save action and section menu above the bottom navigation. List only visible sections and move focus to the selected heading, clear of the sticky header.
 
 ### Brand and interaction
 
@@ -198,6 +201,7 @@ Density does not excuse inaccessible UI: keyboard focus, labels, contrast, error
 - Reserve Gold for primary actions. Use interaction Blue for checked controls, selected segments and the current page. Destructive actions use the down foreground token with inverse text.
 - Preserve visible keyboard focus and native form semantics. Keep read-only values selectable. Pair invalid fields with an error message using `aria-invalid` and `aria-describedby`. Loading buttons remain disabled and expose `aria-busy`.
 - Wrap long labels and action groups. Keep wide tables and long menus scrollable within their own bounds. Let short landscape screens scroll the entire dialog so every action stays reachable.
+- Let long notification text scroll within a quarter of the viewport height. Keep the dismiss button outside the scrolling text.
 - Check shared states in **Settings → Appearance → UI Components** under both themes. The preview uses live controls with local sample data.
 
 ### Chrome and elevation
