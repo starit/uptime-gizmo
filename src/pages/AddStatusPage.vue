@@ -1,10 +1,15 @@
 <template>
     <transition name="slide-fade" appear>
         <div class="status-page-onboarding">
+            <router-link to="/manage-status-page" class="back-link">
+                <font-awesome-icon icon="chevron-down" />
+                {{ $t("Status Pages") }}
+            </router-link>
             <header class="gizmo-page-header">
                 <h1 class="gizmo-page-header__title">{{ $t("Add New Status Page") }}</h1>
             </header>
 
+            <p class="gizmo-field-help tw-mb-4">{{ $t("statusPageCreateHelp") }}</p>
             <form @submit.prevent="submit">
                 <GizmoPanel density="default" :footer-full-width="true">
                     <GizmoField v-slot="{ describedby, invalid }" for-id="name" :label="$t('Name')" :required="true">
@@ -19,7 +24,7 @@
                         />
                     </GizmoField>
 
-                    <GizmoField for-id="slug" :label="$t('Slug')" :required="true">
+                    <GizmoField for-id="slug" :label="$t('Slug')" :error="slugError" :required="true">
                         <template #default="{ describedby, invalid }">
                             <div class="gizmo-input-prefix">
                                 <span id="basic-addon3" class="gizmo-input-prefix__label">/status/</span>
@@ -28,6 +33,7 @@
                                     v-model="slug"
                                     type="text"
                                     autocapitalize="none"
+                                    :spellcheck="false"
                                     required
                                     :aria-describedby="describedby"
                                     :aria-invalid="invalid"
@@ -36,23 +42,17 @@
                             </div>
                         </template>
                         <template #help>
-                            <ul>
-                                <li>
-                                    {{ $t("Accept characters:") }}
-                                    <mark>a-z</mark>
-                                    <mark>0-9</mark>
-                                    <mark>-</mark>
-                                </li>
-                                <li>
-                                    {{ $t("No consecutive dashes") }}
-                                    <mark>--</mark>
-                                </li>
-                                <i18n-t tag="li" keypath="statusPageSpecialSlugDesc">
-                                    <mark class="inline-mark">default</mark>
-                                </i18n-t>
-                            </ul>
+                            {{ $t("statusPageInvalidPath") }}
+                            <i18n-t tag="div" keypath="statusPageSpecialSlugDesc">
+                                <code>default</code>
+                            </i18n-t>
                         </template>
                     </GizmoField>
+
+                    <div v-if="slug.trim() && !slugError" class="address-preview">
+                        <span class="gizmo-field-label">{{ $t("statusPageLink") }}</span>
+                        <bdi dir="ltr">{{ $root.baseURL }}/status/{{ slug.trim().toLowerCase() }}</bdi>
+                    </div>
 
                     <template #footer>
                         <GizmoButton
@@ -71,6 +71,7 @@
 </template>
 
 <script>
+import { REQUEST_TIMEOUT_MS } from "../socket-requests.ts";
 import GizmoButton from "../components/gizmo/GizmoButton.vue";
 import GizmoField from "../components/gizmo/GizmoField.vue";
 import GizmoInput from "../components/gizmo/GizmoInput.vue";
@@ -88,7 +89,24 @@ export default {
             title: "",
             slug: "",
             processing: false,
+            taken: false,
         };
+    },
+    computed: {
+        slugError() {
+            if (this.taken) {
+                return this.$t("statusPageTaken");
+            }
+            if (this.slug && !/^[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*$/.test(this.slug.trim())) {
+                return this.$t("statusPageInvalidPath");
+            }
+            return "";
+        },
+    },
+    watch: {
+        slug() {
+            this.taken = false;
+        },
     },
     methods: {
         /**
@@ -96,16 +114,19 @@ export default {
          * @returns {Promise<void>}
          */
         async submit() {
+            if (this.slugError || this.processing) {
+                return;
+            }
             this.processing = true;
 
-            this.$root.getSocket().emit("addStatusPage", this.title, this.slug, (res) => {
+            this.$root.emitWithTimeout(REQUEST_TIMEOUT_MS, "addStatusPage", this.title, this.slug, (res) => {
                 this.processing = false;
 
                 if (res.ok) {
                     location.href = "/status/" + res.slug + "?edit";
                 } else {
-                    if (res.msg.includes("UNIQUE constraint")) {
-                        this.$root.toastError("The slug is already taken. Please choose another slug.");
+                    if (res.msg?.includes("UNIQUE constraint")) {
+                        this.taken = true;
                     } else {
                         this.$root.toastRes(res);
                     }
@@ -118,14 +139,35 @@ export default {
 
 <style lang="scss" scoped>
 .status-page-onboarding {
-    max-width: 640px;
+    max-width: 40rem;
+    margin-inline: auto;
 }
 
 #slug {
     text-transform: lowercase;
 }
 
-.inline-mark {
-    margin-inline-end: 0.25rem;
+.back-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    min-height: var(--control-height);
+    text-decoration: none;
+    font-size: 0.875rem;
+
+    :deep(svg) {
+        transform: rotate(90deg);
+    }
+
+    &:dir(rtl) :deep(svg) {
+        transform: rotate(-90deg);
+    }
+}
+
+.address-preview {
+    display: grid;
+    overflow-wrap: anywhere;
+    font-size: 0.875rem;
+    color: var(--color-text-muted);
 }
 </style>

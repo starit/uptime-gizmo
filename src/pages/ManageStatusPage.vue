@@ -1,81 +1,105 @@
 <template>
-    <transition name="slide-fade" appear>
-        <div class="management-workspace">
-            <h1 class="management-workspace-title tw-mb-3">
-                {{ $t("Status Pages") }}
-            </h1>
+    <div class="management-workspace">
+        <header class="gizmo-page-header">
+            <h1 class="gizmo-page-header__title">{{ $t("Status Pages") }}</h1>
+            <router-link to="/add-status-page" class="gizmo-native-button gizmo-native-button--primary">
+                <font-awesome-icon icon="plus" />
+                {{ $t("New Status Page") }}
+            </router-link>
+        </header>
 
-            <div>
-                <router-link to="/add-status-page" class="gizmo-native-button gizmo-native-button--primary tw-mb-3">
-                    <font-awesome-icon icon="plus" />
-                    {{ $t("New Status Page") }}
-                </router-link>
+        <div v-if="!$root.statusPageListLoaded" class="gizmo-field-help" role="status">{{ $t("Loading...") }}</div>
+        <GizmoEmptyState v-else-if="!pages.length" :title="$t('No status pages')" :description="$t('statusPageStart')" />
+        <div v-else class="gizmo-workspace-panel page-directory">
+            <div class="directory-tools">
+                <input
+                    v-model="query"
+                    type="search"
+                    :placeholder="$t('statusPageFind')"
+                    :aria-label="$t('statusPageFind')"
+                    class="gizmo-native-control"
+                    @keydown.esc="query = ''"
+                />
+                <span class="gizmo-field-help" role="status">{{ filteredPages.length }} / {{ pages.length }}</span>
             </div>
 
-            <div class="shadow-box management-workspace-surface">
-                <template v-if="$root.statusPageListLoaded">
-                    <span
-                        v-if="Object.keys($root.statusPageList).length === 0"
-                        class="tw-flex tw-items-center tw-justify-center tw-my-3"
-                    >
-                        {{ $t("No status pages") }}
-                    </span>
-
-                    <!-- use <a> instead of <router-link>, because the heartbeat won't load. -->
-                    <a
-                        v-for="statusPage in $root.statusPageList"
-                        :key="statusPage.slug"
-                        :href="'/status/' + statusPage.slug"
-                        class="item"
-                    >
-                        <img :src="icon(statusPage.icon)" alt class="logo tw-me-2" />
-                        <div class="info">
-                            <div class="title">{{ statusPage.title }}</div>
-                            <div class="slug">/status/{{ statusPage.slug }}</div>
-                        </div>
-                        <div class="actions">
-                            <button
-                                class="gizmo-native-button gizmo-native-button--danger delete-status-page"
-                                @click.stop.prevent="deleteDialog(statusPage.slug)"
-                            >
-                                <font-awesome-icon icon="trash" />
-                                <span>{{ $t("Delete") }}</span>
-                            </button>
-                        </div>
+            <p v-if="!filteredPages.length" class="gizmo-field-help tw-p-4" role="status">{{ $t("statusPageNoMatch") }}</p>
+            <ul v-else class="tw-list-none tw-m-0 tw-p-0">
+                <li v-for="page in filteredPages" :key="page.slug" class="page-row">
+                    <!-- A full navigation loads the public heartbeat feed independently of the dashboard. -->
+                    <a :href="'/status/' + page.slug" class="page-identity">
+                        <img :src="icon(page.icon)" alt="" width="44" height="44" />
+                        <span>
+                            <strong>{{ page.title }}</strong>
+                            <bdi class="page-address">/status/{{ page.slug }}</bdi>
+                            <bdi v-for="domain in page.domainNameList" :key="domain" class="page-address">{{ domain }}</bdi>
+                        </span>
                     </a>
-                </template>
-                <div v-else class="tw-flex tw-items-center tw-justify-center tw-my-3 spinner">
-                    <font-awesome-icon icon="spinner" size="2x" spin />
-                </div>
-            </div>
+                    <div class="page-actions" role="group" :aria-label="page.title">
+                        <a :href="'/status/' + page.slug" class="gizmo-native-button gizmo-native-button--secondary">
+                            <font-awesome-icon icon="eye" />
+                            {{ $t("statusPageView") }}
+                        </a>
+                        <a :href="'/status/' + page.slug + '?edit'" class="gizmo-native-button gizmo-native-button--outline">
+                            <font-awesome-icon icon="edit" />
+                            {{ $t("Edit") }}
+                        </a>
+                        <GizmoIconButton
+                            class="delete-status-page"
+                            :label="$t('Delete') + ' · ' + page.title"
+                            :title="$t('Delete')"
+                            @click="deleteDialog(page)"
+                        >
+                            <font-awesome-icon icon="trash" />
+                        </GizmoIconButton>
+                    </div>
+                </li>
+            </ul>
         </div>
-    </transition>
-    <Confirm
-        ref="confirmDelete"
-        btn-style="btn-danger"
-        :yes-text="$t('Yes')"
-        :no-text="$t('No')"
-        @yes="deleteStatusPage"
-    >
-        {{ $t("deleteStatusPageMsg") }}
-    </Confirm>
+        <Confirm
+            ref="confirmDelete"
+            btn-style="btn-danger"
+            :yes-text="$t('Delete')"
+            :no-text="$t('Cancel')"
+            @yes="deleteStatusPage"
+        >
+            <p>{{ $t("deleteStatusPageMsg") }}</p>
+            <strong class="confirm-title">{{ selectedPage?.title }}</strong>
+            <bdi class="page-address">/status/{{ selectedPage?.slug }}</bdi>
+        </Confirm>
+    </div>
 </template>
 
 <script>
+import { REQUEST_TIMEOUT_MS } from "../socket-requests.ts";
 import Confirm from "../components/Confirm.vue";
+import GizmoEmptyState from "../components/gizmo/GizmoEmptyState.vue";
+import GizmoIconButton from "../components/gizmo/GizmoIconButton.vue";
 import { getResBaseURL } from "../util-frontend";
 
 export default {
     components: {
         Confirm,
+        GizmoEmptyState,
+        GizmoIconButton,
     },
     data() {
         return {
-            selectedStatusSlug: "",
+            selectedPage: null,
+            query: "",
         };
     },
-    computed: {},
-    mounted() {},
+    computed: {
+        pages() {
+            return Object.values(this.$root.statusPageList);
+        },
+        filteredPages() {
+            const search = this.query.trim().toLocaleLowerCase();
+            return this.pages.filter(page =>
+                [ page.title, "/status/" + page.slug, ...(page.domainNameList || []) ].some(value => value?.toLocaleLowerCase().includes(search))
+            );
+        },
+    },
     methods: {
         /**
          * Get the correct URL for the icon
@@ -83,18 +107,21 @@ export default {
          * @returns {string} Correctly formatted path including port numbers
          */
         icon(icon) {
+            if (!icon) {
+                return "/icon-512x512.png";
+            }
             if (icon === "/icon.svg" || icon === "/icon-512x512.png") {
                 return icon;
             } else {
                 return getResBaseURL() + icon;
             }
         },
-        deleteDialog(slug) {
-            this.$data.selectedStatusSlug = slug;
+        deleteDialog(page) {
+            this.selectedPage = page;
             this.$refs.confirmDelete.show();
         },
         deleteStatusPage() {
-            this.$root.getSocket().emit("deleteStatusPage", this.$data.selectedStatusSlug, (res) => {
+            this.$root.emitWithTimeout(REQUEST_TIMEOUT_MS, "deleteStatusPage", this.selectedPage.slug, (res) => {
                 if (res.ok) {
                     this.$root.toastSuccess(this.$t("successDeleted"));
                     window.location.reload();
@@ -109,98 +136,105 @@ export default {
 
 <style lang="scss" scoped>
 .management-workspace {
-    max-width: 960px;
+    max-width: 64rem;
+    margin-inline: auto;
 }
 
-.management-workspace-title {
-    letter-spacing: -0.035em;
+.gizmo-page-header {
+    flex-direction: row;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin-bottom: 1rem;
 }
 
-.management-workspace-surface {
-    padding: 0.75rem;
-    border: 1px solid var(--color-border);
+.page-directory {
+    padding: 0;
 }
 
-.item {
+.directory-tools, .page-row, .page-identity, .page-actions {
     display: flex;
     align-items: center;
     gap: 0.75rem;
-    text-decoration: none;
-    color: var(--color-text);
-    border: 1px solid transparent;
-    border-radius: var(--radius-md);
-    transition: background-color 160ms ease, border-color 160ms ease;
-    padding: 0.75rem;
+    min-width: 0;
+}
 
-    &:hover {
-        background-color: var(--color-surface-hover);
-        border-color: var(--color-border);
+.directory-tools, .page-row {
+    flex-wrap: wrap;
+    padding: 1rem 1.25rem;
+}
 
-        & .actions {
-            visibility: visible;
-        }
+.directory-tools {
+    justify-content: space-between;
+
+    input {
+        flex: 1 1 12rem;
+        max-width: 26rem;
     }
 
-    $logo-width: 70px;
-
-    .logo {
-        width: $logo-width;
-        height: $logo-width;
-
-        // Better when the image is loading
-        min-height: 1px;
-    }
-
-    .info {
-        flex: 1 1 auto;
-
-        /* Let a long title or slug wrap instead of pushing the delete button
-           off the screen. */
-        min-width: 0;
-        overflow-wrap: anywhere;
-
-        .title {
-            font-weight: var(--weight-bold);
-        font-size: 1.1rem;
-        }
-
-        .slug {
-            font-size: 0.875rem;
-        }
-    }
-
-    .actions {
-        visibility: hidden;
-        display: flex;
-        align-items: center;
-
-        .delete-status-page {
-            flex: 1 1 auto;
-            display: inline-flex;
-            align-items: center;
-            gap: 0.25rem;
-        }
+    span {
+        margin: 0;
+        font-variant-numeric: tabular-nums;
     }
 }
 
-@media (max-width: 770px) {
-    .item {
-        /* Give the title the room on a phone; 70px of logo left it a column. */
-        .logo {
-            width: 48px;
-            height: 48px;
-        }
+.page-row {
+    border-top: 1px solid var(--color-border);
+}
 
-        .actions {
-            visibility: visible;
+.page-identity {
+    flex: 1 1 20rem;
+    text-decoration: none;
+    color: var(--color-text);
+    overflow-wrap: anywhere;
 
-            .gizmo-native-button {
-                padding: 10px;
-            }
+    img {
+        flex: none;
+        object-fit: contain;
+    }
 
-            span {
-                display: none;
-            }
+    &:hover strong {
+        color: var(--color-interactive);
+        text-decoration: underline;
+    }
+}
+
+.confirm-title {
+    overflow-wrap: anywhere;
+}
+
+.page-address {
+    display: block;
+    font-size: 0.875rem;
+    color: var(--color-text-muted);
+    overflow-wrap: anywhere;
+}
+
+.page-actions {
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-inline-start: auto;
+}
+
+.delete-status-page {
+    color: var(--color-text-muted);
+
+    &:hover, &:focus-visible {
+        color: var(--status-down-fg);
+        background: var(--status-down-bg);
+    }
+}
+
+@media (max-width: 43rem) {
+    .directory-tools, .page-row {
+        padding: 0.875rem;
+    }
+
+    .page-actions {
+        width: 100%;
+
+        a {
+            flex: 1 1 auto;
         }
     }
 }

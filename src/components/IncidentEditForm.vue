@@ -1,8 +1,9 @@
 <template>
     <div
-        class="shadow-box gizmo-native-alert tw-mb-4 tw-p-4 incident"
-        role="alert"
-        :class="'bg-' + modelValue.style"
+        class="status-notice incident"
+        :class="noticeClass"
+        :inert="posting"
+        :aria-busy="posting"
         data-testid="incident-edit"
     >
         <strong>{{ $t("Title") }}:</strong>
@@ -11,7 +12,8 @@
             tag="h4"
             :contenteditable="true"
             :noNL="true"
-            class="gizmo-native-alert__title"
+            class="status-notice__title"
+            :aria-label="$t('Title')"
             data-testid="incident-title"
             @update:model-value="updateField('title', $event)"
         />
@@ -22,6 +24,7 @@
             tag="div"
             :contenteditable="true"
             class="content"
+            :aria-label="$t('Content')"
             data-testid="incident-content-editable"
             @update:model-value="updateField('content', $event)"
         />
@@ -29,18 +32,19 @@
             {{ $t("markdownSupported") }}
         </div>
 
-        <div class="tw-mt-3">
-            <button class="gizmo-native-button gizmo-native-button--light tw-me-2" data-testid="post-incident-button" @click="$emit('post')">
+        <p class="post-hint">{{ $t("statusPagePostHint") }}</p>
+        <div class="incident-actions">
+            <GizmoButton :loading="posting" data-testid="post-incident-button" @click="$emit('post')">
                 <font-awesome-icon icon="bullhorn" />
                 {{ $t("Post") }}
-            </button>
+            </GizmoButton>
 
-            <button class="gizmo-native-button gizmo-native-button--light tw-me-2" @click="$emit('cancel')">
+            <button class="gizmo-native-button gizmo-native-button--secondary" @click="$emit('cancel')">
                 <font-awesome-icon icon="times" />
                 {{ $t("Cancel") }}
             </button>
 
-            <GizmoMenu class="tw-inline-block tw-me-2">
+            <GizmoMenu>
                 <template #trigger>
                     <button class="gizmo-native-button gizmo-native-button--secondary" type="button">
                         {{ $t("Style") }}: {{ $t(modelValue.style) }}
@@ -59,16 +63,20 @@
 </template>
 
 <script>
+import GizmoButton from "./gizmo/GizmoButton.vue";
 import GizmoMenu from "./gizmo/GizmoMenu.vue";
 import GizmoMenuItem from "./gizmo/GizmoMenuItem.vue";
 
 export default {
     name: "IncidentEditForm",
     components: {
+        GizmoButton,
         GizmoMenu,
         GizmoMenuItem,
     },
     props: {
+        posting: Boolean,
+        noticeClass: { type: String, default: "" },
         modelValue: {
             type: Object,
             required: true,
@@ -92,6 +100,17 @@ export default {
 </script>
 
 <style lang="scss" scoped>
+.post-hint {
+    margin: 1rem 0 0.5rem;
+    font-size: 0.875rem;
+}
+
+.incident-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
 .incident {
     .content {
         &[contenteditable="true"] {

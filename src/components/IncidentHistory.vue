@@ -15,12 +15,12 @@
                 v-for="incident in incidents"
                 :key="incident.id"
                 class="incident-item"
-                :class="{ resolved: !incident.active }"
             >
                 <div class="incident-style-indicator" :class="indicatorClass(incident.style)"></div>
                 <div class="incident-body">
-                    <div class="incident-header tw-flex tw-justify-between tw-items-start">
-                        <h5 class="incident-title tw-mb-0">{{ incident.title }}</h5>
+                    <div class="incident-header tw-flex tw-items-center">
+                        <h4 class="incident-title tw-mb-0">{{ incident.title }}</h4>
+                        <span class="incident-state">{{ $t(incident.active ? "Active" : "Resolved") }}</span>
                         <div v-if="editMode" class="incident-actions">
                             <button
                                 v-if="incident.active"
@@ -141,8 +141,19 @@ export default {
                 background-color: var(--color-surface-hover);
             }
 
-            &.resolved {
-                opacity: 0.78;
+            .incident-state {
+                font-size: 0.8125rem;
+                color: var(--color-text-muted);
+            }
+
+            .incident-actions {
+                display: flex;
+                margin-inline-start: auto;
+
+                button {
+                    min-width: 2.5rem;
+                    min-height: 2.5rem;
+                }
             }
 
             .incident-style-indicator {
@@ -151,7 +162,7 @@ export default {
                 min-height: 100%;
                 border-radius: var(--radius-pill);
                 flex-shrink: 0;
-                margin-right: 0.75rem;
+                margin-inline-end: 0.75rem;
 
                 &--info { background: var(--color-interactive); }
                 &--warning { background: var(--status-degraded); }
@@ -195,7 +206,10 @@ export default {
             }
 
             .incident-meta {
-                font-size: 0.75em;
+                display: flex;
+                gap: 0.125rem 1rem;
+                flex-wrap: wrap;
+                font-size: max(0.75em, 0.75rem);
             }
         }
     }

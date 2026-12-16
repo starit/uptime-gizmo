@@ -47,10 +47,12 @@
                 </select>
             </div>
 
-            <div class="gizmo-native-check">
-                <input id="incident-pin" v-model="form.pin" type="checkbox" class="gizmo-native-check__input" />
-                <label for="incident-pin" class="gizmo-native-check__label">{{ $t("Pin this incident") }}</label>
-                <div class="gizmo-field-help">
+            <div>
+                <div class="gizmo-native-check">
+                    <input id="incident-pin" v-model="form.pin" aria-describedby="pin-help" type="checkbox" class="gizmo-native-check__input" />
+                    <label for="incident-pin" class="gizmo-native-check__label">{{ $t("Pin this incident") }}</label>
+                </div>
+                <div id="pin-help" class="gizmo-field-help">
                     {{ $t("Pinned incidents are shown prominently on the status page") }}
                 </div>
             </div>
@@ -150,7 +152,7 @@ export default {
                 this.$root.toastRes(res);
                 if (res.ok) {
                     this.open = false;
-                    this.$emit("incident-updated");
+                    this.$emit("incident-updated", this.incidentId, res.incident);
                 }
             });
         },
@@ -163,7 +165,7 @@ export default {
                 this.processing = false;
                 this.$root.toastRes(res);
                 if (res.ok) {
-                    this.$emit("incident-updated");
+                    this.$emit("incident-updated", this.pendingDeleteIncident.id);
                 }
                 this.pendingDeleteIncident = null;
             });

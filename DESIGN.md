@@ -190,6 +190,13 @@ Density does not excuse inaccessible UI: keyboard focus, labels, contrast, error
 - Group settings by task and let people search page and section labels. Keep the filter when returning to the phone menu. Isolate drafts by page and keep edits intact when jumping within a form.
 - Pair related fields only when the form has room. Keep the general settings save action above phone navigation, distinguish browser preferences from settings that need saving, and separate destructive actions from routine changes.
 
+### Status pages
+
+- In the directory, keep the title, path, domains, view and edit links visible. Allow long names and addresses to wrap. Identify the page in the delete confirmation.
+- Keep settings alongside services and incidents when both fit. On narrow screens, switch between them under a persistent toolbar. Preserve the draft during preview and distinguish posting an incident from saving the page.
+- Offer keyboard and touch alternatives to dragging groups and services. Keep the current status readable when uptime is hidden or no heartbeat has arrived.
+- Lead with overall health, the operational count and refresh time. Keep pinned incidents visible independently of history pagination. Reflow service details and heartbeat bars based on the available list width.
+
 ### Brand and interaction
 
 - Use Gold for the logo, mascot details, branded highlights, and selected primary calls to action.

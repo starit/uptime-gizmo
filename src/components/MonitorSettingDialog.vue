@@ -7,20 +7,23 @@
         @update:open="setOpen"
     >
         <div class="gizmo-form-stack">
-            <div class="gizmo-native-check">
-                <input
-                    id="show-clickable-link"
-                    v-model="monitor.isClickAble"
-                    class="gizmo-native-check__input"
-                    type="checkbox"
-                    data-testid="show-clickable-link"
-                    autofocus
-                    @change="toggleLink(monitor.group_index, monitor.monitor_index)"
-                />
-                <label class="gizmo-native-check__label" for="show-clickable-link">
-                    {{ $t("Show Clickable Link") }}
-                </label>
-                <div class="gizmo-field-help">
+            <div>
+                <div class="gizmo-native-check">
+                    <input
+                        id="show-clickable-link"
+                        v-model="monitor.isClickAble"
+                        class="gizmo-native-check__input"
+                        type="checkbox"
+                        data-testid="show-clickable-link"
+                        aria-describedby="clickable-link-help"
+                        autofocus
+                        @change="toggleLink(monitor.group_index, monitor.monitor_index)"
+                    />
+                    <label class="gizmo-native-check__label" for="show-clickable-link">
+                        {{ $t("Show Clickable Link") }}
+                    </label>
+                </div>
+                <div id="clickable-link-help" class="gizmo-field-help">
                     {{ $t("Show Clickable Link Description") }}
                 </div>
             </div>

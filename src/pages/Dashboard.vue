@@ -67,7 +67,8 @@ export default {
             return this.$route.name !== "DashboardHome" || Object.keys(this.$root.monitorList).length > 0;
         },
         hasMonitorNavigation() {
-            return !this.$root.isMobile && !this.isInventoryPage && !this.$route.path.startsWith("/settings");
+            return !this.$root.isMobile && !this.isInventoryPage && !this.$route.path.startsWith("/settings")
+                && ![ "/manage-status-page", "/add-status-page" ].includes(this.$route.path);
         },
         showMonitorRail() {
             return this.hasMonitorNavigation && this.$root.windowWidth >= 1120;

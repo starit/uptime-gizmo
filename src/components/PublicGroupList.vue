@@ -5,35 +5,34 @@
         class="service-groups"
         :class="{ 'service-groups--empty': $root.publicGroupList.length === 0 }"
         :disabled="!editMode"
-        item-key="id"
+        :item-key="getGroupIdentifier"
+        handle=".group-drag"
         :animation="100"
     >
         <template #item="group">
             <div class="service-group" data-testid="group">
-                <!-- Group Title -->
                 <h2 class="group-title">
-                    <font-awesome-icon v-if="editMode && showGroupDrag" icon="arrows-alt-v" class="action drag tw-me-3" />
-                    <font-awesome-icon
-                        v-if="editMode"
-                        icon="times"
-                        class="action remove tw-me-3"
-                        @click="removeGroup(group.index)"
-                    />
-                    <span class="collapse-toggle" @click="toggleGroup(group.element)">
-                        <font-awesome-icon
-                            icon="chevron-down"
-                            class="chevron tw-me-2"
-                            :class="{ collapsed: isGroupCollapsed(group.element) }"
-                        />
-                    </span>
+                    <button
+                        type="button"
+                        class="collapse-toggle gizmo-focus-ring"
+                        :aria-expanded="!isGroupCollapsed(group.element)"
+                        :aria-label="$t(isGroupCollapsed(group.element) ? 'monitorInventoryExpandGroup' : 'monitorInventoryCollapseGroup', { name: group.element.name })"
+                        @click="toggleGroup(group.element)"
+                    >
+                        <font-awesome-icon icon="chevron-down" class="chevron" />
+                        <span v-if="!editMode" data-testid="group-name">{{ group.element.name }}</span>
+                    </button>
                     <Editable
+                        v-if="editMode"
                         v-model="group.element.name"
-                        :contenteditable="editMode"
+                        :contenteditable="true"
+                        :aria-label="$t('Name')"
                         tag="span"
-                        :class="{ 'collapse-toggle': !editMode }"
+                        class="group-name"
                         data-testid="group-name"
-                        @click="!editMode && toggleGroup(group.element)"
                     />
+                    <span class="group-count">{{ group.element.monitorList.length }}</span>
+                    <StatusPageItemActions v-if="editMode" :group="group" />
                 </h2>
 
                 <transition name="slide-fade-up">
@@ -48,96 +47,72 @@
                             v-model="group.element.monitorList"
                             class="monitor-list"
                             group="same-group"
+                            handle=".monitor-drag"
                             :disabled="!editMode"
                             :animation="100"
                             item-key="id"
                         >
                             <template #item="monitor">
                                 <div class="item" data-testid="monitor">
-                                    <div class="public-monitor-row">
-                                        <div>
-                                            <div class="info">
-                                                <font-awesome-icon
-                                                    v-if="editMode"
-                                                    icon="arrows-alt-v"
-                                                    class="action drag tw-me-3"
+                                    <div class="service-info">
+                                        <a
+                                            v-if="showLink(monitor)"
+                                            :href="monitor.element.url"
+                                            class="item-name"
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            data-testid="monitor-name"
+                                        >
+                                            {{ monitor.element.name }}
+                                        </a>
+                                        <p v-else class="item-name" data-testid="monitor-name">{{ monitor.element.name }}</p>
+                                        <div class="extra-info">
+                                            <Tag
+                                                v-if="showCertificateExpiry && monitor.element.certExpiryDaysRemaining"
+                                                :item="{
+                                                    name: $t('Cert Exp.'),
+                                                    value: formattedCertExpiryMessage(monitor),
+                                                    color: certExpiryColor(monitor),
+                                                }"
+                                                size="sm"
+                                            />
+                                            <template v-if="showTags">
+                                                <Tag
+                                                    v-for="tag in monitor.element.tags"
+                                                    :key="tag.id"
+                                                    :item="tag"
+                                                    size="sm"
+                                                    data-testid="monitor-tag"
                                                 />
-                                                <font-awesome-icon
-                                                    v-if="editMode"
-                                                    icon="times"
-                                                    class="action remove tw-me-3"
-                                                    @click="removeMonitor(group.index, monitor.index)"
-                                                />
-
-                                                <font-awesome-icon
-                                                    v-if="editMode"
-                                                    icon="cog"
-                                                    class="action tw-me-3 tw-ms-0 monitor-settings-action link-active"
-                                                    data-testid="monitor-settings"
-                                                    @click="$refs.monitorSettingDialog.show(group, monitor)"
-                                                />
-                                                <Status
-                                                    v-if="showOnlyLastHeartbeat"
-                                                    :status="statusOfLastHeartbeat(monitor.element.id)"
-                                                />
-                                                <a
-                                                    v-if="showLink(monitor)"
-                                                    :href="monitor.element.url"
-                                                    class="item-name"
-                                                    target="_blank"
-                                                    rel="noopener noreferrer"
-                                                    data-testid="monitor-name"
-                                                >
-                                                    {{ monitor.element.name }}
-                                                </a>
-                                                <p v-else class="item-name" data-testid="monitor-name">
-                                                    {{ monitor.element.name }}
-                                                </p>
-                                                <Uptime
-                                                    v-if="!showOnlyLastHeartbeat"
-                                                    :monitor="monitor.element"
-                                                    type="24"
-                                                    :pill="true"
-                                                    class="item-uptime"
-                                                />
-                                            </div>
-                                            <div
-                                                v-if="
-                                                    (showCertificateExpiry &&
-                                                        monitor.element.certExpiryDaysRemaining) ||
-                                                    showTags
-                                                "
-                                                class="extra-info"
-                                            >
-                                                <div
-                                                    v-if="
-                                                        showCertificateExpiry && monitor.element.certExpiryDaysRemaining
-                                                    "
-                                                >
-                                                    <Tag
-                                                        :item="{
-                                                            name: $t('Cert Exp.'),
-                                                            value: formattedCertExpiryMessage(monitor),
-                                                            color: certExpiryColor(monitor),
-                                                        }"
-                                                        :size="'sm'"
-                                                    />
-                                                </div>
-                                                <div v-if="showTags">
-                                                    <Tag
-                                                        v-for="tag in monitor.element.tags"
-                                                        :key="tag"
-                                                        :item="tag"
-                                                        :size="'sm'"
-                                                        data-testid="monitor-tag"
-                                                    />
-                                                </div>
-                                            </div>
-                                        </div>
-                                        <div :key="$root.userHeartbeatBar">
-                                            <HeartbeatBar size="mid" :monitor-id="monitor.element.id" />
+                                            </template>
                                         </div>
                                     </div>
+                                    <div class="service-health">
+                                        <Status :status="statusOfLastHeartbeat(monitor.element.id)" />
+                                        <div v-if="!showOnlyLastHeartbeat" class="item-uptime">
+                                            {{ $t("statusPageUptime") }}
+                                            <Uptime :monitor="monitor.element" type="24" />
+                                        </div>
+                                    </div>
+                                    <div :key="$root.userHeartbeatBar" class="service-history">
+                                        <HeartbeatBar size="mid" :monitor-id="monitor.element.id" />
+                                    </div>
+                                    <StatusPageItemActions
+                                        v-if="editMode"
+                                        class="service-actions"
+                                        :group="group"
+                                        :monitor="monitor"
+                                        @moved="expandGroup"
+                                    >
+                                        <GizmoIconButton
+                                            :label="$t('Monitor Setting', [monitor.element.name])"
+                                            :title="$t('Settings')"
+                                            data-testid="monitor-settings"
+                                            @click="$refs.monitorSettingDialog.show(group, monitor)"
+                                        >
+                                            <font-awesome-icon icon="cog" />
+                                        </GizmoIconButton>
+                                    </StatusPageItemActions>
                                 </div>
                             </template>
                         </Draggable>
@@ -150,6 +125,8 @@
 </template>
 
 <script>
+import StatusPageItemActions from "./StatusPageItemActions.vue";
+import GizmoIconButton from "./gizmo/GizmoIconButton.vue";
 import MonitorSettingDialog from "./MonitorSettingDialog.vue";
 import Draggable from "vuedraggable";
 import HeartbeatBar from "./HeartbeatBar.vue";
@@ -160,6 +137,8 @@ import Status from "./Status.vue";
 export default {
     components: {
         MonitorSettingDialog,
+        StatusPageItemActions,
+        GizmoIconButton,
         Draggable,
         HeartbeatBar,
         Uptime,
@@ -186,14 +165,18 @@ export default {
         },
     },
     data() {
-        return {};
-    },
-    computed: {
-        showGroupDrag() {
-            return this.$root.publicGroupList.length >= 2;
-        },
+        return {
+            draftKeys: new WeakMap(),
+            draftCount: 0,
+        };
     },
     methods: {
+        expandGroup(group) {
+            if (this.isGroupCollapsed(group)) {
+                this.toggleGroup(group);
+            }
+        },
+
         /**
          * Toggle collapsed state for a group
          * @param {object} group Group to toggle
@@ -248,25 +231,6 @@ export default {
         },
 
         /**
-         * Remove the specified group
-         * @param {number} index Index of group to remove
-         * @returns {void}
-         */
-        removeGroup(index) {
-            this.$root.publicGroupList.splice(index, 1);
-        },
-
-        /**
-         * Remove a monitor from a group
-         * @param {number} groupIndex Index of group to remove monitor from
-         * @param {number} index Index of monitor to remove
-         * @returns {void}
-         */
-        removeMonitor(groupIndex, index) {
-            this.$root.publicGroupList[groupIndex].monitorList.splice(index, 1);
-        },
-
-        /**
          * Should a link to the monitor be shown?
          * Attempts to guess if a link should be shown based upon if
          * sendUrl is set and if the URL is default or not.
@@ -311,7 +275,7 @@ export default {
         statusOfLastHeartbeat(monitorId) {
             let heartbeats = this.$root.heartbeatList[monitorId] ?? [];
             let lastHeartbeat = heartbeats[heartbeats.length - 1];
-            return lastHeartbeat?.status;
+            return lastHeartbeat?.status ?? -1;
         },
 
         /**
@@ -335,7 +299,10 @@ export default {
             if (group.id !== undefined && group.id !== null) {
                 return group.id.toString();
             }
-            return `group${this.$root.publicGroupList.indexOf(group)}`;
+            if (!this.draftKeys.has(group)) {
+                this.draftKeys.set(group, "group" + this.draftCount++);
+            }
+            return this.draftKeys.get(group);
         },
     },
 };
@@ -349,6 +316,7 @@ export default {
  * sections inside a single container, separated by rules.
  */
 .service-groups {
+    container-type: inline-size;
     border: 1px solid var(--color-border);
     border-radius: var(--radius-md);
     background: var(--color-surface);
@@ -363,171 +331,192 @@ export default {
     border-top: 1px solid var(--color-border);
 }
 
-/*
- * A group name labels the list beneath it; it is not competing with the
- * overall status for the visitor's attention.
- */
 .group-title {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
     margin: 0;
-    padding: 0.625rem 1rem;
+    padding: 0.25rem 0.5rem;
     background: var(--color-surface-subtle);
-    color: var(--color-text-muted);
-    font-size: 0.8125em;
+    color: var(--color-text);
+    font-size: max(0.9375em, 0.875rem);
     font-weight: var(--weight-semibold);
-    letter-spacing: -0.01em;
+}
 
-    /* The name is an inline-block, which is never narrower than its longest
-       word; the card clips, so an unbroken name was cut off mid-character. */
+.collapse-toggle {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-height: 2.5rem;
+    min-width: 2.5rem;
+    padding-inline: 0.5rem;
+    border: none;
+    background: transparent;
+    color: inherit;
+    text-align: start;
     overflow-wrap: anywhere;
+    cursor: pointer;
 
-    span {
-        display: inline-block;
-        min-width: 15px;
+    &:has(span) {
+        flex: 1;
+    }
 
-        /* In edit mode the name is contenteditable, and the browser's own
-           stylesheet resets overflow-wrap there; the cap keeps it inside. */
-        max-width: 100%;
+    &:hover {
+        color: var(--color-interactive);
+    }
+
+    .chevron {
+        flex: none;
+        margin-inline: 0.25rem;
+        font-size: 0.8em;
+        color: var(--color-text-muted);
+    }
+
+    &[aria-expanded="false"] .chevron {
+        transform: rotate(-90deg);
     }
 }
 
+.group-title .group-name {
+    flex: 1;
+    min-width: 1.5rem;
+    min-height: var(--control-height);
+    padding: 0.5rem;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+    white-space: normal;
+}
 
-.extra-info {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.25rem;
-    margin-top: 0.25rem;
-
-    /* Let a tag longer than the card ellipsize inside its chip instead of
-       being cut off at the card's edge. */
-    > div {
-        min-width: 0;
-        max-width: 100%;
-    }
+.group-count {
+    margin-inline: auto 0.5rem;
+    color: var(--color-text-muted);
+    font-size: 0.875rem;
+    font-variant-numeric: tabular-nums;
 }
 
 .no-monitor-msg {
     position: absolute;
-    width: 100%;
-    top: 0.75rem;
-    left: 0;
+    inset: 0.75rem 0 auto;
+    pointer-events: none;
     color: var(--color-text-muted);
     font-size: 0.875rem;
 }
 
 .monitor-list {
-    min-height: 46px;
+    min-height: 3rem;
 }
 
 .item {
-    /*
-     * Uniform rows. The heartbeat only prints its time range once it has more
-     * than four beats, so a freshly added monitor rendered 14px shorter than
-     * its neighbours and broke the list's rhythm.
-     */
-    display: flex;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, auto);
+    align-items: center;
+    gap: 0.625rem;
     min-height: 4.75rem;
-    flex-direction: column;
-    justify-content: center;
-    padding: 0.75rem 1rem;
-    border-top: 1px solid var(--color-border);
-    transition: background-color 160ms ease;
+    padding: 0.875rem 1rem;
+    border-radius: 0;
+
+    &:not(:first-child) {
+        border-top: 1px solid var(--color-border);
+    }
 
     &:hover {
         background: var(--color-surface-hover);
     }
-}
 
-.group-title + * .item:first-child,
-.monitor-list > .item:first-child {
-    border-top: 0;
-}
-
-/*
- * A row, so the figure can sit at the end of it. This was a plain block, which
- * is why everything in it read as one run of inline content.
- */
-.info {
-    display: flex;
-    align-items: center;
-    min-width: 0;
+    > * {
+        min-width: 0;
+    }
 }
 
 .item-name {
-    padding-left: 0;
-    padding-right: 0.375rem;
     margin: 0;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
     color: var(--color-text);
     font-weight: var(--weight-semibold);
+    overflow-wrap: anywhere;
+    line-height: 1.4;
 }
 
-/*
- * After the name, not before it. A visitor scanning this page is looking for a
- * service; the figure is what they read once they have found it.
- */
-.item-uptime {
-    margin-left: auto;
-    padding-left: 0.5rem;
-    font-variant-numeric: tabular-nums;
+a.item-name {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+    text-decoration-color: var(--color-border-strong);
+
+    &:hover {
+        color: var(--color-interactive);
+    }
 }
 
-/* Renamed from .btn-link: it was always a local rule, and the Bootstrap class
-   of that name contributed nothing to an inline SVG. */
-.monitor-settings-action {
-    color: var(--color-text-subtle);
-    margin-left: 0.375rem;
+.extra-info {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+
+    &:not(:empty) {
+        margin-top: 0.375rem;
+    }
+
+    > * {
+        max-width: 100%;
+        min-width: 0;
+    }
 }
 
-/* Name and 24h figure share a row; the heartbeat takes the remaining
-   measure. Below 40rem they stack so the bar can use the full width. */
-.public-monitor-row {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
+.service-health {
+    display: flex;
     align-items: center;
-    gap: 0.5rem;
+    flex-wrap: wrap;
+    gap: 0.25rem 0.625rem;
+    grid-row: 2;
+    grid-column: 1 / -1;
 }
 
-@media (min-width: 40rem) {
-    .public-monitor-row {
-        grid-template-columns: minmax(0, 1.15fr) minmax(8rem, 0.85fr);
+.item-uptime {
+    font-size: max(0.8125em, 0.75rem);
+    color: var(--color-text-muted);
+    font-variant-numeric: tabular-nums;
+
+    span {
+        margin-inline-start: 0.25rem;
+        color: var(--color-text);
+        font-weight: var(--weight-semibold);
+    }
+}
+
+.service-history {
+    grid-column: 1 / -1;
+}
+
+.service-actions {
+    grid-row: 1;
+    grid-column: 2;
+}
+
+@container (min-width: 39rem) {
+    .item {
+        grid-template-columns: minmax(0, 1fr) 10rem minmax(0, 1fr);
         gap: 1.25rem;
     }
-}
 
-.public-monitor-row > :last-child {
-    min-width: 0;
-}
+    .item:has(.service-actions) {
+        grid-template-columns: minmax(0, 1fr) 10rem minmax(0, 1fr) auto;
+        gap: 0.75rem;
+    }
 
-.link-active {
-    color: var(--color-interactive);
-}
+    .service-health {
+        grid-column: 2;
+        grid-row: 1;
+        flex-direction: column;
+        align-items: flex-start;
+    }
 
-.drag {
-    color: var(--color-text-subtle);
-    cursor: grab;
-}
+    .service-history {
+        grid-column: 3;
+    }
 
-.remove {
-    color: var(--status-down);
-}
-
-
-.collapse-toggle {
-    cursor: pointer;
-    padding: 0.125rem;
-}
-
-.chevron {
-    font-size: 0.8em;
-    color: var(--color-text-subtle);
-    transition: transform 0.2s ease-in;
-
-    &.collapsed {
-        transform: rotate(-90deg);
+    .service-actions {
+        justify-content: flex-end;
+        min-width: 7.5rem;
+        grid-column: 4;
     }
 }
-
 </style>

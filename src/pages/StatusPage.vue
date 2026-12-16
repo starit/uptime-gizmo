@@ -1,342 +1,82 @@
 <template>
-    <div v-if="loadedTheme" class="status-page-shell">
-        <!-- Sidebar for edit mode -->
-        <div v-if="enableEditMode" class="sidebar" data-testid="edit-sidebar">
-            <div class="sidebar-body">
-                <div class="tw-my-3">
-                    <label for="slug" class="gizmo-field-label">{{ $t("Slug") }}</label>
-                    <div class="gizmo-input-group">
-                        <span id="basic-addon3" class="gizmo-input-group__text">/status/</span>
-                        <input id="slug" v-model="config.slug" type="text" class="gizmo-native-control" />
-                    </div>
-                </div>
-
-                <!-- Title, logo, typeface, and body size share this group.
-                     Typeface applies to the whole public page, not only the title. -->
-                <section class="sidebar-header-appearance" data-testid="header-appearance">
-                    <p class="sidebar-header-appearance__title">{{ $t("statusPageHeaderAppearance") }}</p>
-
-                    <div class="tw-my-3">
-                        <label for="title" class="gizmo-field-label">{{ $t("Title") }}</label>
-                        <input id="title" v-model="config.title" type="text" class="gizmo-native-control" />
-                    </div>
-
-                    <div class="tw-my-3">
-                        <label for="logo-size" class="gizmo-field-label">{{ $t("statusPageLogoSize") }}</label>
-                        <select
-                            id="logo-size"
-                            v-model="config.iconSize"
-                            class="gizmo-native-control gizmo-native-select"
-                            data-testid="logo-size-select"
-                        >
-                            <option value="sm">{{ $t("statusPageLogoSizeSmall") }}</option>
-                            <option value="md">{{ $t("statusPageLogoSizeMedium") }}</option>
-                            <option value="lg">{{ $t("statusPageLogoSizeLarge") }}</option>
-                        </select>
-                    </div>
-
-                    <div class="tw-my-3">
-                        <label for="title-size" class="gizmo-field-label">{{ $t("statusPageTitleSize") }}</label>
-                        <select
-                            id="title-size"
-                            v-model="config.titleSize"
-                            class="gizmo-native-control gizmo-native-select"
-                            data-testid="title-size-select"
-                        >
-                            <option value="sm">{{ $t("statusPageTitleSizeSmall") }}</option>
-                            <option value="md">{{ $t("statusPageTitleSizeMedium") }}</option>
-                            <option value="lg">{{ $t("statusPageTitleSizeLarge") }}</option>
-                        </select>
-                    </div>
-
-                    <div class="tw-my-3">
-                        <label for="text-size" class="gizmo-field-label">{{ $t("statusPageTextSize") }}</label>
-                        <select
-                            id="text-size"
-                            v-model="config.textSize"
-                            class="gizmo-native-control gizmo-native-select"
-                            data-testid="text-size-select"
-                        >
-                            <option value="sm">{{ $t("statusPageTitleSizeSmall") }}</option>
-                            <option value="md">{{ $t("statusPageTitleSizeMedium") }}</option>
-                            <option value="lg">{{ $t("statusPageTitleSizeLarge") }}</option>
-                        </select>
-                    </div>
-
-                    <div class="tw-my-3">
-                        <label for="status-font" class="gizmo-field-label">{{ $t("statusPageFont") }}</label>
-                        <select
-                            id="status-font"
-                            v-model="config.font"
-                            class="gizmo-native-control gizmo-native-select"
-                            data-testid="font-select"
-                        >
-                            <option value="sans">{{ $t("statusPageTitleFontSans") }}</option>
-                            <option value="serif">{{ $t("statusPageTitleFontSerif") }}</option>
-                            <option value="mono">{{ $t("statusPageTitleFontMono") }}</option>
-                            <option value="display">{{ $t("statusPageTitleFontDisplay") }}</option>
-                        </select>
-                    </div>
-
-                    <div class="tw-my-3">
-                        <label for="logo-position" class="gizmo-field-label">{{ $t("statusPageLogoPosition") }}</label>
-                        <select
-                            id="logo-position"
-                            v-model="config.iconPosition"
-                            class="gizmo-native-control gizmo-native-select"
-                            data-testid="logo-position-select"
-                        >
-                            <option value="left">{{ $t("statusPageLogoPositionLeft") }}</option>
-                            <option value="above">{{ $t("statusPageLogoPositionAbove") }}</option>
-                            <option value="hidden">{{ $t("statusPageLogoPositionHidden") }}</option>
-                        </select>
-                    </div>
-                </section>
-
-                <!-- Description -->
-                <div class="tw-my-3">
-                    <label for="description" class="gizmo-field-label">{{ $t("Description") }}</label>
-                    <textarea
-                        id="description"
-                        v-model="config.description"
-                        class="gizmo-native-control"
-                        data-testid="description-input"
-                    ></textarea>
-                    <div class="gizmo-field-help">{{ $t("markdownSupported") }}</div>
-                </div>
-
-                <!-- Footer Text -->
-                <div class="tw-my-3">
-                    <label for="footer-text" class="gizmo-field-label">{{ $t("Footer Text") }}</label>
-                    <textarea
-                        id="footer-text"
-                        v-model="config.footerText"
-                        class="gizmo-native-control"
-                        data-testid="footer-text-input"
-                    ></textarea>
-                    <div class="gizmo-field-help">{{ $t("markdownSupported") }}</div>
-                </div>
-
-                <div class="tw-my-3">
-                    <label for="auto-refresh-interval" class="gizmo-field-label">{{ $t("Refresh Interval") }}</label>
-                    <input
-                        id="auto-refresh-interval"
-                        v-model="config.autoRefreshInterval"
-                        type="number"
-                        class="gizmo-native-control"
-                        :min="5"
-                        data-testid="refresh-interval-input"
-                    />
-                    <div class="gizmo-field-help">
-                        {{ $t("Refresh Interval Description", [config.autoRefreshInterval]) }}
-                    </div>
-                </div>
-
-                <div class="tw-my-3">
-                    <label for="switch-theme" class="gizmo-field-label">{{ $t("Theme") }}</label>
-                    <select id="switch-theme" v-model="config.theme" class="gizmo-native-control gizmo-native-select" data-testid="theme-select">
-                        <option value="auto">{{ $t("Auto") }}</option>
-                        <option value="light">{{ $t("Light") }}</option>
-                        <option value="dark">{{ $t("Dark") }}</option>
-                        <option v-for="theme in $root.info?.customThemes ?? []" :key="theme.id" :value="theme.id">
-                            {{ theme.name }}
-                        </option>
-                    </select>
-                </div>
-
-                <div class="tw-my-3 gizmo-native-check gizmo-native-switch">
-                    <input
-                        id="showTags"
-                        v-model="config.showTags"
-                        class="gizmo-native-check__input"
-                        type="checkbox"
-                        data-testid="show-tags-checkbox"
-                    />
-                    <label class="gizmo-native-check__label" for="showTags">{{ $t("Show Tags") }}</label>
-                </div>
-
-                <!-- Show Powered By -->
-                <div class="tw-my-3 gizmo-native-check gizmo-native-switch">
-                    <input
-                        id="show-powered-by"
-                        v-model="config.showPoweredBy"
-                        class="gizmo-native-check__input"
-                        type="checkbox"
-                        data-testid="show-powered-by-checkbox"
-                    />
-                    <label class="gizmo-native-check__label" for="show-powered-by">{{ $t("Show Powered By") }}</label>
-                </div>
-
-                <!-- Show certificate expiry -->
-                <div class="tw-my-3 gizmo-native-check gizmo-native-switch">
-                    <input
-                        id="show-certificate-expiry"
-                        v-model="config.showCertificateExpiry"
-                        class="gizmo-native-check__input"
-                        type="checkbox"
-                        data-testid="show-certificate-expiry-checkbox"
-                    />
-                    <label class="gizmo-native-check__label" for="show-certificate-expiry">
-                        {{ $t("showCertificateExpiry") }}
-                    </label>
-                </div>
-
-                <!-- Show only last heartbeat -->
-                <div class="tw-my-3 gizmo-native-check gizmo-native-switch">
-                    <input
-                        id="show-only-last-heartbeat"
-                        v-model="config.showOnlyLastHeartbeat"
-                        class="gizmo-native-check__input"
-                        type="checkbox"
-                    />
-                    <label class="gizmo-native-check__label" for="show-only-last-heartbeat">
-                        {{ $t("showOnlyLastHeartbeat") }}
-                    </label>
-                </div>
-
-                <!-- Domain Name List -->
-                <div class="tw-my-3">
-                    <label class="gizmo-field-label">
-                        {{ $t("Domain Names") }}
-                        <button
-                            class="tw-p-0 tw-bg-transparent tw-border-0"
-                            :aria-label="$t('Add a domain')"
-                            @click="addDomainField"
-                        >
-                            <font-awesome-icon icon="plus-circle" class="action tw-text-interactive" />
-                        </button>
-                    </label>
-
-                    <ul class="gizmo-list-group domain-name-list">
-                        <li v-for="(domain, index) in config.domainNameList" :key="index" class="gizmo-list-group__item">
-                            <input
-                                v-model="config.domainNameList[index]"
-                                type="text"
-                                class="no-bg domain-input"
-                                placeholder="example.com"
-                            />
-                            <button
-                                class="tw-p-0 tw-bg-transparent tw-border-0"
-                                :aria-label="$t('Remove domain', [domain])"
-                                @click="removeDomain(index)"
-                            >
-                                <font-awesome-icon icon="times" class="action remove tw-ms-2 tw-me-3 tw-text-status-down-fg" />
-                            </button>
-                        </li>
-                    </ul>
-                </div>
-
-                <!-- Analytics -->
-
-                <div class="tw-my-3">
-                    <label for="analyticsType" class="gizmo-field-label">{{ $t("Analytics Type") }}</label>
-                    <select
-                        id="analyticsType"
-                        v-model="config.analyticsType"
-                        class="gizmo-native-control gizmo-native-select"
-                        data-testid="analytics-type-select"
-                    >
-                        <option :value="null">{{ $t("None") }}</option>
-                        <option value="google">Google</option>
-                        <option value="umami">Umami</option>
-                        <option value="plausible">Plausible</option>
-                        <option value="matomo">Matomo</option>
-                        <option value="rybbit">Rybbit</option>
-                    </select>
-                </div>
-
-                <div v-if="!!config.analyticsType" class="tw-my-3">
-                    <label for="analyticsId" class="gizmo-field-label">{{ $t("Analytics ID") }}</label>
-                    <input
-                        id="analyticsId"
-                        v-model="config.analyticsId"
-                        type="text"
-                        class="gizmo-native-control"
-                        data-testid="analytics-id-input"
-                    />
-                </div>
-
-                <div v-if="!!config.analyticsType && config.analyticsType !== 'google'" class="tw-my-3">
-                    <label for="analyticsScriptUrl" class="gizmo-field-label">{{ $t("Analytics Script URL") }}</label>
-                    <input
-                        id="analyticsScriptUrl"
-                        v-model="config.analyticsScriptUrl"
-                        type="url"
-                        class="gizmo-native-control"
-                        data-testid="analytics-script-url-input"
-                    />
-                </div>
-
-                <!-- RSS Title -->
-                <div class="tw-my-3">
-                    <label for="rss-title" class="gizmo-field-label">{{ $t("RSS Title") }}</label>
-                    <input
-                        id="rss-title"
-                        v-model="config.rssTitle"
-                        type="text"
-                        class="gizmo-native-control"
-                        data-testid="rss-title-input"
-                    />
-                    <div class="gizmo-field-help">
-                        {{ $t("Leave blank to use status page title") }}
-                    </div>
-                </div>
-
-                <!-- Custom CSS -->
-                <div class="tw-my-3">
-                    <div class="tw-mb-1">{{ $t("Custom CSS") }}</div>
-                    <prism-editor
-                        v-model="config.customCSS"
-                        class="css-editor"
-                        data-testid="custom-css-input"
-                        :highlight="highlighter"
-                        line-numbers
-                    ></prism-editor>
-                </div>
-
-                <div class="danger-zone">
-                    <button class="gizmo-native-button gizmo-native-button--danger tw-me-2" @click="deleteDialog">
-                        <font-awesome-icon icon="trash" />
-                        {{ $t("Delete") }}
-                    </button>
-                </div>
+    <div v-if="loadError" class="status-page-shell" role="alert">
+        <p>{{ $t("statusPageFailed") }}</p>
+        <GizmoButton variant="secondary" @click="loadPage">{{ $t("Retry") }}</GizmoButton>
+    </div>
+    <p v-else-if="!loadedTheme" class="status-page-shell" role="status">{{ $t("Loading...") }}</p>
+    <div
+        v-else
+        class="status-page-shell"
+        :class="{ 'editor-open': enableEditMode, 'editor-preview': preview, 'show-settings': showSettings }"
+    >
+        <header v-if="enableEditMode" class="editor-bar">
+            <a href="/manage-status-page" class="editor-back">
+                <font-awesome-icon icon="chevron-down" />
+                {{ $t("Status Pages") }}
+            </a>
+            <div v-if="editorError" class="editor-message" role="alert">
+                {{ $t("statusPageEditorFailed") }}
+                <GizmoButton variant="secondary" @click="loadEditor">{{ $t("Retry") }}</GizmoButton>
             </div>
-
-            <!-- Sidebar Footer -->
-            <div class="sidebar-footer">
-                <button class="gizmo-native-button gizmo-native-button--primary tw-me-2" :disabled="loading" data-testid="save-button" @click="save">
-                    <font-awesome-icon icon="save" />
-                    {{ $t("Save") }}
-                </button>
-
-                <button class="gizmo-native-button gizmo-native-button--danger tw-me-2" @click="discard">
+            <span v-else-if="!editorReady || !$root.socket.connected" class="editor-message" role="status">
+                {{ $t("statusPageConnecting") }}
+            </span>
+            <template v-else>
+                <GizmoButton v-if="!preview" class="editor-toggle" variant="secondary" @click="showSettings = !showSettings">
+                    <font-awesome-icon :icon="showSettings ? 'list' : 'cog'" />
+                    {{ $t(showSettings ? "statusPageStructure" : "statusPageConfigure") }}
+                </GizmoButton>
+                <GizmoButton variant="outline" :aria-pressed="preview" @click="togglePreview">
+                    <font-awesome-icon :icon="preview ? 'edit' : 'eye'" />
+                    {{ $t(preview ? "statusPageReturn" : "statusPagePreview") }}
+                </GizmoButton>
+                <GizmoButton v-if="!preview" class="editor-discard" variant="ghost" :disabled="loading" @click="discard">
                     <font-awesome-icon icon="undo" />
                     {{ $t("Discard") }}
-                </button>
-            </div>
-        </div>
+                </GizmoButton>
+                <GizmoButton data-testid="save-button" :loading="loading" :disabled="posting" @click="requestSave">
+                    <font-awesome-icon icon="save" />
+                    {{ $t("Save") }}
+                </GizmoButton>
+            </template>
+        </header>
+
+        <StatusPageSettings
+            v-if="enableEditMode && editorReady"
+            v-show="!preview"
+            v-model="config"
+            :inert="loading || !$root.socket.connected"
+            @delete="deleteDialog"
+            @reset="resetToDefaultImage"
+            @upload="showImageCropUploadMethod"
+        />
 
         <!-- Main Status Page -->
-        <div class="main" :class="mainClass" data-testid="status-page-main">
+        <div ref="main" class="main" :class="mainClass" :inert="loading || (editMode && !$root.socket.connected)" data-testid="status-page-main">
+            <div v-if="hasToken && !enableEditMode" class="status-page-admin">
+                <a href="/manage-status-page" class="gizmo-native-button gizmo-native-button--secondary">
+                    {{ $t("Status Pages") }}
+                </a>
+                <GizmoButton variant="outline" data-testid="edit-button" @click="edit">
+                    <font-awesome-icon icon="edit" />
+                    {{ $t("Edit Status Page") }}
+                </GizmoButton>
+            </div>
+
             <h1 class="title-flex" :class="titleFlexClass" data-testid="status-page-title">
-                <!-- Logo -->
-                <span v-if="showStatusLogo" class="logo-wrapper" :class="logoWrapperClass" @click="showImageCropUploadMethod">
-                    <button
-                        v-if="editMode"
-                        type="button"
-                        class="tw-p-0 tw-bg-transparent tw-border-0 small-reset-btn reset-top-left"
-                        @click.stop="resetToDefaultImage"
-                    >
-                        <font-awesome-icon icon="times" class="tw-text-status-down-fg" />
+                <span v-if="showStatusLogo" class="logo-wrapper" :class="logoWrapperClass">
+                    <button v-if="editMode" type="button" class="logo-upload" :aria-label="$t('statusPageLogoUpload')" @click="showImageCropUploadMethod">
+                        <img :src="logoURL" alt="" class="logo edit-mode" />
+                        <font-awesome-icon class="icon-upload" icon="upload" />
                     </button>
-                    <img :src="logoURL" alt class="logo" :class="logoClass" />
-                    <font-awesome-icon v-if="enableEditMode" class="icon-upload" icon="upload" />
+                    <img v-else :src="logoURL" alt="" class="logo" />
                 </span>
 
                 <!-- Title -->
                 <span class="status-page-heading">
                     <Editable
                         v-model="config.title"
+                        :aria-label="editMode ? $t('Title') : undefined"
                         class="status-page-title-text"
                         tag="span"
                         :contenteditable="editMode"
@@ -345,46 +85,33 @@
                 </span>
             </h1>
 
-            <!-- Uploader is out of the heading flex so it cannot sit between
-                 the logo and the title. Absolute so .main's column gap skips it. -->
-            <div class="status-page-cropper">
-                <ImageCropUpload
-                    v-model="showImageCropUpload"
-                    field="img"
-                    :width="256"
-                    :height="256"
-                    :langType="$i18n.locale"
-                    img-format="png"
-                    :noCircle="true"
-                    :noSquare="false"
-                    @crop-success="cropSuccess"
-                />
+            <div class="overall-status" :class="overallMessage.tone">
+                <div class="status-headline">
+                    <div class="status-message" role="status">
+                        <font-awesome-icon :icon="overallMessage.icon" />
+                        <span>{{ $t(overallMessage.label) }}</span>
+                    </div>
+                    <span v-if="serviceCount && loadedData" class="service-summary">
+                        {{ $t("statusPageSummary", { up: operationalCount, total: serviceCount }) }}
+                    </span>
+                </div>
+                <div v-if="lastUpdateTime && !enableEditMode" class="refresh-info">
+                    <div>{{ $t("lastUpdatedAt", { date: lastUpdateTimeDisplay }) }}</div>
+                    <div v-if="updateCountdownText" data-testid="update-countdown-text">
+                        {{ $t("statusPageRefreshIn", [updateCountdownText]) }}
+                    </div>
+                </div>
+            </div>
+            <div v-if="heartbeatError && !enableEditMode" class="feed-error" role="alert">
+                {{ $t("statusPageStale") }}
+                <GizmoButton variant="secondary" :loading="refreshing" @click="updateHeartbeatList">{{ $t("Retry") }}</GizmoButton>
             </div>
 
-            <!-- Admin functions -->
-            <div v-if="hasToken" class="status-page-admin">
-                <div v-if="!enableEditMode">
-                    <button class="gizmo-native-button gizmo-native-button--primary" data-testid="edit-button" @click="edit">
-                        <font-awesome-icon icon="edit" />
-                        {{ $t("Edit Status Page") }}
-                    </button>
-
-                    <a href="/manage-status-page" class="gizmo-native-button">
-                        <font-awesome-icon icon="tachometer-alt" />
-                        {{ $t("Go to Dashboard") }}
-                    </a>
-                </div>
-
-                <div v-else>
-                    <button
-                        class="gizmo-native-button gizmo-native-button--primary btn-add-group"
-                        data-testid="create-incident-button"
-                        @click="createIncident"
-                    >
-                        <font-awesome-icon icon="bullhorn" />
-                        {{ $t("Create Incident") }}
-                    </button>
-                </div>
+            <div v-if="editMode && !editIncidentMode" class="incident-tools">
+                <GizmoButton variant="secondary" data-testid="create-incident-button" @click="createIncident">
+                    <font-awesome-icon icon="bullhorn" />
+                    {{ $t("Create Incident") }}
+                </GizmoButton>
             </div>
 
             <!-- Incident Edit Form -->
@@ -395,45 +122,11 @@
                     (!incident.id || !activeIncidents.some((i) => i.id === incident.id))
                 "
                 v-model="incident"
+                :notice-class="incidentClass(incident.style)"
+                :posting="posting"
                 @post="postIncident"
                 @cancel="cancelIncident"
             />
-
-            <!-- Active Pinned Incidents -->
-
-            <!-- Overall Status -->
-            <div class="overall-status" :class="overallStatusToneClass" role="status">
-                <div v-if="Object.keys($root.publicMonitorList).length === 0 && loadedData">
-                    <font-awesome-icon icon="question-circle" />
-                    {{ $t("No Services") }}
-                </div>
-
-                <template v-else>
-                    <div v-if="allUp">
-                        <font-awesome-icon icon="check-circle" />
-                        {{ $t("All Systems Operational") }}
-                    </div>
-
-                    <div v-else-if="partialDown">
-                        <font-awesome-icon icon="exclamation-circle" />
-                        {{ $t("Partially Degraded Service") }}
-                    </div>
-
-                    <div v-else-if="allDown">
-                        <font-awesome-icon icon="times-circle" />
-                        {{ $t("Degraded Service") }}
-                    </div>
-
-                    <div v-else-if="isMaintenance">
-                        <font-awesome-icon icon="wrench" />
-                        {{ $t("maintenanceStatus-under-maintenance") }}
-                    </div>
-
-                    <div v-else>
-                        <font-awesome-icon icon="question-circle" />
-                    </div>
-                </template>
-            </div>
 
             <!-- Maintenance -->
             <template v-if="maintenanceList.length > 0">
@@ -443,42 +136,20 @@
                     class="status-notice status-notice--maintenance"
                     role="alert"
                 >
-                    <h4 class="status-notice__title">{{ maintenance.title }}</h4>
+                    <h2 class="status-notice__title">{{ maintenance.title }}</h2>
                     <!-- eslint-disable-next-line vue/no-v-html-->
                     <div class="content" v-html="maintenanceHTML(maintenance.description)"></div>
                     <MaintenanceTime :maintenance="maintenance" />
                 </div>
             </template>
 
-            <!-- Description -->
-            <strong v-if="editMode">{{ $t("Description") }}:</strong>
-            <Editable
-                v-if="enableEditMode"
-                v-model="config.description"
-                :contenteditable="editMode"
-                tag="div"
-                class="status-page-description"
-                data-testid="description-editable"
-            />
-            <!-- eslint-disable vue/no-v-html-->
-            <div
-                v-if="!enableEditMode && descriptionHTML"
-                class="status-page-description"
-                data-testid="description"
-                v-html="descriptionHTML"
-            ></div>
-            <!-- eslint-enable vue/no-v-html-->
-
-            <!--
-                Incidents come after the headline and its description. Reading
-                about one service before learning whether the platform as a whole
-                is healthy answers the second question first.
-            -->
             <template v-for="activeIncident in activeIncidents" :key="activeIncident.id">
                 <!-- Edit mode for this specific incident -->
                 <IncidentEditForm
                     v-if="editIncidentMode && incident !== null && incident.id === activeIncident.id"
                     v-model="incident"
+                    :notice-class="incidentClass(incident.style)"
+                    :posting="posting"
                     @post="postIncident"
                     @cancel="cancelIncident"
                 />
@@ -490,7 +161,7 @@
                     :class="incidentClass(activeIncident.style)"
                     data-testid="incident"
                 >
-                    <h4 class="status-notice__title" data-testid="incident-title">{{ activeIncident.title }}</h4>
+                    <h2 class="status-notice__title" data-testid="incident-title">{{ activeIncident.title }}</h2>
                     <!-- eslint-disable vue/no-v-html -->
                     <div
                         class="content"
@@ -506,7 +177,6 @@
                                 fromNow: dateFromNow(activeIncident.createdDate),
                             })
                         }}
-                        <br />
                         <span v-if="activeIncident.lastUpdatedDate">
                             {{
                                 $t("lastUpdatedAtFromNow", {
@@ -516,77 +186,108 @@
                             }}
                         </span>
                     </div>
-                    <div v-if="editMode" class="tw-mt-3">
-                        <button class="gizmo-native-button gizmo-native-button--light tw-me-2" @click="resolveIncident(activeIncident)">
+                    <div v-if="editMode" class="incident-actions">
+                        <button class="gizmo-native-button gizmo-native-button--light" @click="resolveIncident(activeIncident)">
                             <font-awesome-icon icon="check" />
                             {{ $t("Resolve") }}
                         </button>
-                        <button class="gizmo-native-button gizmo-native-button--light tw-me-2" @click="editIncident(activeIncident)">
+                        <button class="gizmo-native-button gizmo-native-button--light" @click="editIncident(activeIncident)">
                             <font-awesome-icon icon="edit" />
                             {{ $t("Edit") }}
                         </button>
                         <button
-                            class="gizmo-native-button gizmo-native-button--light tw-me-2"
+                            class="gizmo-native-button gizmo-native-button--danger-outline"
                             @click="$refs.incidentManageModal.showDelete(activeIncident)"
                         >
-                            <font-awesome-icon icon="unlink" />
+                            <font-awesome-icon icon="trash" />
                             {{ $t("Delete") }}
                         </button>
                     </div>
                 </div>
             </template>
 
+            <div v-if="incidentHistoryError" class="feed-error" role="alert">
+                {{ $t("statusPageHistoryFailed") }}
+                <GizmoButton variant="secondary" @click="loadIncidentHistory">{{ $t("Retry") }}</GizmoButton>
+            </div>
+
+            <!-- Description -->
+            <strong v-if="editMode" class="description-label">{{ $t("Description") }}:</strong>
+            <Editable
+                v-if="editMode"
+                v-model="config.description"
+                :aria-label="$t('Description')"
+                :contenteditable="editMode"
+                tag="div"
+                class="status-page-description"
+                data-testid="description-editable"
+            />
+            <!-- eslint-disable vue/no-v-html-->
+            <div
+                v-if="!editMode && descriptionHTML"
+                class="status-page-description"
+                data-testid="description"
+                v-html="descriptionHTML"
+            ></div>
+            <!-- eslint-enable vue/no-v-html-->
+
             <div v-if="editMode" class="status-page-editor-tools">
-                <div>
-                    <button class="gizmo-native-button gizmo-native-button--primary btn-add-group tw-me-2" data-testid="add-group-button" @click="addGroup">
+                <div class="service-tools-title">
+                    <h2>{{ $t("Services") }}</h2>
+                    <GizmoButton variant="secondary" data-testid="add-group-button" @click="addGroup">
                         <font-awesome-icon icon="plus" />
                         {{ $t("Add Group") }}
-                    </button>
+                    </GizmoButton>
                 </div>
-
-                <div class="tw-mt-3">
-                    <div v-if="sortedMonitorList.length > 0 && loadedData">
-                        <label>{{ $t("Add a monitor") }}:</label>
+                <div v-if="sortedMonitorList.length" class="monitor-picker">
+                    <div v-if="$root.publicGroupList.length > 1">
+                        <label class="gizmo-field-label" for="target-group">{{ $t("statusPageDestination") }}</label>
+                        <select id="target-group" v-model="destination" class="gizmo-native-control gizmo-native-select">
+                            <option v-for="(group, index) in $root.publicGroupList" :key="group.id ?? `draft-${index}`" :value="group">
+                                {{ group.name }}
+                            </option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="gizmo-field-label" for="monitor-picker">{{ $t("Add a monitor") }}</label>
                         <VueMultiselect
+                            id="monitor-picker"
                             v-model="selectedMonitor"
                             :options="sortedMonitorList"
-                            :multiple="false"
-                            :searchable="true"
                             :placeholder="$t('Add a monitor')"
+                            :show-labels="false"
                             label="name"
-                            trackBy="name"
-                            class="tw-mt-3"
+                            track-by="id"
                             data-testid="monitor-select"
                         >
                             <template #option="{ option }">
-                                <div class="tw-inline-flex">
-                                    <span>
-                                        {{ option.pathName }}
-                                        <Tag v-for="tag in option.tags" :key="tag" :item="tag" :size="'sm'" />
-                                    </span>
-                                </div>
+                                <span>
+                                    {{ option.pathName }}
+                                    <Tag v-for="tag in option.tags" :key="tag.id" :item="tag" size="sm" />
+                                </span>
                             </template>
                         </VueMultiselect>
                     </div>
-                    <div v-else class="status-page-no-monitors">
-                        <p>{{ $t("No monitors available.") }}</p>
-                        <router-link to="/add" class="gizmo-native-button gizmo-native-button--primary gizmo-native-button--sm">
-                            {{ $t("Add one") }}
-                        </router-link>
-                    </div>
+                </div>
+                <div v-else class="status-page-no-monitors">
+                    {{ $t(Object.keys($root.monitorList).length ? "statusPageNoMore" : "No monitors available.") }}
+                    <router-link to="/add" class="gizmo-native-button gizmo-native-button--secondary">
+                        {{ $t("Add one") }}
+                    </router-link>
                 </div>
             </div>
 
             <div class="status-page-services">
                 <div
-                    v-if="enableEditMode && $root.publicGroupList.length === 0 && loadedData"
+                    v-if="editMode && $root.publicGroupList.length === 0 && loadedData"
                     class="status-page-empty"
                 >
                     {{ $t("statusPageNothing") }}
                 </div>
 
                 <PublicGroupList
-                    :edit-mode="enableEditMode"
+                    ref="groups"
+                    :edit-mode="editMode"
                     :show-tags="config.showTags"
                     :show-certificate-expiry="config.showCertificateExpiry"
                     :show-only-last-heartbeat="config.showOnlyLastHeartbeat"
@@ -594,7 +295,7 @@
             </div>
 
             <!-- Past Incidents -->
-            <div v-if="pastIncidentCount > 0" class="past-incidents-section">
+            <div v-if="pastIncidentCount > 0 || incidentHistoryHasMore" class="past-incidents-section">
                 <h2 class="past-incidents-title">
                     {{ $t("Past Incidents") }}
                 </h2>
@@ -608,7 +309,7 @@
                         <h3 class="incident-date-header">{{ dateKey }}</h3>
                         <IncidentHistory
                             :incidents="dateGroup"
-                            :edit-mode="enableEditMode"
+                            :edit-mode="editMode"
                             :loading="incidentHistoryLoading"
                             @edit-incident="$refs.incidentManageModal.showEdit($event)"
                             @delete-incident="$refs.incidentManageModal.showDelete($event)"
@@ -617,6 +318,7 @@
                     </div>
 
                     <div v-if="incidentHistoryHasMore" class="load-more-controls">
+                        <span v-if="historyAppendFailed" role="alert">{{ $t("statusPageHistoryFailed") }}</span>
                         <button
                             class="gizmo-native-button gizmo-native-button--sm"
                             :disabled="incidentHistoryLoading"
@@ -627,7 +329,7 @@
                                 class="gizmo-spinner-inline gizmo-spinner-inline--sm tw-me-1"
                                 role="status"
                             ></span>
-                            {{ $t("Load More") }}
+                            {{ $t(historyAppendFailed ? "Retry" : "Load More") }}
                         </button>
                     </div>
                 </div>
@@ -635,10 +337,10 @@
 
             <!-- Incident Manage Modal -->
             <IncidentManageModal
-                v-if="enableEditMode"
+                v-if="editMode"
                 ref="incidentManageModal"
                 :slug="slug"
-                @incident-updated="loadIncidentHistory"
+                @incident-updated="refreshIncident"
             />
 
             <footer class="status-page-footer">
@@ -651,21 +353,22 @@
                     loading="lazy"
                     decoding="async"
                 >
-                <div v-if="enableEditMode" class="custom-footer-text">
+                <div v-if="editMode" class="custom-footer-text">
                     <strong>{{ $t("Custom Footer") }}:</strong>
                 </div>
                 <Editable
-                    v-if="enableEditMode"
+                    v-if="editMode"
                     v-model="config.footerText"
+                    :aria-label="$t('Footer Text')"
                     tag="div"
-                    :contenteditable="enableEditMode"
+                    :contenteditable="editMode"
                     :noNL="false"
                     class="status-page-footer-text"
                     data-testid="custom-footer-editable"
                 />
                 <!-- eslint-disable vue/no-v-html-->
                 <div
-                    v-if="!enableEditMode && footerHTML"
+                    v-if="!editMode && footerHTML"
                     class="status-page-footer-text"
                     data-testid="footer-text"
                     v-html="footerHTML"
@@ -680,17 +383,27 @@
                         rel="noopener noreferrer"
                     >{{ $root.appName }}</a>
                 </p>
-
-                <div class="refresh-info">
-                    <div>{{ $t("lastUpdatedAt", { date: lastUpdateTimeDisplay }) }}</div>
-                    <div data-testid="update-countdown-text">
-                        {{ $t("statusPageRefreshIn", [updateCountdownText]) }}
-                    </div>
-                </div>
             </footer>
         </div>
 
+        <StatusPageLogoDialog
+            v-if="showImageCropUpload"
+            @crop="cropSuccess"
+            @close="showImageCropUpload = false"
+        />
+
         <Confirm
+            v-if="enableEditMode"
+            ref="confirmSave"
+            :yes-text="$t('Save')"
+            :no-text="$t('Cancel')"
+            @yes="save"
+        >
+            {{ $t("statusPageUnsavedIncident") }}
+        </Confirm>
+
+        <Confirm
+            v-if="enableEditMode"
             ref="confirmDelete"
             btn-style="btn-danger"
             :yes-text="$t('Yes')"
@@ -711,14 +424,10 @@ import axios from "axios";
 import dayjs from "dayjs";
 import duration from "dayjs/plugin/duration";
 import Favico from "favico.js";
-// import highlighting library (you can use any library you want just return html string)
-import { highlight, languages } from "prismjs/components/prism-core";
-import "prismjs/components/prism-css";
-import "prismjs/themes/prism-tomorrow.css"; // import syntax highlighting styles
-import ImageCropUpload from "vue-image-crop-upload";
-// import Prism Editor
-import { PrismEditor } from "vue-prism-editor";
-import "vue-prism-editor/dist/prismeditor.min.css"; // import the styles somewhere
+import StatusPageLogoDialog from "../components/StatusPageLogoDialog.vue";
+import StatusPageSettings from "../components/StatusPageSettings.vue";
+import GizmoButton from "../components/gizmo/GizmoButton.vue";
+import { REQUEST_TIMEOUT_MS } from "../socket-requests.ts";
 import { useToast } from "vue-toastification";
 import { marked } from "marked";
 import DOMPurify from "dompurify";
@@ -746,9 +455,6 @@ dayjs.extend(duration);
 
 const leavePageMsg = "Do you really want to leave? you have unsaved changes!";
 
-// eslint-disable-next-line no-unused-vars
-let feedInterval;
-
 const favicon = new Favico({
     animation: "none",
 });
@@ -756,9 +462,10 @@ const favicon = new Favico({
 export default {
     components: {
         PublicGroupList,
-        ImageCropUpload,
+        StatusPageLogoDialog,
         Confirm,
-        PrismEditor,
+        GizmoButton,
+        StatusPageSettings,
         MaintenanceTime,
         Tag,
         VueMultiselect,
@@ -767,17 +474,8 @@ export default {
         IncidentEditForm,
     },
 
-    // Leave Page for vue route change
-    beforeRouteLeave(to, from, next) {
-        if (this.editMode) {
-            const answer = window.confirm(leavePageMsg);
-            if (answer) {
-                next();
-            } else {
-                next(false);
-            }
-        }
-        next();
+    beforeRouteLeave() {
+        return !this.enableEditMode || window.confirm(leavePageMsg);
     },
 
     props: {
@@ -805,19 +503,32 @@ export default {
             },
             selectedMonitor: null,
             incident: null,
+            posting: false,
             previousIncident: null,
             showImageCropUpload: false,
             imgDataUrl: "/icon-512x512.png",
             loadedTheme: false,
             loadedData: false,
             baseURL: "",
-            clickedEditButton: false,
+            editorReady: false,
+            editorError: false,
+            preview: false,
+            editorScrollTop: 0,
+            showSettings: false,
+            targetGroup: null,
+            loadError: false,
+            heartbeatError: false,
+            refreshing: false,
+            incidentHistoryError: false,
+            historyAppendFailed: false,
+            feedInterval: null,
             maintenanceList: [],
-            lastUpdateTime: dayjs(),
+            lastUpdateTime: null,
             updateCountdown: null,
             updateCountdownText: null,
             loading: true,
             incidentHistory: [],
+            historyRequest: 0,
             incidentHistoryLoading: false,
             incidentHistoryNextCursor: null,
             incidentHistoryHasMore: false,
@@ -873,25 +584,22 @@ export default {
             return result;
         },
 
+        destination: {
+            get() {
+                const groups = this.$root.publicGroupList;
+                return groups.includes(this.targetGroup) ? this.targetGroup : groups[0];
+            },
+            set(group) {
+                this.targetGroup = group;
+            },
+        },
+
         editMode() {
-            return this.enableEditMode && this.$root.socket.connected;
+            return this.enableEditMode && this.editorReady && !this.preview;
         },
 
         editIncidentMode() {
-            return this.enableEditIncidentMode;
-        },
-
-        isPublished() {
-            return this.config.published;
-        },
-
-        logoClass() {
-            if (this.editMode) {
-                return {
-                    "edit-mode": true,
-                };
-            }
-            return {};
+            return this.editMode && this.enableEditIncidentMode;
         },
 
         /**
@@ -962,12 +670,12 @@ export default {
         },
 
         /**
-         * Edit offset plus the public typeface and body size.
+         * Editing state, public typeface and body size.
          * @returns {object} Class map for `.main`
          */
         mainClass() {
             return {
-                edit: this.enableEditMode,
+                edit: this.editMode,
                 "status-page-main--font-sans": this.pageFont === "sans",
                 "status-page-main--font-serif": this.pageFont === "serif",
                 "status-page-main--font-mono": this.pageFont === "mono",
@@ -982,6 +690,14 @@ export default {
             return {
                 "logo-wrapper--preview-hidden": this.logoPosition === "hidden" && this.editMode,
             };
+        },
+
+        serviceCount() {
+            return Object.keys(this.$root.publicMonitorList).length;
+        },
+
+        operationalCount() {
+            return Object.values(this.$root.publicLastHeartbeatList).filter((beat) => beat.status === UP).length;
         },
 
         overallStatus() {
@@ -1011,51 +727,24 @@ export default {
             return status;
         },
 
-        allUp() {
-            return this.overallStatus === STATUS_PAGE_ALL_UP;
-        },
-
-        partialDown() {
-            return this.overallStatus === STATUS_PAGE_PARTIAL_DOWN;
-        },
-
-        allDown() {
-            return this.overallStatus === STATUS_PAGE_ALL_DOWN;
-        },
-
-        isMaintenance() {
-            return this.overallStatus === STATUS_PAGE_MAINTENANCE;
-        },
-
-        /**
-         * Token class for the overall-status banner. Empty and unknown share
-         * the same plate; colour still comes with an icon and a label.
-         * @returns {string} overall-status tone class
-         */
-        overallStatusToneClass() {
-            if (Object.keys(this.$root.publicMonitorList).length === 0 && this.loadedData) {
-                return "overall-status--unknown";
+        overallMessage() {
+            if (!this.loadedData && !this.heartbeatError) {
+                return { icon: "spinner", label: "Loading...", tone: "overall-status--unknown" };
             }
-            if (this.allUp) {
-                return "overall-status--up";
+            if (!this.serviceCount) {
+                return { icon: "question-circle", label: "No Services", tone: "overall-status--unknown" };
             }
-            if (this.partialDown) {
-                return "overall-status--degraded";
-            }
-            if (this.allDown) {
-                return "overall-status--down";
-            }
-            if (this.isMaintenance) {
-                return "overall-status--maintenance";
-            }
-            return "overall-status--unknown";
-        },
-
-        incidentHTML() {
-            if (this.incident && this.incident.content != null) {
-                return DOMPurify.sanitize(marked(this.incident.content));
-            } else {
-                return "";
+            switch (this.overallStatus) {
+                case STATUS_PAGE_ALL_UP:
+                    return { icon: "check-circle", label: "All Systems Operational", tone: "overall-status--up" };
+                case STATUS_PAGE_PARTIAL_DOWN:
+                    return { icon: "exclamation-circle", label: "Partially Degraded Service", tone: "overall-status--degraded" };
+                case STATUS_PAGE_ALL_DOWN:
+                    return { icon: "times-circle", label: "Degraded Service", tone: "overall-status--down" };
+                case STATUS_PAGE_MAINTENANCE:
+                    return { icon: "wrench", label: "maintenanceStatus-under-maintenance", tone: "overall-status--maintenance" };
+                default:
+                    return { icon: "question-circle", label: "Unknown", tone: "overall-status--unknown" };
             }
         },
 
@@ -1131,14 +820,8 @@ export default {
          * @returns {void}
          */
         "$root.loggedIn"(loggedIn) {
-            if (loggedIn) {
-                this.$root.getSocket().emit("getStatusPage", this.slug, (res) => {
-                    if (res.ok) {
-                        this.applyStatusPageConfig(res.config, { editor: true });
-                    } else {
-                        this.$root.toastError(res.msg);
-                    }
-                });
+            if (loggedIn && this.enableEditMode && !this.editorReady) {
+                this.loadEditor();
             }
         },
 
@@ -1153,9 +836,9 @@ export default {
                     this.addGroup();
                 }
 
-                const firstGroup = this.$root.publicGroupList[0];
-
-                firstGroup.monitorList.push(monitor);
+                const group = this.destination;
+                group.monitorList.push(monitor);
+                this.$refs.groups?.expandGroup(group);
                 this.selectedMonitor = null;
             }
         },
@@ -1185,83 +868,77 @@ export default {
             }
         },
     },
-    async created() {
+    created() {
         this.hasToken = "token" in this.$root.storage();
-
-        // Browser change page
-        // https://stackoverflow.com/questions/7317273/warn-user-before-leaving-web-page-with-unsaved-changes
-        window.addEventListener("beforeunload", (e) => {
-            if (this.editMode) {
-                (e || window.event).returnValue = leavePageMsg;
-                return leavePageMsg;
-            } else {
-                return null;
-            }
-        });
-
-        // Special handle for dev
         this.baseURL = getResBaseURL();
+        window.addEventListener("beforeunload", this.warnBeforeLeave);
     },
-    async mounted() {
-        this.slug = this.overrideSlug || this.$route.params.slug;
-
-        if (!this.slug) {
-            this.slug = "default";
-        }
-
-        this.getData()
-            .then((res) => {
-                this.applyStatusPageConfig(res.data.config);
-
-                if (this.config.icon) {
-                    this.imgDataUrl = this.config.icon;
-                }
-
-                this.maintenanceList = res.data.maintenanceList;
-                this.$root.publicGroupList = res.data.publicGroupList;
-
-                this.loading = false;
-
-                feedInterval = setInterval(
-                    () => {
-                        this.updateHeartbeatList();
-                    },
-                    Math.max(5, this.config.autoRefreshInterval) * 1000
-                );
-
-                this.incident = res.data.incident;
-                this.maintenanceList = res.data.maintenanceList;
-                this.$root.publicGroupList = res.data.publicGroupList;
-
-                this.loading = false;
-
-                // Configure auto-refresh loop
-                feedInterval = setInterval(
-                    () => {
-                        this.updateHeartbeatList();
-                    },
-                    Math.max(5, this.config.autoRefreshInterval) * 1000
-                );
-
-                this.updateUpdateTimer();
-            })
-            .catch(function (error) {
-                if (error.response.status === 404) {
-                    location.href = "/page-not-found";
-                }
-                console.log(error);
-            });
-
-        this.updateHeartbeatList();
-        this.loadIncidentHistory();
-
-        // Go to edit page if ?edit present
-        // null means ?edit present, but no value
-        if (this.$route.query.edit || this.$route.query.edit === null) {
-            this.edit();
-        }
+    mounted() {
+        this.slug = this.overrideSlug || this.$route.params.slug || "default";
+        this.loadPage();
+    },
+    beforeUnmount() {
+        window.removeEventListener("beforeunload", this.warnBeforeLeave);
+        clearInterval(this.feedInterval);
+        clearInterval(this.updateCountdown);
     },
     methods: {
+        warnBeforeLeave(event) {
+            if (this.enableEditMode) {
+                event.preventDefault();
+                event.returnValue = leavePageMsg;
+            }
+        },
+
+        async loadPage() {
+            this.loadError = false;
+            try {
+                const { data } = await this.getData();
+                this.applyStatusPageConfig(data.config);
+                this.imgDataUrl = this.config.icon || this.imgDataUrl;
+                // The page includes all pinned incidents, even those older than the first history page.
+                this.incidentHistory = data.incidents || [];
+                this.maintenanceList = data.maintenanceList;
+                this.$root.publicGroupList = data.publicGroupList;
+                this.loadedTheme = true;
+                this.loading = false;
+                this.loadIncidentHistory();
+                if (this.hasToken && "edit" in this.$route.query) {
+                    this.edit();
+                } else {
+                    this.updateHeartbeatList();
+                    this.feedInterval = setInterval(this.updateHeartbeatList, Math.max(5, this.config.autoRefreshInterval) * 1000);
+                }
+            } catch (error) {
+                if (error.response?.status === 404) {
+                    location.href = "/page-not-found";
+                }
+                this.loadError = true;
+            }
+        },
+
+        loadEditor() {
+            this.editorError = false;
+            this.$root.emitWithTimeout(REQUEST_TIMEOUT_MS, "getStatusPage", this.slug, (res) => {
+                if (res.ok) {
+                    this.applyStatusPageConfig(res.config, { editor: true });
+                    this.editorReady = true;
+                } else {
+                    this.editorError = true;
+                }
+            });
+        },
+
+        togglePreview() {
+            if (!this.preview) {
+                this.editorScrollTop = this.$refs.main.scrollTop;
+            }
+            this.preview = !this.preview;
+            this.$nextTick(() => {
+                this.$refs.main.scrollTop = this.preview ? 0 : this.editorScrollTop;
+            });
+        },
+
         /**
          * Apply a status-page config payload and fill in display defaults.
          * @param {object} config Status page config from the API or socket
@@ -1331,50 +1008,33 @@ export default {
                     })
                 );
             } else {
-                return axios.get("/api/status-page/" + this.slug);
+                return axios.get("/api/status-page/" + this.slug, { timeout: REQUEST_TIMEOUT_MS });
             }
         },
 
-        /**
-         * Provide syntax highlighting for CSS
-         * @param {string} code Text to highlight
-         * @returns {string} Highlighted CSS
-         */
-        highlighter(code) {
-            return highlight(code, languages.css);
-        },
-
-        /**
-         * Update the heartbeat list and update favicon if necessary
-         * @returns {void}
-         */
-        updateHeartbeatList() {
-            // If editMode, it will use the data from websocket.
-            if (!this.editMode) {
-                axios.get("/api/status-page/heartbeat/" + this.slug).then((res) => {
-                    const { heartbeatList, uptimeList } = res.data;
-
-                    this.$root.heartbeatList = heartbeatList;
-                    this.$root.uptimeList = uptimeList;
-
-                    const heartbeatIds = Object.keys(heartbeatList);
-                    const downMonitors = heartbeatIds.reduce((downMonitorsAmount, currentId) => {
-                        const monitorHeartbeats = heartbeatList[currentId];
-                        const lastHeartbeat = monitorHeartbeats.at(-1);
-
-                        if (lastHeartbeat) {
-                            return lastHeartbeat.status === 0 ? downMonitorsAmount + 1 : downMonitorsAmount;
-                        } else {
-                            return downMonitorsAmount;
-                        }
-                    }, 0);
-
-                    favicon.badge(downMonitors);
-
-                    this.loadedData = true;
-                    this.lastUpdateTime = dayjs();
-                    this.updateUpdateTimer();
-                });
+        async updateHeartbeatList() {
+            if (this.refreshing) {
+                return;
+            }
+            this.refreshing = true;
+            try {
+                const { data } = await axios.get("/api/status-page/heartbeat/" + this.slug, { timeout: REQUEST_TIMEOUT_MS });
+                if (this.enableEditMode) {
+                    return;
+                }
+                this.heartbeatError = false;
+                this.$root.heartbeatList = data.heartbeatList;
+                this.$root.uptimeList = data.uptimeList;
+                favicon.badge(Object.values(data.heartbeatList).filter((beats) => beats.at(-1)?.status === 0).length);
+                this.loadedData = true;
+                this.lastUpdateTime = dayjs();
+                this.updateUpdateTimer();
+            } catch {
+                this.heartbeatError = true;
+                clearInterval(this.updateCountdown);
+                this.updateCountdownText = null;
+            } finally {
+                this.refreshing = false;
             }
         },
 
@@ -1385,7 +1045,7 @@ export default {
         updateUpdateTimer() {
             clearInterval(this.updateCountdown);
 
-            this.updateCountdown = setInterval(() => {
+            const tick = () => {
                 // rounding here as otherwise we sometimes skip numbers in cases of time drift
                 const countdown = dayjs.duration(
                     Math.round(
@@ -1400,7 +1060,9 @@ export default {
                 } else {
                     this.updateCountdownText = countdown.format("mm:ss");
                 }
-            }, 1000);
+            };
+            tick();
+            this.updateCountdown = setInterval(tick, 1000);
         },
 
         /**
@@ -1409,13 +1071,23 @@ export default {
          */
         edit() {
             if (this.hasToken) {
-                this.$root.initSocketIO(true);
+                clearInterval(this.feedInterval);
+                clearInterval(this.updateCountdown);
                 this.enableEditMode = true;
-                this.clickedEditButton = true;
-
-                // Try to fix #1658
                 this.loadedData = true;
+                this.$root.initSocketIO(true);
+                if (this.$root.loggedIn) {
+                    this.loadEditor();
+                }
             }
+        },
+
+        requestSave() {
+            if (this.enableEditIncidentMode && (this.incident?.title || this.incident?.content)) {
+                this.$refs.confirmSave.show();
+                return;
+            }
+            this.save();
         },
 
         /**
@@ -1424,33 +1096,20 @@ export default {
          */
         save() {
             this.loading = true;
-            let startTime = new Date();
             this.config.slug = this.config.slug.trim().toLowerCase();
-
-            this.$root
-                .getSocket()
-                .emit("saveStatusPage", this.slug, this.config, this.imgDataUrl, this.$root.publicGroupList, (res) => {
+            this.$root.emitWithTimeout(
+                REQUEST_TIMEOUT_MS, "saveStatusPage", this.slug, this.config, this.imgDataUrl, this.$root.publicGroupList,
+                (res) => {
                     if (res.ok) {
                         this.enableEditMode = false;
                         this.$root.publicGroupList = res.publicGroupList;
-
-                        // Add some delay, so that the side menu animation would be better
-                        let endTime = new Date();
-                        let time = 100 - (endTime - startTime) / 1000;
-
-                        if (time < 0) {
-                            time = 0;
-                        }
-
-                        setTimeout(() => {
-                            this.loading = false;
-                            location.href = "/status/" + this.config.slug;
-                        }, time);
+                        location.href = "/status/" + this.config.slug;
                     } else {
                         this.loading = false;
                         toast.error(res.msg);
                     }
-                });
+                }
+            );
         },
 
         /**
@@ -1466,7 +1125,7 @@ export default {
          * @returns {void}
          */
         deleteStatusPage() {
-            this.$root.getSocket().emit("deleteStatusPage", this.slug, (res) => {
+            this.$root.emitWithTimeout(REQUEST_TIMEOUT_MS, "deleteStatusPage", this.slug, (res) => {
                 if (res.ok) {
                     this.enableEditMode = false;
                     location.href = "/manage-status-page";
@@ -1474,15 +1133,6 @@ export default {
                     this.$root.toastError(res.msg);
                 }
             });
-        },
-
-        /**
-         * Returns label for a specified monitor
-         * @param {object} monitor Object representing monitor
-         * @returns {string} Monitor label
-         */
-        monitorSelectorLabel(monitor) {
-            return `${monitor.name}`;
         },
 
         /**
@@ -1500,14 +1150,7 @@ export default {
                 name: groupName,
                 monitorList: [],
             });
-        },
-
-        /**
-         * Add a domain to the status page
-         * @returns {void}
-         */
-        addDomainField() {
-            this.config.domainNameList.push("");
+            this.targetGroup = this.$root.publicGroupList[0];
         },
 
         /**
@@ -1525,6 +1168,7 @@ export default {
          */
         cropSuccess(imgDataUrl) {
             this.imgDataUrl = imgDataUrl;
+            this.showImageCropUpload = false;
         },
 
         /**
@@ -1574,16 +1218,19 @@ export default {
          * @returns {void}
          */
         postIncident() {
-            if (this.incident.title === "" || this.incident.content === "") {
-                this.$root.toastError("Please input title and content");
+            if (!this.incident.title?.trim() || !this.incident.content?.trim()) {
+                this.$root.toastError(this.$t("statusPageIncidentRequired"));
                 return;
             }
 
-            this.$root.getSocket().emit("postIncident", this.slug, this.incident, (res) => {
+            this.posting = true;
+            this.$root.emitWithTimeout(REQUEST_TIMEOUT_MS, "postIncident", this.slug, this.incident, (res) => {
+                this.posting = false;
                 if (res.ok) {
                     this.enableEditIncidentMode = false;
                     this.incident = null;
-                    this.loadIncidentHistory();
+                    this.previousIncident = null;
+                    this.refreshIncident(res.incident.id, res.incident);
                 } else {
                     this.$root.toastError(res.msg);
                 }
@@ -1615,16 +1262,6 @@ export default {
         },
 
         /**
-         * Unpin the incident
-         * @returns {void}
-         */
-        unpinIncident() {
-            this.$root.getSocket().emit("unpinIncident", this.slug, () => {
-                this.incident = null;
-            });
-        },
-
-        /**
          * Get HTML for incident content
          * @param {string} content - Markdown content
          * @returns {string} Sanitized HTML
@@ -1642,16 +1279,19 @@ export default {
          * @returns {string} Time difference
          */
         dateFromNow(date) {
-            return dayjs.utc(date).fromNow();
-        },
-
-        /**
-         * Remove a domain from the status page
-         * @param {number} index Index of domain to remove
-         * @returns {void}
-         */
-        removeDomain(index) {
-            this.config.domainNameList.splice(index, 1);
+            const time = dayjs.utc(date);
+            if (!time.isValid()) {
+                return this.$t("Unknown");
+            }
+            const now = dayjs();
+            const formatter = new Intl.RelativeTimeFormat(this.$i18n.locale);
+            for (const unit of ["year", "month", "day", "hour", "minute"]) {
+                const value = time.diff(now, unit);
+                if (value) {
+                    return formatter.format(value, unit);
+                }
+            }
+            return formatter.format(time.diff(now, "second"), "second");
         },
 
         /**
@@ -1665,6 +1305,14 @@ export default {
             } else {
                 return "";
             }
+        },
+
+        refreshIncident(id, incident) {
+            this.incidentHistory = this.incidentHistory.filter((item) => item.id !== id);
+            if (incident) {
+                this.incidentHistory.unshift(incident);
+            }
+            this.loadIncidentHistory();
         },
 
         /**
@@ -1682,46 +1330,35 @@ export default {
          * @returns {void}
          */
         loadIncidentHistoryWithCursor(cursor, append = false) {
+            const request = ++this.historyRequest;
             this.incidentHistoryLoading = true;
+            this.incidentHistoryError = false;
+            this.historyAppendFailed = false;
+            const applyHistory = (res) => {
+                if (request !== this.historyRequest) {
+                    return;
+                }
+                this.incidentHistoryLoading = false;
+                if (!res.ok) {
+                    this.incidentHistoryError = !append;
+                    this.historyAppendFailed = append;
+                    return;
+                }
+                // A later history page can contain a pinned incident that was already displayed.
+                const incoming = new Set(res.incidents.map((item) => item.id));
+                const previous = this.incidentHistory.filter((item) => !incoming.has(item.id));
+                const olderPins = previous.filter((item) => item.active && item.pin && item.createdDate <= res.nextCursor);
+                this.incidentHistory = append ? [...previous, ...res.incidents] : [...res.incidents, ...olderPins];
+                this.incidentHistoryNextCursor = res.nextCursor;
+                this.incidentHistoryHasMore = res.hasMore;
+            };
 
             if (this.enableEditMode) {
-                this.$root.getSocket().emit("getIncidentHistory", this.slug, cursor, (res) => {
-                    this.incidentHistoryLoading = false;
-                    if (res.ok) {
-                        if (append) {
-                            this.incidentHistory = [...this.incidentHistory, ...res.incidents];
-                        } else {
-                            this.incidentHistory = res.incidents;
-                        }
-                        this.incidentHistoryNextCursor = res.nextCursor;
-                        this.incidentHistoryHasMore = res.hasMore;
-                    } else {
-                        console.error("Failed to load incident history:", res.msg);
-                        this.$root.toastError(res.msg);
-                    }
-                });
+                this.$root.emitWithTimeout(REQUEST_TIMEOUT_MS, "getIncidentHistory", this.slug, cursor, applyHistory);
             } else {
-                const url = cursor
-                    ? `/api/status-page/${this.slug}/incident-history?cursor=${encodeURIComponent(cursor)}`
-                    : `/api/status-page/${this.slug}/incident-history`;
-                axios
-                    .get(url)
-                    .then((res) => {
-                        this.incidentHistoryLoading = false;
-                        if (res.data.ok) {
-                            if (append) {
-                                this.incidentHistory = [...this.incidentHistory, ...res.data.incidents];
-                            } else {
-                                this.incidentHistory = res.data.incidents;
-                            }
-                            this.incidentHistoryNextCursor = res.data.nextCursor;
-                            this.incidentHistoryHasMore = res.data.hasMore;
-                        }
-                    })
-                    .catch((error) => {
-                        this.incidentHistoryLoading = false;
-                        console.error("Failed to load incident history:", error);
-                    });
+                axios.get(`/api/status-page/${this.slug}/incident-history`, { params: { cursor }, timeout: REQUEST_TIMEOUT_MS })
+                    .then(({ data }) => applyHistory(data))
+                    .catch(() => applyHistory({ ok: false }));
             }
         },
 
@@ -1744,8 +1381,8 @@ export default {
             if (!dateStr) {
                 return this.$t("Unknown");
             }
-            const date = new Date(dateStr);
-            return date.toLocaleDateString(undefined, {
+            const date = dayjs.utc(dateStr).toDate();
+            return date.toLocaleDateString(this.$i18n.locale, {
                 year: "numeric",
                 month: "long",
                 day: "numeric",
@@ -1758,10 +1395,10 @@ export default {
          * @returns {void}
          */
         resolveIncident(incident) {
-            this.$root.getSocket().emit("resolveIncident", this.slug, incident.id, (res) => {
+            this.$root.emitWithTimeout(REQUEST_TIMEOUT_MS, "resolveIncident", this.slug, incident.id, (res) => {
                 this.$root.toastRes(res);
                 if (res.ok) {
-                    this.loadIncidentHistory();
+                    this.refreshIncident(incident.id, res.incident);
                 }
             });
         },
@@ -1795,10 +1432,138 @@ export default {
     gap: 1.25rem;
     font-family: var(--status-font);
     font-size: var(--status-text-size);
-    transition: margin 180ms ease;
+    min-width: 0;
+    overflow-wrap: anywhere;
 
-    &.edit {
-        margin-left: 300px;
+    > * {
+        min-width: 0;
+        flex-shrink: 0;
+    }
+
+    :deep(img) {
+        max-width: 100%;
+    }
+
+    :deep(pre), :deep(table) {
+        display: block;
+        max-width: 100%;
+        overflow-x: auto;
+    }
+}
+
+.editor-open {
+    display: grid;
+    grid-template-columns: clamp(21rem, 28%, 25rem) minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    max-width: none;
+    height: 100vh;
+    height: 100dvh;
+    padding: 0;
+    overflow: hidden;
+
+    .main {
+        grid-column: 2;
+        grid-row: 2;
+        overflow-y: auto;
+        padding: 1.5rem clamp(1rem, 3vw, 2.5rem) 2rem;
+    }
+
+    &.editor-preview .main {
+        grid-column: 1 / -1;
+        padding-inline: max(1.25rem, calc((100% - 65.5rem) / 2));
+    }
+}
+
+.editor-bar, .editor-message, .feed-error, .service-tools-title, .status-page-admin, .incident-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+.editor-bar {
+    grid-column: 1 / -1;
+    padding: 0.625rem 1rem;
+    background: var(--color-surface);
+    border-bottom: 1px solid var(--color-border);
+    overflow-wrap: anywhere;
+}
+
+.editor-back {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.625rem;
+    min-height: 2.5rem;
+    margin-inline-end: auto;
+    font-weight: var(--weight-semibold);
+    color: var(--color-text);
+
+    svg {
+        transform: rotate(90deg);
+    }
+}
+
+.editor-bar .editor-toggle {
+    display: none;
+}
+
+@media (max-width: 59.99rem) {
+    .editor-open {
+        grid-template-columns: minmax(0, 1fr);
+
+        .main {
+            grid-column: 1;
+        }
+
+        &:not(.show-settings) .sidebar,
+        &.show-settings:not(.editor-preview) .main {
+            display: none;
+        }
+    }
+
+    .editor-bar .editor-toggle {
+        display: inline-flex;
+    }
+}
+
+@media (max-width: 40rem) {
+    .editor-bar {
+        display: grid;
+        grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 0.8fr);
+        padding: 0.375rem 0.75rem 0.625rem;
+
+        .editor-back {
+            grid-column: 1 / 3;
+        }
+
+        .editor-discard {
+            grid-column: 3;
+            grid-row: 1;
+            justify-self: end;
+        }
+
+        .editor-message, .editor-back:only-child {
+            grid-column: 1 / -1;
+        }
+
+        :deep(.gizmo-button), :deep(.gizmo-button__content) {
+            white-space: normal;
+            min-width: 0;
+            padding-inline: 0.25rem;
+        }
+
+        :deep(.gizmo-button svg) {
+            display: none;
+        }
+    }
+
+    .editor-open.editor-preview .editor-bar {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    }
+
+    .editor-open .main, .editor-open.editor-preview .main {
+        gap: 1rem;
+        padding: 1rem 1rem calc(2rem + env(safe-area-inset-bottom));
     }
 }
 
@@ -1830,29 +1595,86 @@ export default {
     --status-text-size: 1.125rem;
 }
 
-.status-page-admin > div {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem;
+.status-page-admin {
+    justify-content: flex-end;
 }
 
-.status-page-editor-tools label {
-    color: var(--color-text-muted);
-    font-size: 0.875rem;
+.incident-actions {
+    margin-top: 1rem;
+}
+
+.feed-error {
+    justify-content: space-between;
+    color: var(--status-down-fg);
+}
+
+@media (max-width: 24rem) {
+    .incident-actions button {
+        flex: 1;
+        padding-inline: 0.375rem;
+
+        svg {
+            display: none;
+        }
+    }
+}
+
+.main.edit :deep([contenteditable="true"]) {
+    min-height: var(--control-height);
+    padding: 0.5rem;
+    overflow-wrap: anywhere;
+
+    &:focus-visible {
+        outline: 2px solid var(--color-focus-ring);
+        outline-offset: 2px;
+    }
+}
+
+.description-label {
+    margin-bottom: -0.75rem;
+}
+
+.status-page-editor-tools {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.875rem;
+    border-top: 1px solid var(--color-border);
+    padding-top: 1rem;
+}
+
+.service-tools-title {
+    justify-content: space-between;
+
+    h2 {
+        font-weight: var(--weight-semibold);
+        font-size: 1.125rem;
+        margin: 0;
+    }
+}
+
+.monitor-picker {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+    gap: 0.75rem;
+
+    > div {
+        min-width: 0;
+    }
+
+    :deep(.multiselect__option) {
+        white-space: normal;
+        line-height: 1.4;
+        overflow-wrap: anywhere;
+    }
 }
 
 .status-page-no-monitors {
     display: flex;
-    flex-direction: column;
+    flex-wrap: wrap;
     align-items: center;
     gap: 0.75rem;
     color: var(--color-text-muted);
-    font-size: 0.875em;
-    text-align: center;
-
-    p {
-        margin: 0;
-    }
+    font-size: 0.875rem;
 }
 
 .status-notice :deep(.content) {
@@ -1866,30 +1688,50 @@ export default {
  */
 .overall-status {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 0.625rem;
-    min-width: 0;
-    padding: 0.8125rem 1rem;
+    justify-content: space-between;
+    gap: 0.625rem 1rem;
+    padding: 1rem 1.125rem;
     border: 1px solid var(--color-border);
     border-inline-start-width: 3px;
     border-radius: var(--radius-md);
-    font-size: 1.0625em;
+}
+
+.status-message {
+    display: flex;
+    gap: 0.625rem;
+    align-items: center;
+    font-size: 1.1875em;
     font-weight: var(--weight-semibold);
     letter-spacing: -0.015em;
     line-height: 1.3;
 
-    > div {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 0.625rem;
-        min-width: 0;
-        overflow-wrap: anywhere;
-    }
-
     svg {
-        flex: 0 0 auto;
-        font-size: 0.95em;
+        flex: none;
+    }
+}
+
+.service-summary {
+    display: block;
+    margin-top: 0.25rem;
+    font-size: max(0.875em, 0.75rem);
+    font-variant-numeric: tabular-nums;
+}
+
+.refresh-info {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.125rem 0.875rem;
+    font-size: max(0.8125em, 0.75rem);
+    font-variant-numeric: tabular-nums;
+    line-height: 1.45;
+}
+
+@media (min-width: 40rem) {
+    .refresh-info {
+        flex-direction: column;
+        text-align: end;
     }
 }
 
@@ -1942,93 +1784,6 @@ export default {
             transform: scale(1.06);
         }
     }
-}
-
-.sidebar {
-    position: fixed;
-    left: 0;
-    top: 0;
-    width: 300px;
-    height: 100vh;
-
-    color: var(--color-text);
-    background: var(--color-surface);
-    border-right: 1px solid var(--color-border);
-
-    .danger-zone {
-        border-top: 1px solid var(--color-border);
-        padding-top: 0.9375rem;
-    }
-
-    .sidebar-body {
-        padding: 0 0.625rem 0.625rem;
-        overflow-x: hidden;
-        overflow-y: auto;
-        height: calc(100% - 70px);
-    }
-
-    .sidebar-header-appearance {
-        margin: 0.75rem 0;
-        padding: 0.5rem 0.625rem 0.125rem;
-        border: 1px solid var(--color-border);
-        border-radius: var(--radius-md);
-        background: var(--color-surface-subtle);
-        font-size: 0.875rem;
-        line-height: 1.25;
-    }
-
-    .sidebar-header-appearance__title {
-        margin: 0.25rem 0 0.125rem;
-        color: var(--color-text);
-        font-size: 0.8125rem;
-        font-weight: var(--weight-semibold);
-        letter-spacing: -0.01em;
-        line-height: 1.25;
-    }
-
-    .sidebar-footer {
-        border-top: 1px solid var(--color-border);
-        border-right: 1px solid var(--color-border);
-        padding: 0.625rem;
-        width: 300px;
-        height: 70px;
-        position: fixed;
-        left: 0;
-        bottom: 0;
-        background-color: var(--color-surface);
-        display: flex;
-        align-items: center;
-    }
-}
-
-@media (max-width: 40rem) {
-    .sidebar {
-        position: static;
-        width: 100%;
-        height: auto;
-        border-right: 0;
-        border-bottom: 1px solid var(--color-border);
-    }
-
-    .sidebar .sidebar-body {
-        height: auto;
-        overflow-y: visible;
-    }
-
-    .sidebar .sidebar-footer {
-        position: static;
-        width: 100%;
-        height: auto;
-        border-right: 0;
-    }
-
-    .main.edit {
-        margin-left: 0;
-    }
-}
-
-.description span {
-    min-width: 50px;
 }
 
 .status-page-description {
@@ -2168,13 +1923,6 @@ h1.title-flex .status-page-heading :deep(span) {
     white-space: normal;
 }
 
-.status-page-cropper {
-    position: absolute;
-    width: 0;
-    height: 0;
-    overflow: visible;
-}
-
 .logo-wrapper {
     display: flex;
     flex-shrink: 0;
@@ -2185,130 +1933,51 @@ h1.title-flex .status-page-heading :deep(span) {
     height: var(--status-logo-size, 3.75rem);
     line-height: 0;
 
-    &:hover {
-        .icon-upload {
-            transform: scale(1.2);
-        }
-    }
-
     &--preview-hidden {
-        opacity: 0.45;
-    }
-
-    .icon-upload {
-        transition: transform 200ms ease;
-        position: absolute;
-        bottom: 0.375rem;
-        font-size: 1.25rem;
-        left: -0.875rem;
-        background-color: var(--color-surface);
-        padding: 0.3125rem;
-        border-radius: var(--radius-md);
-        cursor: pointer;
-        box-shadow: var(--shadow-float);
-    }
-
-    /* Reset button placed at top-left of the logo */
-    .reset-top-left {
-        position: absolute;
-        top: 0;
-        left: 0;
-        z-index: 1;
-        transition:
-            transform 180ms ease,
-            box-shadow 180ms ease,
-            background-color 180ms ease;
-        font-size: 1.125rem;
-        width: 1.125rem;
-        height: 1.125rem;
-        padding: 0;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        border-radius: 50%;
-        background: var(--color-surface);
-        border: none;
-        box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2);
-        cursor: pointer;
-        transform-origin: center;
-
-        &:hover {
-            background-color: var(--color-surface-hover);
-            transform: scale(1.18);
-            box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
-        }
-
-        &:hover ~ .icon-upload {
-            transform: none !important;
-        }
-    }
-
-    .small-reset-btn {
-        transition:
-            transform 180ms ease,
-            box-shadow 180ms ease,
-            background-color 180ms ease;
-        font-size: 1.125rem;
-        width: 1.125rem;
-        height: 1.125rem;
-        padding: 0;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        border-radius: 50%;
-        background: transparent;
-        border: none;
-        cursor: pointer;
-
-        &:hover {
-            background-color: var(--color-surface-hover);
-            transform: scale(1.18);
-            box-shadow: 0 6px 18px rgba(0, 0, 0, 0.12);
-        }
+        opacity: 0.55;
     }
 }
 
-.incident {
-    .content {
-        font-size: 0.875em;
-        line-height: 1.5;
+.logo-upload {
+    border: 0;
+    padding: 0;
+    background: none;
+    cursor: pointer;
+}
 
-        &[contenteditable="true"] {
-            min-height: 3.75rem;
-        }
+.icon-upload {
+    position: absolute;
+    inset-inline-end: 0;
+    box-sizing: content-box;
+    bottom: 0;
+    font-size: 0.875rem;
+    padding: 0.25rem;
+    color: var(--color-text);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
+}
+
+.incident.status-notice {
+    background: var(--color-surface);
+    border-block-color: var(--color-border);
+    border-inline-end-color: var(--color-border);
+
+    .content {
+        color: var(--color-text);
     }
 
     .date {
-        font-size: 0.75em;
+        color: var(--color-text-muted);
+        opacity: 1;
     }
 }
 
-.domain-name-list {
-    li {
-        display: flex;
-        align-items: center;
-        padding: 0.625rem 0 0.625rem 0.625rem;
-
-        .domain-input {
-            flex-grow: 1;
-            background-color: transparent;
-            border: none;
-            color: var(--color-text);
-            outline: none;
-
-            &::placeholder {
-                color: var(--color-text-subtle);
-            }
-        }
-    }
-}
-
-
-
-.refresh-info {
-    color: var(--color-text-subtle);
-    font-size: 0.75em;
-    line-height: 1.45;
+.incident .date {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 0.875rem;
+    font-size: max(0.75em, 0.75rem);
 }
 
 .status-page-empty {
@@ -2362,7 +2031,7 @@ h1.title-flex .status-page-heading :deep(span) {
     padding: 0.625rem 1rem;
     background: var(--color-surface-subtle);
     color: var(--color-text-muted);
-    font-size: 0.8125em;
+    font-size: max(0.875em, 0.8125rem);
     font-weight: var(--weight-semibold);
     letter-spacing: -0.01em;
 }
@@ -2375,12 +2044,15 @@ h1.title-flex .status-page-heading :deep(span) {
     margin: 0;
     padding: 0.75rem 1rem 0.25rem;
     color: var(--color-text-subtle);
-    font-size: 0.75em;
+    font-size: max(0.75em, 0.75rem);
     font-weight: var(--weight-medium);
 }
 
 .load-more-controls {
     display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
     justify-content: center;
     padding: 0.75rem 1rem 1rem;
 }
