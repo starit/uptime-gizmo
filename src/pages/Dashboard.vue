@@ -2,10 +2,13 @@
     <div class="dashboard-shell" :class="{ 'has-rail': showMonitorRail, 'dashboard-shell--inventory': isInventoryPage }">
         <aside v-if="showMonitorRail" class="monitor-rail" :aria-label="$t('monitorInventory')">
             <div class="monitor-rail-action">
-                <span class="rail-title">{{ $t("monitorInventory") }}</span>
-                <router-link v-if="showAdd" to="/add" class="gizmo-native-button gizmo-native-button--primary">
+                <h2 class="rail-title">
+                    {{ $t("monitorInventory") }}
+                    <span v-if="$root.monitorListLoaded">{{ monitorCount }}</span>
+                </h2>
+                <router-link to="/list" class="rail-all">{{ $t("viewAllMonitors") }}</router-link>
+                <router-link v-if="showAdd" to="/add" class="rail-add" :aria-label="$t('Add New Monitor')" :title="$t('Add New Monitor')">
                     <font-awesome-icon icon="plus" />
-                    {{ $t("Add New Monitor") }}
                 </router-link>
             </div>
             <MonitorList :scrollbar="true" />
@@ -63,8 +66,11 @@ export default {
         isInventoryPage() {
             return this.$route.path === "/list";
         },
+        monitorCount() {
+            return Object.keys(this.$root.monitorList).length;
+        },
         showAdd() {
-            return this.$route.name !== "DashboardHome" || Object.keys(this.$root.monitorList).length > 0;
+            return this.$route.name !== "DashboardHome" || this.monitorCount > 0;
         },
         hasMonitorNavigation() {
             return !this.$root.isMobile && !this.isInventoryPage && !this.$route.path.startsWith("/settings")
@@ -98,9 +104,15 @@ export default {
 
     &.has-rail {
         display: grid;
-        grid-template-columns: clamp(20rem, 24vw, 23rem) minmax(0, 1fr);
-        gap: clamp(1rem, 1.6vw, 1.75rem);
-        width: min(100% - 2rem, 1580px);
+        grid-template-columns: 20rem minmax(0, 1fr);
+        width: 100%;
+
+        .workspace-canvas {
+            width: 100%;
+            max-width: 82rem;
+            margin-inline: auto;
+            padding: 1.375rem clamp(1.25rem, 2vw, 1.75rem);
+        }
     }
 }
 
@@ -110,15 +122,14 @@ export default {
 
 .monitor-rail {
     position: sticky;
-    top: calc(var(--app-header-height) + 1rem);
+    top: var(--app-header-height);
     align-self: start;
     display: flex;
     flex-direction: column;
-    min-height: 0;
-    max-height: calc(100dvh - var(--app-header-height) - 2rem);
+    min-width: 0;
+    height: calc(100dvh - var(--app-header-height));
     background: var(--color-surface);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-md);
+    border-inline-end: 1px solid var(--color-border);
 }
 
 .monitor-rail-action,
@@ -130,13 +141,50 @@ export default {
 }
 
 .monitor-rail-action {
-    padding: 0.875rem 1rem 0;
+    padding-top: 0.75rem;
+    padding-inline: 1.25rem 0.75rem;
+    gap: 0.25rem;
 }
 
 .rail-title {
-    color: var(--color-text);
-    font-weight: var(--weight-semibold);
+    min-width: 0;
+    margin: 0;
     font-size: 1.0625rem;
+
+    span {
+        margin-inline-start: 0.25rem;
+        font-size: var(--text-ui);
+        font-weight: var(--weight-normal);
+        font-variant-numeric: tabular-nums;
+        color: var(--color-text-muted);
+    }
+}
+
+.rail-all, .rail-add {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: var(--control-height);
+    border-radius: var(--radius-sm);
+    color: var(--color-interactive);
+    font-size: var(--text-ui);
+    font-weight: var(--weight-medium);
+    text-decoration: none;
+
+    &:hover {
+        background: var(--color-interactive-subtle);
+    }
+}
+
+.rail-all {
+    margin-inline-start: auto;
+    padding-inline: 0.375rem;
+    white-space: nowrap;
+}
+
+.rail-add {
+    width: var(--control-height);
+    flex: none;
 }
 
 .monitor-picker {

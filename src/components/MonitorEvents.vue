@@ -2,6 +2,7 @@
     <GizmoPanel class="event-panel" :class="{ 'has-monitor': $slots.monitor }" density="compact">
         <template #header><h2>{{ $t("recentEvents") }}</h2></template>
         <template #actions>
+            <span v-if="!loading && !failed && events.length" class="event-date">{{ events[0].date }}</span>
             <slot name="actions" :can-clear="!loading && !failed && total > 0" />
         </template>
 
@@ -12,24 +13,30 @@
         </div>
         <p v-else-if="!records.length" class="event-hint">{{ $t("No important events") }}</p>
         <GizmoTable v-else>
-            <thead>
+            <thead class="gizmo-visually-hidden">
                 <tr>
-                    <th>{{ $t("Status") }}</th>
-                    <th>
-                        <template v-if="$slots.monitor">{{ $t("Name") }} / </template>{{ $t("Message") }}
-                    </th>
-                    <th>{{ $t("DateTime") }}</th>
+                    <th scope="col">{{ $t("DateTime") }}</th>
+                    <th scope="col">{{ $t("Status") }}</th>
+                    <th v-if="$slots.monitor" scope="col">{{ $t("Name") }}</th>
+                    <th scope="col">{{ $t("Message") }}</th>
                 </tr>
             </thead>
             <tbody>
-                <tr v-for="beat in records" :key="beat.id ?? beat.monitorID + '-' + beat.time">
-                    <td><Status :status="beat.status" /></td>
-                    <td class="event-content">
-                        <slot name="monitor" :beat="beat" />
-                        <HeartbeatMessage class="heartbeat-msg" :message="beat.msg" />
-                    </td>
-                    <td class="event-time"><Datetime :value="beat.time" /></td>
-                </tr>
+                <template v-for="({ beat, date, time, timestamp }, index) in events" :key="beat.id ?? beat.monitorID + '-' + beat.time">
+                    <tr v-if="index && events[index - 1].date !== date" class="event-day">
+                        <th :colspan="$slots.monitor ? 4 : 3" class="event-date">{{ date }}</th>
+                    </tr>
+                    <tr class="event-row">
+                        <td class="event-time">
+                            <time :title="timestamp" :aria-label="timestamp">{{ time }}</time>
+                        </td>
+                        <td class="event-status"><Status :status="beat.status" variant="inline" /></td>
+                        <td v-if="$slots.monitor" class="event-content">
+                            <slot name="monitor" :beat="beat" />
+                        </td>
+                        <td class="event-message"><HeartbeatMessage class="heartbeat-msg" :message="beat.msg" /></td>
+                    </tr>
+                </template>
             </tbody>
         </GizmoTable>
         <template v-if="total > perPage" #footer>
@@ -47,7 +54,6 @@
 <script>
 import Pagination from "v-pagination-3";
 import { REQUEST_TIMEOUT_MS } from "../socket-requests.ts";
-import Datetime from "./Datetime.vue";
 import HeartbeatMessage from "./HeartbeatMessage.vue";
 import Status from "./Status.vue";
 import GizmoButton from "./gizmo/GizmoButton.vue";
@@ -55,7 +61,7 @@ import GizmoPanel from "./gizmo/GizmoPanel.vue";
 import GizmoTable from "./gizmo/GizmoTable.vue";
 
 export default {
-    components: { Datetime, GizmoButton, GizmoPanel, GizmoTable, HeartbeatMessage, Pagination, Status },
+    components: { GizmoButton, GizmoPanel, GizmoTable, HeartbeatMessage, Pagination, Status },
     props: {
         // The dashboard requests the same feed across all monitors.
         monitorId: { type: Number, default: null },
@@ -71,6 +77,15 @@ export default {
             failed: false,
             requestId: 0,
         };
+    },
+    computed: {
+        events() {
+            return this.records.map((beat) => {
+                const date = this.$root.date(beat.time);
+                const time = this.$root.time(beat.time);
+                return { beat, date, time, timestamp: date + " " + time };
+            });
+        },
     },
     watch: {
         monitorId: "reload",
@@ -140,29 +155,62 @@ export default {
 .event-panel {
     container-type: inline-size;
 
-    h2 {
-        margin: 0;
+    h2 { margin: 0; }
+
+    :deep(.gizmo-panel__header) {
+        padding: 0.4375rem var(--feed-inset, 1.125rem);
+        min-height: 3.5rem;
     }
 
-    :deep(.gizmo-panel__header) { padding: 0.5rem 1rem; }
+    :deep(.gizmo-panel__actions) {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+    }
+
     :deep(.gizmo-panel__body) { padding: 0; }
     :deep(.gizmo-panel__footer) { justify-content: center; }
-    :deep(.gizmo-table) { table-layout: fixed; }
 
-    th:first-child { width: var(--event-status-width, 9rem); }
-    th:last-child { width: 12rem; }
+    :deep(.gizmo-table),
+    tbody { display: block; }
 
-    th:last-child,
-    .event-time { text-align: end; }
-
-    th,
     td {
         min-width: 0;
-        padding-inline: 1rem;
+        padding: 0;
+        border: 0;
         overflow-wrap: anywhere;
     }
 
-    tr:last-child td { border-bottom: 0; }
+    tr + tr { border-top: 1px solid var(--color-border); }
+}
+
+.event-row {
+    --time-width: 3.625rem;
+    --lead: var(--feed-lead, 11rem);
+    --gap: 0.625rem;
+    --state-width: calc(var(--lead) - var(--time-width) - 2 * var(--gap));
+
+    display: grid;
+    align-items: center;
+    grid-template-columns: var(--time-width) var(--state-width) minmax(0, 1fr);
+    column-gap: var(--gap);
+    padding: 0.5rem var(--feed-inset, 1.125rem);
+    min-height: 2.875rem;
+}
+
+.has-monitor .event-row {
+    grid-template-columns: var(--time-width) var(--state-width) minmax(0, 1.3fr) minmax(0, 1fr);
+}
+
+.event-day {
+    display: block;
+    background: var(--color-surface-subtle);
+
+    th {
+        display: block;
+        padding: 0.375rem var(--feed-inset, 1.125rem);
+        border: 0;
+    }
 }
 
 .event-hint {
@@ -175,54 +223,51 @@ export default {
     color: var(--color-text-muted);
 }
 
+.event-date,
 .event-time {
     font-variant-numeric: tabular-nums;
     font-size: var(--text-meta);
     line-height: var(--line-meta);
-}
-
-.event-time,
-.heartbeat-msg {
     color: var(--color-text-muted);
 }
 
-.has-monitor .heartbeat-msg {
-    margin-top: 0.125rem;
+.heartbeat-msg {
     font-size: var(--text-ui);
     line-height: var(--line-ui);
+    color: var(--color-text-muted);
 }
 
-@container (max-width: 38rem) {
-    .event-panel {
-        :deep(.gizmo-table),
-        tbody { display: block; }
-
-        thead { display: none; }
-
-        tbody tr {
-            display: grid;
-            grid-template-columns: auto minmax(0, 1fr);
-            align-items: center;
-            gap: 0.25rem 0.625rem;
-            padding: 0.625rem 0.75rem;
-            border-bottom: 1px solid var(--color-border);
-        }
-
-        td {
-            padding: 0;
-            border: 0;
-        }
-
-        .event-time {
-            grid-column: 2;
-            grid-row: 1;
-        }
-
-        .event-content { grid-column: 1 / -1; }
+@container (max-width: 42rem) {
+    .event-panel :deep(.gizmo-panel__header) {
+        padding-inline: 0.75rem;
+        gap: 0.5rem;
     }
+
+    .event-row,
+    .has-monitor .event-row {
+        grid-template-columns: var(--time-width) var(--state-width) minmax(0, 1fr);
+        gap: 0.125rem var(--gap);
+        padding-inline: 0.75rem;
+        align-content: center;
+    }
+
+    .has-monitor .event-message { grid-column: 3; }
+
+    .heartbeat-msg {
+        font-size: var(--text-meta);
+        line-height: var(--line-meta);
+    }
+
+    .event-row:lang(zh) { --lead: 8.5rem; }
 }
 
-@container (max-width: 26rem) {
-    .event-panel :deep(.gizmo-panel__header) { padding-inline: 0.75rem; }
+@container (max-width: 22rem) {
+    .event-row,
+    .has-monitor .event-row {
+        grid-template-columns: auto minmax(0, 1fr);
+    }
+
+    .event-row .event-content,
+    .event-row .event-message { grid-column: 1 / -1; }
 }
 </style>

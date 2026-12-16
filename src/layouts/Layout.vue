@@ -23,6 +23,21 @@
                 <InstanceBadge v-if="instanceLabel" :label="instanceLabel" :tone="$root.info.instanceLabelTone" />
             </div>
 
+            <nav v-if="$root.loggedIn && !$root.isMobile" class="app-nav">
+                <router-link to="/dashboard" class="app-nav-link" :class="{ active: onDashboard }" :title="$t('Dashboard')">
+                    <font-awesome-icon class="app-nav-icon" icon="tachometer-alt" />
+                    <span>{{ $t("Dashboard") }}</span>
+                </router-link>
+                <router-link to="/list" class="app-nav-link" :class="{ active: onMonitors }" :title="$t('monitorInventory')">
+                    <font-awesome-icon class="app-nav-icon" icon="list" />
+                    <span>{{ $t("monitorInventory") }}</span>
+                </router-link>
+                <router-link to="/manage-status-page" class="app-nav-link" :class="{ active: onStatusPages }" :title="$t('Status Pages')">
+                    <font-awesome-icon class="app-nav-icon" icon="stream" />
+                    <span>{{ $t("Status Pages") }}</span>
+                </router-link>
+            </nav>
+
             <a
                 v-if="!$root.isMobile && hasNewVersion"
                 target="_blank"
@@ -33,25 +48,7 @@
                 {{ $t("New Update") }}
             </a>
 
-            <ul v-if="$root.loggedIn" class="app-nav">
-                <li v-if="!$root.isMobile" class="app-nav-item">
-                    <router-link to="/dashboard" class="app-nav-link" :class="{ active: onDashboard }" :title="$t('Dashboard')">
-                        <font-awesome-icon icon="tachometer-alt" />
-                        <span>{{ $t("Dashboard") }}</span>
-                    </router-link>
-                </li>
-                <li v-if="!$root.isMobile" class="app-nav-item">
-                    <router-link to="/list" class="app-nav-link" :class="{ active: onMonitors }" :title="$t('monitorInventory')">
-                        <font-awesome-icon icon="list" />
-                        <span>{{ $t("monitorInventory") }}</span>
-                    </router-link>
-                </li>
-                <li v-if="!$root.isMobile" class="app-nav-item">
-                    <router-link to="/manage-status-page" class="app-nav-link" :class="{ active: onStatusPages }" :title="$t('Status Pages')">
-                        <font-awesome-icon icon="stream" />
-                        <span>{{ $t("Status Pages") }}</span>
-                    </router-link>
-                </li>
+            <ul v-if="$root.loggedIn" class="app-tools">
                 <li class="app-nav-item">
                     <GizmoMenu align="end">
                         <template #trigger>
@@ -343,7 +340,8 @@ export default {
     display: flex;
     align-items: center;
     height: var(--app-header-height);
-    padding-inline: clamp(0.75rem, 2vw, 2rem);
+    padding-inline: clamp(0.75rem, 1.75vw, 1.5rem);
+    column-gap: 1rem;
     background: var(--color-surface);
     border-bottom: 1px solid var(--color-border);
 }
@@ -359,7 +357,6 @@ export default {
     align-items: center;
     gap: 0.75rem;
     min-width: 0;
-    margin-right: auto;
 }
 
 .app-brand {
@@ -377,19 +374,33 @@ export default {
 }
 
 .app-header-update {
-    margin-right: 0.75rem;
+    flex-shrink: 0;
+    margin-inline-start: auto;
     white-space: nowrap;
 }
 
-.app-nav {
+.app-nav,
+.app-tools {
     display: flex;
     align-items: center;
     height: 100%;
-    gap: 0.35rem;
+    gap: 0.5rem;
+}
+
+.app-nav {
+    flex-shrink: 0;
+    max-width: 48vw;
+    margin-inline-start: 0.5rem;
+}
+
+.app-tools {
     padding: 0;
     margin: 0;
+    margin-inline-start: auto;
     list-style: none;
 }
+
+.app-header-update + .app-tools { margin-inline-start: 0; }
 
 .app-nav-item {
     display: flex;
@@ -415,13 +426,17 @@ export default {
     height: 100%;
     min-width: 2.5rem;
     justify-content: center;
-    padding: 2px 0.75rem 0;
-    border-bottom: 2px solid transparent;
+    padding: 3px 0.875rem 0;
+    border-bottom: 3px solid transparent;
     font-size: var(--text-name);
-    white-space: nowrap;
+    line-height: 1.3;
+    text-align: center;
+    overflow-wrap: anywhere;
     color: var(--color-text-muted);
     font-weight: var(--weight-medium);
     text-decoration: none;
+
+    .app-nav-icon { display: none; }
 
     &:hover {
         background-color: var(--color-interactive-subtle);
@@ -444,6 +459,10 @@ export default {
 .app-main {
     min-height: calc(100vh - var(--app-header-height));
     padding: 1rem 0 calc(1rem + var(--app-bottom-height, 0px));
+
+    &:has(> .dashboard-shell.has-rail) {
+        padding-block: 0;
+    }
 }
 
 .lost-connection {
@@ -570,18 +589,29 @@ export default {
 }
 
 @media (max-width: 1023px) {
+    .app-header { column-gap: 0.5rem; }
+
+    .app-nav {
+        gap: 0;
+        margin-inline-start: 0;
+    }
+
     .app-nav-link {
         gap: 0.375rem;
         padding-inline: 0.5rem;
         font-size: 0.875rem;
     }
 
-    .app-header:has(.instance-badge, .app-header-update) .app-nav-link span {
-        position: absolute;
-        width: 1px;
-        height: 1px;
-        overflow: hidden;
-        clip-path: inset(50%);
+    .app-header:has(.instance-badge, .app-header-update) .app-nav-link {
+        .app-nav-icon { display: block; }
+
+        span {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            overflow: hidden;
+            clip-path: inset(50%);
+        }
     }
 }
 

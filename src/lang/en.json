@@ -1927,6 +1927,7 @@
     "llmCostTitle": "Every check spends tokens.",
     "llmCostHelp": "One completion request every {0} seconds, all day. Against a metered endpoint, prefer an interval measured in minutes.",
     "monitorInventory": "Monitors",
+    "viewAllMonitors": "View all",
     "monitorInventoryEmpty": "No monitors match these filters.",
     "monitorInventoryLastCheck": "Last Check",
     "monitorInventoryTypeFilter": "Type",

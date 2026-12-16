@@ -40,9 +40,8 @@
                         put the least changeable number where the eye lands.
                     -->
                     <div class="monitor-row__identity small-padding tw-flex tw-gap-2 tw-items-center">
-                        <span class="monitor-row__state" :class="`monitor-row__state--${stateTone}`" :title="stateLabel">
-                            <span class="tw-sr-only">{{ stateLabel }}</span>
-                        </span>
+                        <GizmoStatusBadge v-if="!monitor.active" tone="unknown" icon="pause" variant="icon" :text="$t('pauseDashboardHome')" />
+                        <Status v-else variant="icon" :status="$root.lastHeartbeatList[monitor.id]?.status ?? -1" />
                         <div class="tw-flex tw-items-center tw-gap-2 tw-flex-1" style="min-width: 0">
                             <div class="tw-flex-1" style="min-width: 0">
                                 <div class="monitor-row__name" :title="monitor.name">{{ monitor.name }}</div>
@@ -95,6 +94,8 @@
 
 <script>
 import HeartbeatBar from "../components/HeartbeatBar.vue";
+import GizmoStatusBadge from "./gizmo/GizmoStatusBadge.vue";
+import Status from "./Status.vue";
 import Tag from "../components/Tag.vue";
 import Uptime from "../components/Uptime.vue";
 import { getMonitorRelativeURL } from "../util.ts";
@@ -103,6 +104,8 @@ export default {
     name: "MonitorListItem",
     components: {
         Uptime,
+        GizmoStatusBadge,
+        Status,
         HeartbeatBar,
         Tag,
     },
@@ -180,33 +183,6 @@ export default {
                 marginInlineStart: `${16 * Math.min(this.depth, 3)}px`,
             };
         },
-        /**
-         * The state to show at the start of the row.
-         * @returns {string} a tone name matching the status tokens
-         */
-        stateTone() {
-            if (!this.monitor.active) {
-                return "paused";
-            }
-            const beat = this.$root.lastHeartbeatList?.[this.monitor.id];
-            return { 0: "down", 1: "up", 2: "pending", 3: "maintenance" }[beat?.status] ?? "unknown";
-        },
-
-        /**
-         * The same state in words, for anyone not reading the colour.
-         * @returns {string} translated status name
-         */
-        stateLabel() {
-            return {
-                up: this.$t("Up"),
-                down: this.$t("Down"),
-                pending: this.$t("Pending"),
-                maintenance: this.$t("statusMaintenance"),
-                paused: this.$t("pauseDashboardHome"),
-                unknown: this.$t("Unknown"),
-            }[this.stateTone];
-        },
-
         monitorStyle() {
             return {
                 "monitor-row--split": this.$root.userHeartbeatBar === "normal",
@@ -384,9 +360,10 @@ export default {
 
     .monitor-row__metrics {
         display: grid;
-        grid-template-columns: minmax(0, 1fr) auto;
+        grid-template-columns: minmax(0, 1fr) 3rem;
         align-items: center;
-        flex: 1 0 min(7.5rem, 100%);
+        flex: 0 0 min(7.25rem, 100%);
+        margin-inline-start: auto;
         gap: 0.5rem;
         min-width: 0;
     }
@@ -414,33 +391,16 @@ export default {
     font-size: var(--text-meta);
     font-variant-numeric: tabular-nums;
     text-align: end;
-
 }
 
-/* Current state, before the name: the first thing a monitoring list should say. */
-.monitor-row__state {
+.monitor-row__identity :deep(.gizmo-status) {
     flex: none;
-    width: 0.5rem;
-    height: 0.5rem;
-    border-radius: 50%;
-    background: var(--color-border-strong);
-}
-
-.monitor-row__state--up { background: var(--status-up); }
-.monitor-row__state--down { background: var(--status-down); }
-.monitor-row__state--pending { background: var(--status-degraded); }
-.monitor-row__state--maintenance { background: var(--status-maintenance); }
-.monitor-row__state--unknown { background: var(--status-unknown); }
-
-.monitor-row__state--paused {
-    background: transparent;
-    box-shadow: inset 0 0 0 2px var(--color-border-strong);
+    font-size: var(--text-ui);
 }
 
 .monitor-row__identity,
 .monitor-row__heartbeat { min-width: 0; }
 .monitor-row--bottom { margin-top: 0.375rem; }
-
 
 .tags {
     margin-top: 0.15rem;
@@ -505,7 +465,9 @@ export default {
         flex: 1;
         min-width: 0;
         margin-block: 0.125rem;
-        padding: 0.625rem 0.5rem;
+        min-height: 2.875rem;
+        padding: 0.375rem 0.625rem;
+        align-content: center;
         font-size: 0.9375rem;
         container-type: inline-size;
         color: var(--color-text);
@@ -532,7 +494,6 @@ export default {
 }
 
 .bottom-style {
-    margin-left: -0.625rem;
-    margin-top: 0.375rem;
+    margin-inline-start: 1.375rem;
 }
 </style>

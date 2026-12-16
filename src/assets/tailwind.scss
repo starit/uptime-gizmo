@@ -131,6 +131,15 @@
         }
     }
 
+    .gizmo-status.gizmo-status--plain {
+        padding: 0;
+        border: 0;
+        background: transparent;
+        font-size: var(--text-meta);
+        line-height: var(--line-meta);
+        text-align: start;
+    }
+
     .gizmo-inline-badge {
         background: var(--color-interactive-subtle);
         color: var(--color-interactive);

@@ -59,17 +59,19 @@
                                     <router-link :to="'/dashboard/' + monitor.id" :title="monitor.name">
                                         {{ monitor.name }}
                                     </router-link>
-                                    <span v-if="monitor.parent">{{ getGroupName(monitor.id) }}</span>
+                                    <span v-if="monitor.parent" :title="getGroupName(monitor.id)">{{ getGroupName(monitor.id) }}</span>
                                 </div>
                                 <HeartbeatMessage class="issue-message" :message="beat.msg" />
                             </div>
-                            <HeartbeatBar
-                                v-if="$root.userHeartbeatBar !== 'none'"
-                                class="issue-history"
-                                size="small"
-                                :monitor-id="monitor.id"
-                            />
-                            <time :title="$root.datetime(beat.time)">{{ $root.time(beat.time) }}</time>
+                            <div class="issue-check">
+                                <HeartbeatBar
+                                    v-if="$root.userHeartbeatBar !== 'none'"
+                                    class="issue-history"
+                                    size="small"
+                                    :monitor-id="monitor.id"
+                                />
+                                <time :title="$root.datetime(beat.time)">{{ $root.time(beat.time) }}</time>
+                            </div>
                         </li>
                     </ul>
                     <template v-if="issues.length > issueLimit" #footer>
@@ -81,13 +83,14 @@
 
                 <MonitorEvents ref="events">
                     <template #actions="{ canClear }">
-                        <GizmoButton
-                            variant="secondary"
+                        <GizmoIconButton
+                            :label="$t('Clear All Events')"
+                            :title="$t('Clear All Events')"
                             :disabled="clearingAllEvents || !canClear"
                             @click="clearAllEventsDialog"
                         >
-                            {{ $t("Clear All Events") }}
-                        </GizmoButton>
+                            <font-awesome-icon icon="trash" />
+                        </GizmoIconButton>
                     </template>
                     <template #monitor="{ beat }">
                         <div class="monitor-identity">
@@ -126,6 +129,7 @@ import HeartbeatMessage from "../components/HeartbeatMessage.vue";
 import Status from "../components/Status.vue";
 import MonitorEvents from "../components/MonitorEvents.vue";
 import GizmoButton from "../components/gizmo/GizmoButton.vue";
+import GizmoIconButton from "../components/gizmo/GizmoIconButton.vue";
 import GizmoPanel from "../components/gizmo/GizmoPanel.vue";
 import Confirm from "../components/Confirm.vue";
 import InstanceGuide from "../components/InstanceGuide.vue";
@@ -136,6 +140,7 @@ export default {
         HeartbeatBar,
         HeartbeatMessage,
         GizmoButton,
+        GizmoIconButton,
         GizmoPanel,
         Status,
         Confirm,
@@ -243,16 +248,22 @@ export default {
 
 <style lang="scss" scoped>
 .dashboard-overview {
-    --event-status-width: 9rem;
+    /* The first name lines up after the badge or the event time and state. */
+    --feed-lead: 11rem;
+    --feed-gap: 0.875rem;
+    --feed-inset: 1.125rem;
 
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: 1.125rem;
+    gap: 1.25rem;
     container-type: inline-size;
+
+    &:lang(zh) { --feed-lead: 8.5rem; }
 }
 
 .dashboard-overview-header {
     display: flex;
+    margin-bottom: -0.25rem;
     flex-wrap: wrap;
     align-items: baseline;
     justify-content: space-between;
@@ -428,7 +439,7 @@ export default {
     }
 
     :deep(.gizmo-panel__header) {
-        padding: 0.5rem 1rem;
+        padding: 0.5rem var(--feed-inset);
         min-height: 3.5rem;
     }
 
@@ -453,14 +464,14 @@ export default {
 .issue-row {
     display: grid;
     align-items: center;
-    grid-template-columns: calc(var(--event-status-width) - 1rem) minmax(0, 1fr) 4.5rem;
-    gap: 1rem;
-    padding: 0.625rem 1rem;
-    min-height: 3.75rem;
-    font-size: 0.875rem;
+    grid-template-columns: calc(var(--feed-lead) - var(--feed-gap)) minmax(0, 1fr) auto;
+    gap: var(--feed-gap);
+    padding: 0.5625rem var(--feed-inset);
+    min-height: 4rem;
+    font-size: var(--text-ui);
 
     &.has-history {
-        grid-template-columns: calc(var(--event-status-width) - 1rem) minmax(0, 1fr) minmax(5rem, 16%) 4.5rem;
+        grid-template-columns: calc(var(--feed-lead) - var(--feed-gap)) minmax(0, 1fr) clamp(10rem, 24%, 16rem);
     }
 
     & + & {
@@ -473,9 +484,25 @@ export default {
 
     :deep(.gizmo-status) {
         justify-self: start;
+        font-size: var(--text-meta);
     }
+}
+
+.issue-content {
+    display: grid;
+    align-items: center;
+    grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+    gap: var(--feed-gap);
+}
+
+.issue-check {
+    display: grid;
+    align-items: center;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--feed-gap);
 
     time {
+        grid-column: 2;
         text-align: end;
         font-variant-numeric: tabular-nums;
         color: var(--color-text-muted);
@@ -484,8 +511,14 @@ export default {
     }
 }
 
+.issue-content .monitor-identity {
+    flex-direction: column;
+    align-items: flex-start;
+}
+
 .monitor-identity {
     display: flex;
+    min-width: 0;
     flex-wrap: wrap;
     align-items: baseline;
     gap: 0.125rem 0.625rem;
@@ -525,7 +558,6 @@ export default {
 }
 
 .issue-message {
-    margin-top: 0.125rem;
     font-size: var(--text-ui);
     line-height: var(--line-ui);
     color: var(--color-text-muted);
@@ -557,30 +589,52 @@ export default {
     .dashboard-overview-header h1 { font-size: 1.25rem; }
 }
 
-@container (max-width: 38rem) {
+@container (max-width: 42rem) {
     .issue-row,
     .issue-row.has-history {
-        grid-template-columns: auto minmax(0, 1fr) auto;
-        gap: 0.125rem 0.75rem;
+        grid-template-columns: 5rem minmax(0, 1fr) 4.25rem;
+        column-gap: 0.5rem;
         padding: 0.5rem 0.75rem;
-
-        time {
-            grid-column: 3;
-            grid-row: 1;
-        }
+        align-items: start;
     }
 
-    .issue-content { grid-column: 1 / -1; }
+    .issue-content,
+    .issue-check {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 0.125rem;
+    }
 
-    /* Leave three lines for the name. Long errors open in the message dialog. */
-    .issue-message { --message-lines: 2; }
+    .issue-check time { grid-column: 1; }
+    .issue-row :deep(.gizmo-status) { font-size: 0.75rem; }
 
-    .issue-history {
-        grid-column: 2;
-        grid-row: 1;
-        width: 100%;
-        max-width: 9rem;
-        justify-self: end;
+    .issue-content .monitor-identity {
+        flex-direction: row;
+        align-items: baseline;
+    }
+
+    .issue-message {
+        --message-lines: 2;
+        font-size: var(--text-meta);
+        line-height: var(--line-meta);
+    }
+}
+
+@container (min-width: 22.01rem) and (max-width: 42rem) {
+    .monitor-identity > :first-child { -webkit-line-clamp: 4; }
+
+    /* Share the width of the longest translated status across rows. */
+    @supports (grid-template-columns: subgrid) {
+        .overview-panel ul {
+            display: grid;
+            grid-template-columns: fit-content(7.25rem) minmax(0, 1fr) 5rem;
+            column-gap: 0.5rem;
+        }
+
+        .issue-row,
+        .issue-row.has-history {
+            grid-column: 1 / -1;
+            grid-template-columns: subgrid;
+        }
     }
 }
 
@@ -588,13 +642,28 @@ export default {
     .stat-link { padding-inline: 0.25rem; }
     .stat-label { gap: 0.1875rem; }
 
-    .issue-row,
-    .issue-row.has-history {
-        column-gap: 0.375rem;
-    }
-
     .dashboard-overview :deep(.gizmo-panel__header) {
         padding-inline: 0.75rem;
     }
+}
+
+@container (max-width: 22rem) {
+    .issue-row,
+    .issue-row.has-history {
+        grid-template-columns: auto minmax(0, 1fr);
+        align-items: center;
+        gap: 0.25rem 0.5rem;
+        padding-block: 0.375rem;
+    }
+
+    .issue-content { grid-column: 1 / -1; }
+
+    .issue-check {
+        grid-area: 1 / 2;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 0.5rem;
+    }
+
+    .issue-check time { grid-column: 2; }
 }
 </style>

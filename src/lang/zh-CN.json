@@ -2022,6 +2022,7 @@
     "apiDocsLink": "查看 API 文档",
     "Saving...": "保存中…",
     "monitorInventory": "监控项",
+    "viewAllMonitors": "查看全部",
     "monitorInventoryEmpty": "没有符合筛选条件的监控项。",
     "monitorInventoryLastCheck": "最近检查",
     "monitorInventoryTypeFilter": "类型",

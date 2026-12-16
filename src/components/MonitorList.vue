@@ -3,14 +3,15 @@
         <div class="list-header">
             <div class="filter-row">
                 <div class="search-wrapper">
+                    <font-awesome-icon class="search-hint" icon="search" />
                     <button v-if="searchText" type="button" class="search-icon" :aria-label="$t('monitorInventoryClearSearch')" @click="clearSearchText">
                         <font-awesome-icon icon="times" />
                     </button>
-                    <font-awesome-icon v-else class="search-hint" icon="search" />
                     <form @submit.prevent>
                         <input
                             v-model="searchText"
                             class="gizmo-native-control search-input"
+                            :class="{ 'has-query': searchText }"
                             :placeholder="$t('Search...')"
                             :aria-label="$t('Search monitored sites')"
                             autocomplete="off"
@@ -18,25 +19,36 @@
                     </form>
                 </div>
 
-                <div class="filters-group">
-                    <label class="select-all">
-                        <input
-                            v-model="selectAll"
-                            class="gizmo-native-check__input"
-                            type="checkbox"
-                            :disabled="!sortedMonitorList.length && !selectMode"
-                            :aria-label="selectAll ? $t('deselectAllMonitorsAria') : $t('selectAllMonitorsAria')"
-                        />
-                    </label>
-
-                    <MonitorListFilter
-                        :filterState="filterState"
-                        :allCollapsed="allGroupsCollapsed"
-                        :hasGroups="!filtersActive && groupMonitors.length >= 2"
-                        @update-filter="updateFilter"
-                        @toggle-collapse-all="toggleCollapseAll"
+                <GizmoIconButton
+                    class="toggle-filters"
+                    :class="{ active: filterCount }"
+                    :label="filterCount ? $t('monitorFilters') + ' (' + filterCount + ')' : $t('monitorFilters')"
+                    :title="$t('monitorFilters')"
+                    :aria-expanded="filtersOpen"
+                    @click="filtersOpen = !filtersOpen"
+                >
+                    <font-awesome-icon icon="filter" />
+                    <span v-if="filterCount" class="filter-count">{{ filterCount }}</span>
+                </GizmoIconButton>
+                <label class="select-all" :title="selectAll ? $t('deselectAllMonitorsAria') : $t('selectAllMonitorsAria')">
+                    <input
+                        v-model="selectAll"
+                        class="gizmo-native-check__input"
+                        type="checkbox"
+                        :disabled="!sortedMonitorList.length && !selectMode"
+                        :aria-label="selectAll ? $t('deselectAllMonitorsAria') : $t('selectAllMonitorsAria')"
                     />
-                </div>
+                </label>
+            </div>
+
+            <div v-show="filtersOpen" class="filters-group">
+                <MonitorListFilter
+                    :filterState="filterState"
+                    :allCollapsed="allGroupsCollapsed"
+                    :hasGroups="!filtersActive && groupMonitors.length >= 2"
+                    @update-filter="updateFilter"
+                    @toggle-collapse-all="toggleCollapseAll"
+                />
             </div>
 
             <div v-if="selectMode" class="selection-row">
@@ -117,12 +129,14 @@
 import Confirm from "../components/Confirm.vue";
 import MonitorListItem from "../components/MonitorListItem.vue";
 import MonitorListFilter from "./MonitorListFilter.vue";
+import GizmoIconButton from "./gizmo/GizmoIconButton.vue";
 import GizmoMenu from "./gizmo/GizmoMenu.vue";
 import GizmoMenuItem from "./gizmo/GizmoMenuItem.vue";
 import { getMonitorRelativeURL } from "../util.ts";
 
 export default {
     components: {
+        GizmoIconButton,
         GizmoMenu,
         GizmoMenuItem,
         Confirm,
@@ -138,6 +152,7 @@ export default {
     data() {
         return {
             searchText: "",
+            filtersOpen: false,
             selectMode: false,
             selectedMonitors: {},
             bulkActionInProgress: false,
@@ -182,17 +197,16 @@ export default {
             return Object.keys(this.selectedMonitors).length;
         },
 
+        filterCount() {
+            return Object.values(this.filterState).reduce((count, values) => count + (values?.length || 0), 0);
+        },
+
         /**
          * Determines if any filters are active.
          * @returns {boolean} True if any filter is active, false otherwise.
          */
         filtersActive() {
-            return (
-                this.filterState.status != null ||
-                this.filterState.active != null ||
-                this.filterState.tags != null ||
-                this.searchText !== ""
-            );
+            return this.filterCount > 0 || this.searchText !== "";
         },
 
         /**
@@ -529,9 +543,8 @@ export default {
 
 .list-header {
     flex: 0 0 auto;
-    padding: 0.75rem;
-    border-bottom: 1px solid var(--color-border);
-    border-radius: var(--radius-md) var(--radius-md) 0 0;
+    padding-block: 0.5rem;
+    padding-inline: 1.25rem 0.75rem;
     display: flex;
     flex-direction: column;
     gap: 0.625rem;
@@ -539,8 +552,8 @@ export default {
 
 .filter-row {
     display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
+    align-items: center;
+    gap: 0.125rem;
     width: 100%;
 
     .select-all {
@@ -550,6 +563,29 @@ export default {
         min-height: 2.5rem;
         cursor: pointer;
     }
+}
+
+.toggle-filters {
+    position: relative;
+    color: var(--color-text-muted);
+
+    &.active,
+    &[aria-expanded="true"] {
+        background: var(--color-interactive-subtle);
+        color: var(--color-interactive);
+    }
+}
+
+.filter-count {
+    position: absolute;
+    inset-inline-end: 0;
+    top: 0;
+    padding-inline: 0.25rem;
+    font-size: 0.75rem;
+    line-height: 1rem;
+    color: var(--color-text);
+    background: var(--color-surface-subtle);
+    border-radius: var(--radius-sm);
 }
 
 .filters-group {
@@ -578,13 +614,15 @@ export default {
 }
 
 .selected-count {
-    white-space: nowrap;
-    font-size: 0.9em;
+    font-size: var(--text-meta);
+    overflow-wrap: anywhere;
     color: var(--color-interactive);
 }
 
 .search-wrapper {
     position: relative;
+    flex: 1;
+    min-width: 0;
 }
 
 .search-icon,
@@ -604,14 +642,20 @@ export default {
 }
 
 .search-hint {
-    inset-inline-end: 0.875rem;
+    inset-inline-start: 0.75rem;
     top: 0.8125rem;
     font-size: 0.875rem;
     pointer-events: none;
 }
 
 .search-input {
-    padding-inline-end: 2.5rem;
+    padding-inline-start: 2.25rem;
+    background: var(--color-surface-subtle);
+    border-color: var(--color-border);
+
+    &.has-query { padding-inline-end: 2.5rem; }
+
+    &:focus { background: var(--color-surface); }
 }
 
 .monitor-list {

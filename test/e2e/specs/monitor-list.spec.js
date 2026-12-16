@@ -29,6 +29,36 @@ test.describe("Monitor list rail", () => {
         await restoreSqliteSnapshot(page);
     });
 
+    test("rail filters remain active when folded and keep the full inventory reachable", async ({ page }) => {
+        await page.setViewportSize({ width: 1280, height: 720 });
+        await page.goto("./add");
+        await login(page);
+        await createMonitor(page, { name: "华东 · API Gateway", type: "group" });
+        const rail = page.locator(".monitor-rail");
+        const filters = rail.getByRole("button", { name: "Filters" });
+        const status = rail.locator(".filter-dropdown-status").first();
+        await expect(rail.getByRole("link", { name: "Add New Monitor" })).toHaveAttribute("href", "/add");
+        await expect(filters).toHaveAttribute("aria-expanded", "false");
+        await filters.press("Enter");
+        await status.press("Enter");
+        const paused = page.getByRole("dialog").getByRole("button", { name: /^Paused/ });
+        await paused.press("Space");
+        await page.keyboard.press("Escape");
+        await expect(status).toBeFocused();
+        await filters.press("Space");
+        await expect(status).toBeHidden();
+        await expect(filters).toHaveText("1");
+        await expect(rail.getByRole("status")).toHaveText("No monitors match these filters.");
+        await filters.click();
+        await status.click();
+        await expect(paused).toHaveAttribute("aria-pressed", "true");
+        await paused.click();
+        await page.keyboard.press("Escape");
+        await expect(rail.getByRole("link", { name: /API Gateway/ })).toBeVisible();
+        await rail.getByRole("link", { name: "View all" }).click();
+        await expect(page).toHaveURL(/\/list$/);
+    });
+
     test("expanded last group members can be scrolled into view", async ({ page }, testInfo) => {
         await page.setViewportSize({ width: 1280, height: 520 });
         await page.goto("./add");

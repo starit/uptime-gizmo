@@ -79,12 +79,22 @@ test.describe("Monitor workspace", () => {
             await expectReadable(event.locator(".message-text"), message);
         }
 
-        // Keep the same reading edge when the stacked feed becomes a table.
+        // Column labels remain accessible when the timeline stacks on phones.
         for (const width of [ 320, 1280 ]) {
             await page.setViewportSize({ width, height: 800 });
             const issue = page.locator(".issue-row .monitor-identity").first();
             const event = page.locator(".event-panel .monitor-identity").first();
-            await expect(page.locator(".event-panel thead")).toBeVisible({ visible: width >= 768 });
+            const feed = page.locator(".event-panel");
+            await expect(feed.getByRole("columnheader")).toHaveCount(4);
+            const time = feed.locator(".event-time time").first();
+            const day = await feed.locator("header .event-date").innerText();
+            await expect(time).toHaveText(/^\d{2}:\d{2}:\d{2}$/);
+            await expect(time).toHaveAttribute("title", day + " " + await time.innerText());
+            await expect.poll(() => feed.locator(".event-row").first().evaluate((row) => {
+                const name = row.querySelector(".event-content").getBoundingClientRect();
+                const message = row.querySelector(".event-message").getBoundingClientRect();
+                return message.top >= name.bottom;
+            })).toBe(width === 320);
             await expect.poll(async () => {
                 const a = await issue.boundingBox();
                 const b = await event.boundingBox();
@@ -100,6 +110,15 @@ test.describe("Monitor workspace", () => {
                 expect(await label.evaluate((el) => el.scrollHeight <= parseFloat(getComputedStyle(el).lineHeight) + 1)).toBe(true);
             }
             expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+        }
+
+        for (const { name } of checks) {
+            await expectReadable(page.locator(".monitor-rail .monitor-row__name").filter({ hasText: name }), name);
+        }
+        await page.setViewportSize({ width: 390, height: 844 });
+        for (const { name } of checks) {
+            await expectReadable(page.locator(".issue-row").getByRole("link", { name }), name);
+            await expectReadable(page.locator(".event-panel").getByRole("link", { name }).first(), name);
         }
 
         await page.setViewportSize({ width: 320, height: 640 });

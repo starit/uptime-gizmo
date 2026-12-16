@@ -186,13 +186,14 @@ Density does not excuse inaccessible UI: keyboard focus, labels, contrast, error
 ### Private workspace
 
 - Use a sticky 4rem header with a surface background. Below 768px use a 3.5rem header and reserve space for the bottom navigation and safe area. Keep the same surface, border, interaction, and status tokens in both themes. Use the subtle surface behind panels in light mode and the page background in dark mode.
-- On the dashboard and monitor detail pages, keep the monitor rail visible from 1120px. From 768px to 1119px, open it in a searchable dialog. On phones, make the list available in the bottom navigation.
+- Place the main tabs beside the brand and underline the active tab. Keep theme and account controls at the trailing edge. When an instance label or update competes for space on tablets, retain accessible names on the icon tabs.
+- From 1120px, attach the monitor rail to the edge of the dashboard and monitor detail pages. Keep search, bulk selection, add and the inventory link visible. Reveal secondary filters on demand and show their active count when collapsed. From 768px to 1119px, open the rail in a searchable dialog. On phones, make the list available in the bottom navigation.
 - Link each dashboard status count to its matching monitors. Show failures and retries above recent events, with the latest check time. Keep the operational status visible when history bars are hidden.
 - At 960px and below, show the monitor inventory as a single compact list. On phones, keep search visible and put secondary filters behind a labelled button with an active count. Above that breakpoint, use three or four columns for dense cards and grids, depending on available width.
-- Keep monitor names and failure reasons together in the dashboard and event feed. On small screens, move status, history and time above this text. Let names and targets wrap so operators can distinguish similar endpoints by their suffixes.
+- Align monitor names across current issues and recent events on wide screens, with reasons in a separate column. Stack reasons under names as space narrows. In the narrowest panels, move status, history and time above the text. Let names and targets wrap so operators can distinguish similar endpoints by their suffixes.
 - In monitor details, put status, ID and parent above the full-width title. Keep edit and pause or resume visible. Place clone and delete in the secondary menu, with confirmation for deletion.
 - Keep the latest failure or retry message above the metrics, even when history bars are hidden. Offer the full text when the rendered message overflows its line limit. Preserve keyboard access to the message, chart and certificate details.
-- Use the same recent events panel on the dashboard and in monitor details. Reflow rows into stacked entries in narrow panels. Distinguish loading, empty results and request failures, and offer a retry on failure.
+- Use the same recent events panel on the dashboard and in monitor details. Show the first date in the header and mark each change of day in the viewer's time zone. Keep full timestamps and column labels accessible. Distinguish loading, empty results and request failures, and offer a retry on failure.
 - Keep the monitor editor's save action and section menu above the bottom navigation. List only visible sections and move focus to the selected heading, clear of the sticky header.
 - Group settings by task and let people search page and section labels. Keep the filter when returning to the phone menu. Isolate drafts by page and keep edits intact when jumping within a form.
 - Pair related fields only when the form has room. Keep the general settings save action above phone navigation, distinguish browser preferences from settings that need saving, and separate destructive actions from routine changes.
@@ -233,6 +234,7 @@ Secondary actions are ghost in spirit (not Gold filled primaries), but they stil
 ### Monitoring status
 
 - Pair a short status label with a distinct icon inside a compact rectangle with a 6px radius. Use a check for up, a cross for down, a retry arrow for pending, a wrench for maintenance, a question mark for unknown, and pause bars for a paused monitor. Icons are decorative for screen readers.
+- Give current issues the full badge. Use the same status foreground and icon with an inline label for historical events. In the monitor rail, show the icon alone and retain its label for assistive technology and hover.
 - Show user-defined tag colors as swatches on a lightly tinted surface with normal text contrast. Keep instance labels and inline badges rectangular. In dense rows, summarize extra tags with a count and keep the full set available in monitor details.
 - Use status tokens only for their semantic meaning; do not repurpose them as decorative accent colors.
 - Never communicate a monitoring state with color alone. Pair it with a label, icon, shape, or other non-color cue.
