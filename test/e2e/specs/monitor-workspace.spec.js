@@ -79,6 +79,30 @@ test.describe("Monitor workspace", () => {
             await expectReadable(event.locator(".message-text"), message);
         }
 
+        // Keep the same reading edge when the stacked feed becomes a table.
+        for (const width of [ 320, 1280 ]) {
+            await page.setViewportSize({ width, height: 800 });
+            const issue = page.locator(".issue-row .monitor-identity").first();
+            const event = page.locator(".event-panel .monitor-identity").first();
+            await expect(page.locator(".event-panel thead")).toBeVisible({ visible: width >= 768 });
+            await expect.poll(async () => {
+                const a = await issue.boundingBox();
+                const b = await event.boundingBox();
+                return Math.abs(a.x - b.x);
+            }).toBeLessThanOrEqual(1);
+            const stats = page.locator(".stat-link");
+            await expect(stats.first()).toBeVisible();
+            for (const stat of await stats.all()) {
+                const cell = await stat.boundingBox();
+                const value = await stat.locator(".stat-value").boundingBox();
+                expect(Math.abs(value.x + value.width / 2 - cell.x - cell.width / 2)).toBeLessThanOrEqual(1);
+                const label = stat.locator(".stat-label");
+                expect(await label.evaluate((el) => el.scrollHeight <= parseFloat(getComputedStyle(el).lineHeight) + 1)).toBe(true);
+            }
+            expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+        }
+
+        await page.setViewportSize({ width: 320, height: 640 });
         await page.goto("./list");
         for (const { name } of checks) {
             await expectReadable(page.locator(".monitor-name-link").filter({ hasText: name }), name);

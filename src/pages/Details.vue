@@ -929,9 +929,7 @@ export default {
 
 .monitor-detail-title {
     margin: 0;
-    font-size: clamp(1.25rem, 3cqi, 1.625rem);
-    line-height: 1.25;
-    letter-spacing: -0.025em;
+    font-size: clamp(1.25rem, 3cqi, 1.5rem);
 }
 
 .url {
@@ -1049,6 +1047,7 @@ export default {
     background: var(--color-surface);
 
     dt {
+        align-content: center;
         font-weight: var(--weight-medium);
         font-size: 0.875rem;
         color: var(--color-text-muted);
@@ -1061,6 +1060,7 @@ export default {
     }
 
     dd {
+        font-variant-numeric: tabular-nums;
         min-height: var(--control-height);
         align-content: center;
         font-size: clamp(1.0625rem, 2.5cqi, 1.375rem);
@@ -1138,7 +1138,7 @@ export default {
     .monitor-stat {
         padding: 0.625rem 0.25rem 0.25rem;
 
-        dt { font-size: 0.8125rem; }
+        dt { font-size: var(--text-meta); }
     }
 }
 </style>

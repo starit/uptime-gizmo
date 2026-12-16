@@ -5,13 +5,7 @@
 
 #app {
     min-height: 100vh;
-    font-family:
-        "Twemoji Country Flags",
-        "IBM Plex Sans",
-        "Noto Sans",
-        sans-serif,
-        "Apple Color Emoji",
-        "Segoe UI Emoji";
+    font-family: "Twemoji Country Flags", var(--font-sans);
 }
 
 ::-webkit-scrollbar {

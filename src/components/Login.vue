@@ -63,20 +63,18 @@
                     </div>
                 </div>
 
-                <div class="gizmo-native-check tw-mb-3 tw-mt-3 tw-flex tw-justify-center tw-pe-4">
-                    <div class="gizmo-native-check">
-                        <input
-                            id="remember"
-                            v-model="$root.remember"
-                            type="checkbox"
-                            value="remember-me"
-                            class="gizmo-native-check__input"
-                        />
+                <div class="gizmo-native-check tw-mb-3 tw-mt-3">
+                    <input
+                        id="remember"
+                        v-model="$root.remember"
+                        type="checkbox"
+                        value="remember-me"
+                        class="gizmo-native-check__input"
+                    />
 
-                        <label class="gizmo-native-check__label" for="remember">
-                            {{ $t("Remember me") }}
-                        </label>
-                    </div>
+                    <label class="gizmo-native-check__label" for="remember">
+                        {{ $t("Remember me") }}
+                    </label>
                 </div>
                 <button class="tw-w-full gizmo-native-button gizmo-native-button--primary" type="submit" :disabled="processing">
                     {{ $t("Login") }}
@@ -156,10 +154,10 @@ export default {
     max-width: 20.625rem;
     padding: 0.9375rem;
     margin: auto;
-    text-align: center;
 }
 
 .login-greeting {
+    text-align: center;
     margin-bottom: 0.5rem;
 }
 
@@ -181,9 +179,8 @@ export default {
 .login-greeting__slogan {
     margin: 0.35rem 0 0;
     color: var(--color-text);
-    font-size: 1.15rem;
-    font-weight: var(--weight-bold);
-    letter-spacing: -0.02em;
+    font-size: 1.125rem;
+    font-weight: var(--weight-semibold);
     text-wrap: balance;
 }
 

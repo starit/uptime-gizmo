@@ -1,7 +1,7 @@
 <template>
     <transition name="slide-fade" appear>
         <div class="maintenance-editor">
-            <h1 class="maintenance-editor-title tw-mb-3">{{ pageName }}</h1>
+            <h1 class="tw-mb-3">{{ pageName }}</h1>
             <form @submit.prevent="submit">
                 <div class="shadow-box shadow-box-with-fixed-bottom-bar maintenance-editor-surface">
                     <div class="maintenance-editor-column">
@@ -893,10 +893,6 @@ export default {
 .maintenance-editor {
     max-width: 1100px;
     padding-bottom: 5.5rem;
-}
-
-.maintenance-editor-title {
-    letter-spacing: -0.035em;
 }
 
 .maintenance-editor-surface {

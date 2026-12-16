@@ -149,6 +149,7 @@ export default {
 }
 
 .onboarding-brand :deep(img) {
+    margin-inline: auto;
     width: min(100%, 16rem);
     height: auto;
     border-radius: var(--radius-sm);
@@ -157,7 +158,7 @@ export default {
 .onboarding-card-prompt {
     margin: 2rem 0 1rem;
     color: var(--color-text);
-    font-size: 1.05rem;
-    font-weight: var(--weight-bold);
+    font-size: 1.0625rem;
+    font-weight: var(--weight-semibold);
 }
 </style>

@@ -1425,7 +1425,7 @@ export default {
 }
 
 .main {
-    --status-font: "IBM Plex Sans", "Noto Sans", "PingFang SC", "Hiragino Sans GB", sans-serif;
+    --status-font: var(--font-sans);
     --status-text-size: 1rem;
     display: flex;
     flex-direction: column;
@@ -1567,10 +1567,6 @@ export default {
     }
 }
 
-.status-page-main--font-sans {
-    --status-font: "IBM Plex Sans", "Noto Sans", "PingFang SC", "Hiragino Sans GB", sans-serif;
-}
-
 .status-page-main--font-serif {
     --status-font: "IBM Plex Serif", "Noto Serif", "Songti SC", "Noto Serif SC", serif;
 }
@@ -1679,7 +1675,7 @@ export default {
 
 .status-notice :deep(.content) {
     font-size: 0.875em;
-    line-height: 1.5;
+    line-height: 1.55;
 }
 
 /*
@@ -1704,8 +1700,7 @@ export default {
     align-items: center;
     font-size: 1.1875em;
     font-weight: var(--weight-semibold);
-    letter-spacing: -0.015em;
-    line-height: 1.3;
+    line-height: 1.4;
 
     svg {
         flex: none;
@@ -1790,7 +1785,7 @@ export default {
     max-width: 40rem;
     margin: 0;
     color: var(--color-text-muted);
-    font-size: 0.9375em;
+    font-size: max(0.875em, 0.8125rem);
     font-weight: var(--weight-normal);
     line-height: 1.55;
 
@@ -1808,7 +1803,6 @@ export default {
         color: var(--color-text);
         font-size: 1em;
         font-weight: var(--weight-semibold);
-        letter-spacing: -0.01em;
         line-height: 1.35;
         margin: 0.7em 0 0.35em;
     }
@@ -1821,10 +1815,11 @@ export default {
 }
 
 .status-page-footer-text {
-    max-width: 36rem;
+    width: fit-content;
+    max-width: min(100%, 36rem);
+    text-align: start;
     margin: 0 auto 0.5rem;
     color: var(--color-text-subtle);
-    font-size: 0.8125em;
     line-height: 1.55;
 
     :deep(p) {
@@ -1852,7 +1847,6 @@ h1.title-flex {
     font-family: inherit;
     font-size: 0;
     font-weight: var(--weight-semibold);
-    letter-spacing: -0.02em;
     line-height: 1;
 }
 
@@ -1901,7 +1895,7 @@ h1.title-flex > .status-page-heading {
     margin: 0;
     min-width: 0;
     font-size: var(--status-title-size);
-    line-height: 1.2;
+    line-height: 1.35;
 }
 
 h1.title-flex--above > .status-page-heading {
@@ -1916,9 +1910,9 @@ h1.title-flex .status-page-heading :deep(span) {
     display: block;
     box-sizing: border-box;
     margin: 0;
-    padding: 0.12em 0.35em;
+    padding-block: 0.12em;
     font-size: var(--status-title-size);
-    line-height: 1.2;
+    line-height: 1.35;
     overflow-wrap: anywhere;
     white-space: normal;
 }
@@ -1977,7 +1971,8 @@ h1.title-flex .status-page-heading :deep(span) {
     display: flex;
     flex-wrap: wrap;
     gap: 0.25rem 0.875rem;
-    font-size: max(0.75em, 0.75rem);
+    font-size: max(0.8125em, 0.75rem);
+    font-variant-numeric: tabular-nums;
 }
 
 .status-page-empty {
@@ -1996,7 +1991,7 @@ h1.title-flex .status-page-heading :deep(span) {
     padding-top: 1.25rem;
     border-top: 1px solid var(--color-border);
     color: var(--color-text-muted);
-    font-size: 0.8125em;
+    font-size: max(0.8125em, 0.75rem);
     text-align: center;
 
     p {
@@ -2033,7 +2028,6 @@ h1.title-flex .status-page-heading :deep(span) {
     color: var(--color-text-muted);
     font-size: max(0.875em, 0.8125rem);
     font-weight: var(--weight-semibold);
-    letter-spacing: -0.01em;
 }
 
 .incident-date-group + .incident-date-group {

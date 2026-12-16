@@ -1596,6 +1596,11 @@ export default {
     }
 }
 
+.col-name .sort-button {
+    /* Align the heading with root monitors after the group toggle. */
+    margin-inline-start: 2.5rem;
+}
+
 .col-name {
     /*
      * Keep long, unbroken targets (most often URLs) out of the table's
@@ -1667,8 +1672,7 @@ export default {
 
 .interval-value,
 .ping-value {
-    font-family: "IBM Plex Mono", "Noto Sans Mono", monospace;
-    font-size: 0.75rem;
+    font-size: var(--text-meta);
 }
 
 .col-heartbeat {
@@ -1683,9 +1687,8 @@ export default {
     max-width: 22rem;
 }
 
-.col-uptime,
-.col-checked,
-.col-interval {
+.inventory-panel :deep(.gizmo-table :is(.col-uptime, .col-checked, .col-interval)) {
+    text-align: end;
     white-space: nowrap;
 }
 
@@ -2101,19 +2104,14 @@ export default {
 
 .inventory-card__metric-label {
     display: none;
-    color: var(--color-text-subtle);
-    font-size: 0.75rem;
-    font-weight: var(--weight-semibold);
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
 }
 
+.inventory-card__metric-label,
 .inventory-card__section-label {
     color: var(--color-text-subtle);
-    font-size: 0.75rem;
-    font-weight: var(--weight-semibold);
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
+    font-size: var(--text-meta);
+    font-weight: var(--weight-medium);
+    line-height: var(--line-meta);
 }
 
 .inventory-group-enter-active,

@@ -97,9 +97,10 @@ export default {
 }
 
 .monitor-name-link {
-    line-height: 1.3;
+    font-size: var(--text-name);
+    line-height: var(--line-name);
     color: var(--color-text);
-    font-weight: var(--weight-semibold);
+    font-weight: var(--weight-medium);
     text-decoration: none;
 }
 
@@ -124,8 +125,8 @@ export default {
     gap: 0.125rem 0.625rem;
     min-width: 0;
     color: var(--color-text-muted);
-    font-size: 0.75rem;
-    line-height: 1.1rem;
+    font-size: var(--text-meta);
+    line-height: var(--line-meta);
 }
 
 .monitor-name-link,

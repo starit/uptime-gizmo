@@ -16,8 +16,10 @@
  */
 
 html {
-    font-family: "IBM Plex Sans", "Noto Sans", sans-serif;
+    font-family: var(--font-sans);
     line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
     -webkit-text-size-adjust: 100%;
 }
 
@@ -50,34 +52,34 @@ h5,
 h6 {
     margin-bottom: 0.5rem;
     color: var(--color-text);
-    font-weight: var(--weight-bold);
-    line-height: 1.25;
+    font-weight: var(--weight-semibold);
+    line-height: 1.4;
+    overflow-wrap: anywhere;
 }
 
-h1:not(.title-flex) {
-    font-size: clamp(1.75rem, 3vw, 2rem);
-    letter-spacing: -0.02em;
+h1 {
+    font-size: var(--text-page-title);
+    line-height: 1.35;
 }
 
 h2 {
-    font-size: clamp(1.375rem, 2.5vw, 1.625rem);
-    letter-spacing: -0.015em;
+    font-size: 1.125rem;
 }
 
 h3 {
-    font-size: 1.25rem;
-}
-
-h4 {
     font-size: 1.0625rem;
 }
 
+h4 {
+    font-size: 1rem;
+}
+
 h5 {
-    font-size: 0.9375rem;
+    font-size: var(--text-name);
 }
 
 h6 {
-    font-size: 0.875rem;
+    font-size: var(--text-ui);
 }
 
 p {

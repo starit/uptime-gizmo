@@ -184,17 +184,16 @@ export default {
             .incident-title {
                 min-width: 0;
                 color: var(--color-text);
-                font-size: 0.9375em;
+                font-size: 1em;
                 font-weight: var(--weight-semibold);
-                letter-spacing: -0.01em;
-                line-height: 1.35;
+                line-height: 1.4375;
                 overflow-wrap: anywhere;
             }
 
             .incident-content {
                 color: var(--color-text-muted);
                 font-size: 0.875em;
-                line-height: 1.5;
+                line-height: 1.55;
 
                 :deep(p) {
                     margin: 0 0 0.4em;
@@ -209,7 +208,8 @@ export default {
                 display: flex;
                 gap: 0.125rem 1rem;
                 flex-wrap: wrap;
-                font-size: max(0.75em, 0.75rem);
+                font-size: max(0.8125em, 0.75rem);
+                font-variant-numeric: tabular-nums;
             }
         }
     }

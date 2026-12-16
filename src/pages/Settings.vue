@@ -346,10 +346,6 @@ export default {
 
     h1 {
         margin: 0;
-        font-size: 1.375rem;
-        font-weight: var(--weight-bold);
-        letter-spacing: -0.025em;
-        line-height: 1.3;
     }
 }
 
@@ -421,9 +417,9 @@ export default {
 .settings-group {
     h2 {
         margin: 0.625rem 0.75rem 0.25rem;
-        font-size: 0.75rem;
-        font-weight: var(--weight-semibold);
-        line-height: 1.125rem;
+        font-size: var(--text-meta);
+        font-weight: var(--weight-medium);
+        line-height: var(--line-meta);
         color: var(--color-text-muted);
     }
 
@@ -440,8 +436,8 @@ export default {
     min-height: var(--control-height);
     padding: 0.5rem 0.75rem;
     border-radius: var(--radius-sm);
-    font-size: 0.9375rem;
-    line-height: 1.375rem;
+    font-size: var(--text-name);
+    line-height: var(--line-name);
 
     .item-icon {
         flex: none;
@@ -541,7 +537,7 @@ export default {
     margin: 0 0 0.875rem;
     scroll-margin-top: calc(var(--app-header-height) + 1rem);
     font-weight: var(--weight-semibold);
-    font-size: 1.0625rem;
+    font-size: 1.125rem;
     line-height: 1.4;
 }
 

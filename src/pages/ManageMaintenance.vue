@@ -1,7 +1,7 @@
 <template>
     <transition name="slide-fade" appear>
         <div class="management-workspace maintenance-workspace">
-            <h1 class="management-workspace-title tw-mb-3">
+            <h1 class="tw-mb-3">
                 {{ $t("Maintenance") }}
             </h1>
 
@@ -229,10 +229,6 @@ export default {
 <style lang="scss" scoped>
 .management-workspace {
     max-width: 1040px;
-}
-
-.management-workspace-title {
-    letter-spacing: -0.035em;
 }
 
 .management-workspace-surface {

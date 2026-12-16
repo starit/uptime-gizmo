@@ -110,10 +110,9 @@ export default {
     border: 0;
     background: none;
     color: var(--status-unknown-fg);
-    font-size: 0.8125rem;
+    font-size: var(--text-meta);
     font-weight: var(--weight-semibold);
     font-variant-numeric: tabular-nums;
-    letter-spacing: -0.01em;
 }
 
 .uptime-pill-up {

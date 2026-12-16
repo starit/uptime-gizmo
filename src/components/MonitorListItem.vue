@@ -405,12 +405,13 @@ export default {
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 3;
     line-clamp: 3;
-    line-height: 1.25;
+    font-size: var(--text-name);
+    line-height: var(--line-name);
 }
 
 .monitor-row__uptime {
     color: var(--color-text-muted);
-    font-size: 0.8rem;
+    font-size: var(--text-meta);
     font-variant-numeric: tabular-nums;
     text-align: end;
 

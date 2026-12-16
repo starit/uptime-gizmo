@@ -5304,14 +5304,13 @@ message HealthCheckResponse {
     flex-direction: column;
     gap: 0.25rem;
     margin: 0 0 1rem;
-    font-size: clamp(1.25rem, 3cqi, 1.625rem);
+    font-size: clamp(1.25rem, 3cqi, 1.5rem);
 
     span {
-        line-height: 1.4;
-        font-size: 0.9375rem;
+        line-height: var(--line-name);
+        font-size: var(--text-name);
         font-weight: var(--weight-medium);
         color: var(--color-text-muted);
-        letter-spacing: 0;
     }
 }
 
@@ -5344,8 +5343,6 @@ message HealthCheckResponse {
     border-block: 1px solid var(--color-border);
     background: var(--color-surface-subtle);
     scroll-margin-top: calc(var(--app-header-height) + 0.75rem);
-    font-size: 1.0625rem;
-    font-weight: var(--weight-semibold);
 
     &:focus-visible {
         outline-offset: -2px;

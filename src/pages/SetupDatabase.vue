@@ -80,18 +80,18 @@
                 <template v-if="dbConfig.type === 'mariadb'">
                     <div v-if="!isProvidedMariaDBSocket" class="gizmo-floating-field tw-mt-3">
                         <input
-                            id="floatingInput"
+                            id="db-hostname"
                             v-model="dbConfig.hostname"
                             type="text"
                             class="gizmo-native-control"
                             required
                         />
-                        <label for="floatingInput">{{ $t("Hostname") }}</label>
+                        <label for="db-hostname">{{ $t("Hostname") }}</label>
                     </div>
 
                     <div v-if="!isProvidedMariaDBSocket" class="gizmo-floating-field tw-mt-3">
-                        <input id="floatingInput" v-model="dbConfig.port" type="text" class="gizmo-native-control" required />
-                        <label for="floatingInput">{{ $t("Port") }}</label>
+                        <input id="db-port" v-model="dbConfig.port" type="text" class="gizmo-native-control" required />
+                        <label for="db-port">{{ $t("Port") }}</label>
                     </div>
 
                     <div v-if="isProvidedMariaDBSocket" class="tw-mt-1 tw-text-start">
@@ -104,29 +104,29 @@
 
                     <div class="gizmo-floating-field tw-mt-3">
                         <input
-                            id="floatingInput"
+                            id="db-username"
                             v-model="dbConfig.username"
                             type="text"
                             class="gizmo-native-control"
                             required
                         />
-                        <label for="floatingInput">{{ $t("Username") }}</label>
+                        <label for="db-username">{{ $t("Username") }}</label>
                     </div>
 
                     <div class="gizmo-floating-field tw-mt-3">
                         <input
-                            id="floatingInput"
+                            id="db-password"
                             v-model="dbConfig.password"
                             type="password"
                             class="gizmo-native-control"
                             required
                         />
-                        <label for="floatingInput">{{ $t("Password") }}</label>
+                        <label for="db-password">{{ $t("Password") }}</label>
                     </div>
 
                     <div class="gizmo-floating-field tw-mt-3">
-                        <input id="floatingInput" v-model="dbConfig.dbName" type="text" class="gizmo-native-control" required />
-                        <label for="floatingInput">{{ $t("dbName") }}</label>
+                        <input id="db-name" v-model="dbConfig.dbName" type="text" class="gizmo-native-control" required />
+                        <label for="db-name">{{ $t("dbName") }}</label>
                     </div>
 
                     <div class="tw-mt-3 tw-text-start">
@@ -299,8 +299,8 @@ export default {
 .onboarding-card-prompt {
     margin: 2rem 0 1rem;
     color: var(--color-text);
-    font-size: 1.05rem;
-    font-weight: var(--weight-bold);
+    font-size: 1.0625rem;
+    font-weight: var(--weight-semibold);
 }
 
 .database-options {
@@ -312,7 +312,7 @@ export default {
         min-height: 4.25rem;
         padding: 0.75rem;
         border-radius: var(--radius-md) !important;
-        font-weight: var(--weight-bold);
+        font-weight: var(--weight-semibold);
     }
 }
 

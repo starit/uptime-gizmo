@@ -142,8 +142,6 @@ export default {
 
     h2 {
         margin: 0;
-        font-size: 1.125rem;
-        font-weight: var(--weight-semibold);
     }
 
     :deep(.gizmo-panel__header) { padding: 0.5rem 1rem; }
@@ -151,7 +149,7 @@ export default {
     :deep(.gizmo-panel__footer) { justify-content: center; }
     :deep(.gizmo-table) { table-layout: fixed; }
 
-    th:first-child { width: 9rem; }
+    th:first-child { width: var(--event-status-width, 9rem); }
     th:last-child { width: 12rem; }
 
     th:last-child,
@@ -179,7 +177,8 @@ export default {
 
 .event-time {
     font-variant-numeric: tabular-nums;
-    font-size: 0.8125rem;
+    font-size: var(--text-meta);
+    line-height: var(--line-meta);
 }
 
 .event-time,
@@ -189,7 +188,8 @@ export default {
 
 .has-monitor .heartbeat-msg {
     margin-top: 0.125rem;
-    font-size: 0.8125rem;
+    font-size: var(--text-ui);
+    line-height: var(--line-ui);
 }
 
 @container (max-width: 38rem) {
@@ -216,7 +216,6 @@ export default {
         .event-time {
             grid-column: 2;
             grid-row: 1;
-            font-size: 0.75rem;
         }
 
         .event-content { grid-column: 1 / -1; }

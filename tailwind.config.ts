@@ -129,7 +129,7 @@ const config = {
                 },
             },
             fontFamily: {
-                sans: ["IBM Plex Sans", "Noto Sans", "sans-serif"],
+                sans: ["var(--font-sans)"],
             },
             borderRadius: {
                 gizmo: "0.875rem",

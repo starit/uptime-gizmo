@@ -176,6 +176,13 @@ The private monitoring workspace is an operational tool, not a marketing surface
 
 Density does not excuse inaccessible UI: keyboard focus, labels, contrast, error messages, and touch targets remain mandatory. If density and clarity conflict, preserve clarity first.
 
+### Typography and alignment
+
+- Use the shared sans stack with locally hosted IBM Plex Sans and the browser’s language-aware fallback for Chinese and other scripts. Use natural letter spacing in mixed text. Apply the same grayscale font smoothing where supported in both themes. Keep public page font and size choices independent.
+- Use 400 for body text, 500 for monitor names, labels and secondary actions, and 600 for headings, primary actions and active navigation. Reserve 700 for deliberate emphasis. Keep table headings in their translated case.
+- Use the shared rem scale for page titles (20–24px at the default root size), panel headings (18px), names (15/22px), messages and controls (14/20px), help text (14/21px) and metadata (13/19px). Use 16px input text on phones. Let multi-line labels grow above their fields.
+- Align names, messages, form text and longer descriptions to the reading edge. Match the name columns in issues and events. Align numeric columns and their headers to the end. Center compact metric pairs, icon buttons and short greetings as a unit. Preserve the same reading order when rows stack.
+
 ### Private workspace
 
 - Use a sticky 4rem header with a surface background. Below 768px use a 3.5rem header and reserve space for the bottom navigation and safe area. Keep the same surface, border, interaction, and status tokens in both themes. Use the subtle surface behind panels in light mode and the page background in dark mode.

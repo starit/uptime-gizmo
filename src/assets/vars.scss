@@ -4,7 +4,7 @@ $warning: #f59e0b;
 $link-color: #1e64e7;
 $border-radius: var(--radius-md);
 
-$font-family-sans-serif: "IBM Plex Sans", "Noto Sans", sans-serif;
+$font-family-sans-serif: var(--font-sans);
 $body-bg: #fcfcfc;
 $body-color: #0a151e;
 

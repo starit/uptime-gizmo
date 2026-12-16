@@ -243,6 +243,8 @@ export default {
 
 <style lang="scss" scoped>
 .dashboard-overview {
+    --event-status-width: 9rem;
+
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: 1.125rem;
@@ -251,14 +253,13 @@ export default {
 
 .dashboard-overview-header {
     display: flex;
+    flex-wrap: wrap;
     align-items: baseline;
     justify-content: space-between;
     gap: 0.5rem;
 
     h1 {
         margin: 0;
-        font-size: 1.5rem;
-        font-weight: var(--weight-semibold);
     }
 
     .monitor-count {
@@ -286,6 +287,8 @@ export default {
 
     display: flex;
     flex-direction: column;
+    align-items: center;
+    text-align: center;
     gap: 0.125rem;
     padding: 0.25rem clamp(0.625rem, 2cqw, 1.5rem);
     text-decoration: none;
@@ -337,6 +340,7 @@ export default {
 }
 
 .stat-value {
+    margin-block-start: auto;
     color: var(--stat-value, var(--color-text));
     font-size: 1.875rem;
     font-weight: var(--weight-semibold);
@@ -368,9 +372,8 @@ export default {
     margin: 0;
     color: var(--color-text);
     font-size: clamp(1.5rem, 3.4vw, 2.4rem);
-    font-weight: var(--weight-bold);
-    letter-spacing: -0.03em;
-    line-height: 1.1;
+    font-weight: var(--weight-semibold);
+    line-height: 1.35;
     text-wrap: balance;
 }
 
@@ -384,6 +387,8 @@ export default {
 
 .dashboard-welcome-cta {
     display: inline-block;
+    max-width: 100%;
+    text-align: center;
     margin-top: 1.4rem;
     padding: 0.6rem 1.3rem;
     background: var(--color-brand);
@@ -420,8 +425,6 @@ export default {
 .overview-panel {
     h2 {
         margin: 0;
-        font-size: 1.125rem;
-        font-weight: var(--weight-semibold);
     }
 
     :deep(.gizmo-panel__header) {
@@ -432,7 +435,8 @@ export default {
     :deep(.gizmo-panel__actions),
     .issue-count {
         color: var(--color-text-muted);
-        font-size: 0.8125rem;
+        font-size: var(--text-meta);
+        line-height: var(--line-meta);
         font-weight: var(--weight-normal);
     }
 
@@ -449,14 +453,14 @@ export default {
 .issue-row {
     display: grid;
     align-items: center;
-    grid-template-columns: minmax(7rem, max-content) minmax(0, 1fr) 4.5rem;
+    grid-template-columns: calc(var(--event-status-width) - 1rem) minmax(0, 1fr) 4.5rem;
     gap: 1rem;
     padding: 0.625rem 1rem;
     min-height: 3.75rem;
     font-size: 0.875rem;
 
     &.has-history {
-        grid-template-columns: minmax(7rem, max-content) minmax(0, 1fr) minmax(5rem, 16%) 4.5rem;
+        grid-template-columns: calc(var(--event-status-width) - 1rem) minmax(0, 1fr) minmax(5rem, 16%) 4.5rem;
     }
 
     & + & {
@@ -475,7 +479,8 @@ export default {
         text-align: end;
         font-variant-numeric: tabular-nums;
         color: var(--color-text-muted);
-        font-size: 0.8125rem;
+        font-size: var(--text-meta);
+        line-height: var(--line-meta);
     }
 }
 
@@ -498,16 +503,18 @@ export default {
         -webkit-box-orient: vertical;
         -webkit-line-clamp: 3;
         overflow: hidden;
-        line-height: 1.3;
+        font-size: var(--text-name);
+        line-height: var(--line-name);
         color: var(--color-text);
-        font-weight: var(--weight-semibold);
+        font-weight: var(--weight-medium);
     }
 
     > :nth-child(2) {
         overflow: hidden;
         white-space: nowrap;
         text-overflow: ellipsis;
-        font-size: 0.75rem;
+        font-size: var(--text-meta);
+        line-height: var(--line-meta);
         color: var(--color-text-muted);
     }
 
@@ -519,8 +526,8 @@ export default {
 
 .issue-message {
     margin-top: 0.125rem;
-    font-size: 0.8125rem;
-    line-height: 1.35;
+    font-size: var(--text-ui);
+    line-height: var(--line-ui);
     color: var(--color-text-muted);
 }
 
@@ -532,11 +539,8 @@ export default {
     }
 
     .stat-link {
-        align-items: center;
-        justify-content: space-between;
         min-height: 2.75rem;
-        flex-direction: row;
-        gap: 0.25rem;
+        padding-inline: 0.5rem;
 
         &:nth-child(4) {
             border-inline-start: 0;
@@ -544,7 +548,12 @@ export default {
     }
 
     .stat-value { font-size: 1.25rem; }
-    .stat-label { font-size: 0.75rem; }
+
+    .stat-label {
+        font-size: var(--text-meta);
+        line-height: var(--line-meta);
+    }
+
     .dashboard-overview-header h1 { font-size: 1.25rem; }
 }
 
@@ -558,11 +567,13 @@ export default {
         time {
             grid-column: 3;
             grid-row: 1;
-            font-size: 0.75rem;
         }
     }
 
     .issue-content { grid-column: 1 / -1; }
+
+    /* Leave three lines for the name. Long errors open in the message dialog. */
+    .issue-message { --message-lines: 2; }
 
     .issue-history {
         grid-column: 2;
@@ -573,26 +584,13 @@ export default {
     }
 }
 
-@container (max-width: 22rem) {
-    .stat-link {
-        flex-direction: column;
-        align-items: start;
-    }
-
-    .stat-label::before {
-        display: none;
-    }
+@container (max-width: 26rem) {
+    .stat-link { padding-inline: 0.25rem; }
+    .stat-label { gap: 0.1875rem; }
 
     .issue-row,
     .issue-row.has-history {
         column-gap: 0.375rem;
-    }
-}
-
-@container (max-width: 26rem) {
-    .stat-link {
-        flex-wrap: wrap;
-        padding-inline: 0.5rem;
     }
 
     .dashboard-overview :deep(.gizmo-panel__header) {

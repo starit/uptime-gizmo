@@ -332,7 +332,7 @@ export default {
     }
 
     &.mobile.app-workspace {
-        --app-bottom-height: calc(64px + env(safe-area-inset-bottom));
+        --app-bottom-height: calc(4rem + env(safe-area-inset-bottom));
     }
 }
 
@@ -417,10 +417,10 @@ export default {
     justify-content: center;
     padding: 2px 0.75rem 0;
     border-bottom: 2px solid transparent;
-    font-size: 0.9375rem;
+    font-size: var(--text-name);
     white-space: nowrap;
     color: var(--color-text-muted);
-    font-weight: var(--weight-semibold);
+    font-weight: var(--weight-medium);
     text-decoration: none;
 
     &:hover {
@@ -435,6 +435,7 @@ export default {
      * already computing an `active` class for.
      */
     &.active {
+        font-weight: var(--weight-semibold);
         border-bottom-color: var(--color-interactive);
         color: var(--color-interactive);
     }
@@ -497,30 +498,36 @@ export default {
     bottom: 0;
     left: 0;
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     height: var(--app-bottom-height);
-    padding: 0.35rem 0.5rem env(safe-area-inset-bottom);
+    padding: 0.25rem 0.5rem calc(0.25rem + env(safe-area-inset-bottom));
     background: var(--color-surface);
     border-top: 1px solid var(--color-border);
 }
 
 .bottom-nav-link {
     display: grid;
-    place-content: center;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: center;
+    justify-items: center;
     gap: 0.2rem;
     min-width: 0;
     color: var(--color-text-subtle);
     font-size: 0.75rem;
-    font-weight: var(--weight-bold);
+    font-weight: var(--weight-medium);
+    line-height: 1.25;
+    overflow-wrap: anywhere;
     text-align: center;
     text-decoration: none;
 
     div {
         font-size: 1.05rem;
+        line-height: 1;
     }
 
     &.router-link-exact-active,
     &.active {
+        font-weight: var(--weight-semibold);
         color: var(--color-interactive);
         background: var(--color-interactive-subtle);
         border-radius: var(--radius-sm);

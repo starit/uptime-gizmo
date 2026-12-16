@@ -431,9 +431,10 @@ export default {
 .item-name {
     margin: 0;
     color: var(--color-text);
-    font-weight: var(--weight-semibold);
+    font-size: max(0.9375em, 0.875rem);
+    font-weight: var(--weight-medium);
     overflow-wrap: anywhere;
-    line-height: 1.4;
+    line-height: 1.47;
 }
 
 a.item-name {
@@ -472,6 +473,7 @@ a.item-name {
 
 .item-uptime {
     font-size: max(0.8125em, 0.75rem);
+    line-height: 1.46;
     color: var(--color-text-muted);
     font-variant-numeric: tabular-nums;
 

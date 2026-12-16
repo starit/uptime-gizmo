@@ -12,11 +12,12 @@
         <GizmoEmptyState v-else-if="!pages.length" :title="$t('No status pages')" :description="$t('statusPageStart')" />
         <div v-else class="gizmo-workspace-panel page-directory">
             <div class="directory-tools">
+                <label class="gizmo-field__label" for="page-search">{{ $t("statusPageFind") }}</label>
                 <input
+                    id="page-search"
                     v-model="query"
                     type="search"
-                    :placeholder="$t('statusPageFind')"
-                    :aria-label="$t('statusPageFind')"
+                    :placeholder="$t('Search...')"
                     class="gizmo-native-control"
                     @keydown.esc="query = ''"
                 />
@@ -165,8 +166,6 @@ export default {
 }
 
 .directory-tools {
-    justify-content: space-between;
-
     input {
         flex: 1 1 12rem;
         max-width: 26rem;
@@ -174,6 +173,8 @@ export default {
 
     span {
         margin: 0;
+        margin-inline-start: auto;
+        font-size: var(--text-meta);
         font-variant-numeric: tabular-nums;
     }
 }
@@ -193,6 +194,12 @@ export default {
         object-fit: contain;
     }
 
+    strong {
+        font-size: var(--text-name);
+        font-weight: var(--weight-medium);
+        line-height: var(--line-name);
+    }
+
     &:hover strong {
         color: var(--color-interactive);
         text-decoration: underline;
@@ -205,7 +212,8 @@ export default {
 
 .page-address {
     display: block;
-    font-size: 0.875rem;
+    font-size: var(--text-meta);
+    line-height: var(--line-meta);
     color: var(--color-text-muted);
     overflow-wrap: anywhere;
 }
@@ -228,6 +236,17 @@ export default {
 @media (max-width: 43rem) {
     .directory-tools, .page-row {
         padding: 0.875rem;
+    }
+
+    .directory-tools {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        row-gap: 0.375rem;
+
+        input {
+            grid-area: 2 / 1 / 3 / -1;
+            max-width: none;
+        }
     }
 
     .page-actions {
