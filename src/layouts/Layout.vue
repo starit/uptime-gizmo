@@ -19,11 +19,12 @@
                     class="app-brand"
                 >
                     <BrandLogo class="app-brand-logo" />
+                    <img class="app-brand-mark" :src="$root.isDark ? '/favicon-dark-48x48.png' : '/favicon-light-48x48.png'" :alt="$root.appName" />
                 </router-link>
                 <InstanceBadge v-if="instanceLabel" :label="instanceLabel" :tone="$root.info.instanceLabelTone" />
             </div>
 
-            <nav v-if="$root.loggedIn && !$root.isMobile" class="app-nav">
+            <nav v-if="$root.loggedIn && !$root.isMobile" class="app-nav" :aria-label="$t('Dashboard')">
                 <router-link to="/dashboard" class="app-nav-link" :class="{ active: onDashboard }" :title="$t('Dashboard')">
                     <font-awesome-icon class="app-nav-icon" icon="tachometer-alt" />
                     <span>{{ $t("Dashboard") }}</span>
@@ -33,7 +34,7 @@
                     <span>{{ $t("monitorInventory") }}</span>
                 </router-link>
                 <router-link to="/manage-status-page" class="app-nav-link" :class="{ active: onStatusPages }" :title="$t('Status Pages')">
-                    <font-awesome-icon class="app-nav-icon" icon="stream" />
+                    <font-awesome-icon class="app-nav-icon" icon="window-restore" />
                     <span>{{ $t("Status Pages") }}</span>
                 </router-link>
             </nav>
@@ -42,10 +43,12 @@
                 v-if="!$root.isMobile && hasNewVersion"
                 target="_blank"
                 href="https://github.com/starit/uptime-gizmo/releases"
+                :aria-label="$t('New Update')"
+                :title="$t('New Update')"
                 class="gizmo-native-button gizmo-native-button--primary app-header-update"
             >
                 <font-awesome-icon icon="arrow-alt-circle-up" />
-                {{ $t("New Update") }}
+                <span>{{ $t("New Update") }}</span>
             </a>
 
             <ul v-if="$root.loggedIn" class="app-tools">
@@ -334,6 +337,7 @@ export default {
 }
 
 .app-header {
+    container: app-header / inline-size;
     position: sticky;
     top: 0;
     z-index: 1000;
@@ -365,6 +369,16 @@ export default {
     min-width: 0;
 }
 
+.app-header:not(.app-header-mobile) .app-brand {
+    flex-shrink: 0;
+}
+
+.app-brand-mark {
+    display: none;
+    width: min(2.5rem, 48px);
+    height: auto;
+}
+
 .app-brand-logo {
     display: block;
     width: min(11rem, 46vw);
@@ -375,8 +389,10 @@ export default {
 
 .app-header-update {
     flex-shrink: 0;
+    max-width: 13.5rem;
     margin-inline-start: auto;
-    white-space: nowrap;
+    padding-block: 0.25rem;
+    line-height: 1.3;
 }
 
 .app-nav,
@@ -388,8 +404,8 @@ export default {
 }
 
 .app-nav {
-    flex-shrink: 0;
-    max-width: 48vw;
+    container: app-nav / inline-size;
+    flex: 1 0 8.5rem;
     margin-inline-start: 0.5rem;
 }
 
@@ -424,19 +440,21 @@ export default {
     align-items: center;
     gap: 0.5rem;
     height: 100%;
-    min-width: 2.5rem;
+    min-width: min-content;
     justify-content: center;
     padding: 3px 0.875rem 0;
     border-bottom: 3px solid transparent;
     font-size: var(--text-name);
     line-height: 1.3;
     text-align: center;
-    overflow-wrap: anywhere;
     color: var(--color-text-muted);
     font-weight: var(--weight-medium);
     text-decoration: none;
 
-    .app-nav-icon { display: none; }
+    .app-nav-icon {
+        flex-shrink: 0;
+        font-size: 1rem;
+    }
 
     &:hover {
         background-color: var(--color-interactive-subtle);
@@ -511,6 +529,7 @@ export default {
 }
 
 .bottom-nav {
+    container: bottom-nav / inline-size;
     position: fixed;
     z-index: 1000;
     right: 0;
@@ -553,6 +572,15 @@ export default {
     }
 }
 
+@container bottom-nav (width < 14rem) {
+    .bottom-nav-link {
+        grid-column: span 2;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+}
+
 /*
  * Appears only while toasts are on screen, so it reads as part of them: the same
  * surface, border and shadow the notifications themselves now use, rather than a
@@ -589,20 +617,48 @@ export default {
 }
 
 @media (max-width: 1023px) {
-    .app-header { column-gap: 0.5rem; }
+    .app-header { column-gap: min(0.5rem, 1vw); }
 
-    .app-nav {
-        gap: 0;
-        margin-inline-start: 0;
+    .app-nav { margin-inline-start: 0; }
+}
+
+/* Text zoom can leave a tablet with less room than a phone at normal size. */
+@container app-header (width < 45rem) {
+    .app-header-update {
+        width: 2.5rem;
+        padding: 0;
+
+        span { display: none; }
     }
 
+    .app-identity,
+    .app-tools { gap: 0.25rem; }
+
+    .dropdown-profile-pic .profile-menu-trigger { padding-inline: 0.25rem; }
+}
+
+@container app-header (width < 35rem) {
+    .app-header:not(.app-header-mobile) .app-brand,
+    .app-identity:has(.instance-badge) .app-brand {
+        .app-brand-logo { display: none; }
+        .app-brand-mark { display: block; }
+    }
+}
+
+/* The instance name and update link can leave very different amounts of room at the same width. */
+@container app-nav (width < 29rem) {
     .app-nav-link {
-        gap: 0.375rem;
         padding-inline: 0.5rem;
         font-size: 0.875rem;
-    }
 
-    .app-header:has(.instance-badge, .app-header-update) .app-nav-link {
+        .app-nav-icon { display: none; }
+    }
+}
+
+@container app-nav (width < 21rem) {
+    .app-nav-link {
+        min-width: 2.5rem;
+
         .app-nav-icon { display: block; }
 
         span {

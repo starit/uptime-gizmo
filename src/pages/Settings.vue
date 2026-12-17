@@ -167,7 +167,7 @@ export default {
             }
             if (this.$root.isMobile) {
                 const items = [
-                    { key: "status", to: "/manage-status-page", title: this.$t("Status Pages"), icon: "stream" },
+                    { key: "status", to: "/manage-status-page", title: this.$t("Status Pages"), icon: "window-restore" },
                     { key: "maintenance", to: "/maintenance", title: this.$t("Maintenance"), icon: "wrench" },
                 ].filter(item => item.title.toLocaleLowerCase().includes(query));
                 if (items.length) {

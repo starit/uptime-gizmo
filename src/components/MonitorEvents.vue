@@ -270,4 +270,11 @@ export default {
     .event-row .event-content,
     .event-row .event-message { grid-column: 1 / -1; }
 }
+
+@container (width < 14rem) {
+    .event-panel :deep(.gizmo-panel__actions) { flex-wrap: wrap; }
+
+    .event-row,
+    .has-monitor .event-row { grid-template-columns: minmax(0, 1fr); }
+}
 </style>

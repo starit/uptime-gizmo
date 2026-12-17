@@ -1,4 +1,4 @@
-const observers = new WeakMap();
+const cleanups = new WeakMap();
 
 /**
  * A clamped block can change its scroll height without changing its visible
@@ -13,13 +13,22 @@ function measure(el, binding) {
 
 export default {
     mounted(el, binding) {
-        const observer = new ResizeObserver(() => measure(el, binding));
-        observers.set(el, observer);
+        // Showing the full-text button changes the observed width. Defer the
+        // update so it cannot trigger a second layout in the same resize loop.
+        let frame = 0;
+        const observer = new ResizeObserver(() => {
+            cancelAnimationFrame(frame);
+            frame = requestAnimationFrame(() => measure(el, binding));
+        });
+        cleanups.set(el, () => {
+            observer.disconnect();
+            cancelAnimationFrame(frame);
+        });
         observer.observe(el);
     },
     updated: measure,
     unmounted(el) {
-        observers.get(el)?.disconnect();
-        observers.delete(el);
+        cleanups.get(el)?.();
+        cleanups.delete(el);
     },
 };

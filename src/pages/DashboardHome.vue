@@ -666,4 +666,30 @@ export default {
 
     .issue-check time { grid-column: 2; }
 }
+
+/* Large text on a small phone leaves too little room for three labels or a shared status line. */
+@container (width < 17rem) {
+    .stat-grid { grid-template-columns: minmax(0, 1fr); }
+
+    .stat-link {
+        flex-direction: row;
+        justify-content: space-between;
+        min-height: 2.5rem;
+        padding-inline: 0.5rem;
+        gap: 0.5rem;
+
+        & + & {
+            border-inline-start: 0;
+            border-top: 1px solid var(--color-border);
+        }
+    }
+
+    .stat-label { text-align: start; }
+    .stat-value { margin-block-start: 0; }
+
+    .issue-row,
+    .issue-row.has-history { grid-template-columns: minmax(0, 1fr); }
+
+    .issue-check { grid-area: auto / 1; }
+}
 </style>

@@ -96,6 +96,18 @@ test.describe("Monitor inventory", () => {
         await page.keyboard.press("Escape");
         await expect(preview).toBeFocused();
 
+        // Text-only zoom can leave a narrower content area than a typical phone.
+        await page.addStyleTag({ content: "html { font-size: 200% }" });
+        await expect(page.locator(".issue-check time").first()).toBeVisible();
+        await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+        await page.setViewportSize({ width: 768, height: 844 });
+        const navigation = page.getByRole("navigation", { name: "Dashboard" });
+        for (const tab of ["Dashboard", "Monitors", "Status Pages"]) {
+            await expect(navigation.getByRole("link", { name: tab, exact: true })).toBeInViewport({ ratio: 1 });
+        }
+        const brand = await page.locator(".app-brand").boundingBox();
+        expect(brand.x + brand.width).toBeLessThanOrEqual((await navigation.boundingBox()).x);
+
         await page.goto("./list");
         for (const width of [320, 390, 768, 961, 1440]) {
             await page.setViewportSize({ width, height: 844 });
