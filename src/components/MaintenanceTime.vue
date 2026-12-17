@@ -1,19 +1,20 @@
 <template>
-    <div>
-        <div v-if="maintenance.strategy === 'manual'" class="timeslot">
+    <div class="maintenance-time">
+        <div v-if="maintenance.strategy === 'manual'">
             {{ $t("Manual") }}
         </div>
-        <div v-else-if="maintenance.timeslotList.length > 0">
-            <div class="timeslot">
-                {{ startDateTime }}
-                <span class="to">-</span>
-                {{ endDateTime }}
+        <template v-else-if="slot">
+            <div class="timeslot" dir="ltr">
+                <time>{{ start.format(format) }}</time>
+                <span>–</span>
+                <time>{{ end.format(format) }}</time>
             </div>
-            <div class="timeslot">
-                UTC{{ maintenance.timezoneOffset }}
+            <div class="timezone">
+                UTC{{ start.format("Z") }}
                 <span v-if="maintenance.timezone !== 'UTC'">{{ maintenance.timezone }}</span>
             </div>
-        </div>
+        </template>
+        <span v-else>—</span>
     </div>
 </template>
 
@@ -28,38 +29,53 @@ export default {
             required: true,
         },
     },
+    data() {
+        return { format: SQL_DATETIME_FORMAT_WITHOUT_SECOND };
+    },
     computed: {
-        startDateTime() {
-            return dayjs(this.maintenance.timeslotList[0].startDate)
-                .tz(this.maintenance.timezone, true)
-                .format(SQL_DATETIME_FORMAT_WITHOUT_SECOND);
+        slot() {
+            return this.maintenance.timeslotList?.[0];
         },
-        endDateTime() {
-            return dayjs(this.maintenance.timeslotList[0].endDate)
-                .tz(this.maintenance.timezone, true)
-                .format(SQL_DATETIME_FORMAT_WITHOUT_SECOND);
+        start() {
+            return this.inTimezone(this.slot.startDate);
+        },
+        end() {
+            return this.inTimezone(this.slot.endDate);
+        },
+    },
+    methods: {
+        inTimezone(value) {
+            // Single windows use local wall time. Recurring slots are UTC instants.
+            return this.maintenance.strategy === "single"
+                ? dayjs.tz(value, this.maintenance.timezone)
+                : dayjs(value).tz(this.maintenance.timezone);
         },
     },
 };
 </script>
 
 <style lang="scss" scoped>
-/*
- * A maintenance window is a fact, not a tag. It inherits the notice's colour
- * and sits on the tint rather than carrying its own capsule.
- */
-.timeslot {
-    margin-top: 0.375rem;
-    display: inline-block;
-    margin-right: 0.75rem;
+.maintenance-time {
+    display: grid;
+    gap: 0.1875rem;
     color: inherit;
-    font-size: 0.8125rem;
+    font-size: var(--text-meta);
+    line-height: var(--line-meta);
     font-variant-numeric: tabular-nums;
-    opacity: 0.85;
+    overflow-wrap: anywhere;
+}
 
-    .to {
-        margin: 0 6px;
-    }
+.timeslot {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 0.375rem;
+}
 
+.window-time .timezone {
+    color: var(--color-text-muted);
+}
+
+.status-notice .maintenance-time {
+    margin-top: 0.375rem;
 }
 </style>

@@ -74,7 +74,8 @@ export default {
         },
         hasMonitorNavigation() {
             return !this.$root.isMobile && !this.isInventoryPage && !this.$route.path.startsWith("/settings")
-                && ![ "/manage-status-page", "/add-status-page" ].includes(this.$route.path);
+                && ![ "/manage-status-page", "/add-status-page", "/add-maintenance" ].includes(this.$route.path)
+                && !this.$route.path.startsWith("/maintenance");
         },
         showMonitorRail() {
             return this.hasMonitorNavigation && this.$root.windowWidth >= 1120;

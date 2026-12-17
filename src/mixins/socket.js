@@ -47,6 +47,7 @@ export default {
             monitorList: {},
             monitorListLoaded: false,
             monitorTypeList: {},
+            maintenanceListLoaded: false,
             maintenanceList: {},
             apiKeyList: {},
             heartbeatList: {},
@@ -174,6 +175,7 @@ export default {
 
             socket.on("maintenanceList", (data) => {
                 this.maintenanceList = data;
+                this.maintenanceListLoaded = true;
             });
 
             socket.on("apiKeyList", (data) => {
@@ -497,6 +499,7 @@ export default {
             this.socket.token = null;
             this.loggedIn = false;
             this.monitorListLoaded = false;
+            this.maintenanceListLoaded = false;
             this.username = null;
             this.clearData();
         },

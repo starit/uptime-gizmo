@@ -198,6 +198,12 @@ Density does not excuse inaccessible UI: keyboard focus, labels, contrast, error
 - Group settings by task and let people search page and section labels. Keep the filter when returning to the phone menu. Isolate drafts by page and keep edits intact when jumping within a form.
 - Pair related fields only when the form has room. Keep the general settings save action above phone navigation, distinguish browser preferences from settings that need saving, and separate destructive actions from routine changes.
 
+### Maintenance
+
+- Show active windows first. Keep the status, title, time zone and actions together when rows stack. Identify the selected window by name and time before pausing or deleting it.
+- Place the affected monitors and status pages alongside the schedule when space permits. Keep the selected counts and save action above phone navigation. Use full, focusable labels for day and duration choices.
+- Show both private and public windows in the schedule's time zone. Single windows store local times. Recurring windows supply UTC instants that need conversion.
+
 ### Status pages
 
 - In the directory, keep the title, path, domains, view and edit links visible. Allow long names and addresses to wrap. Identify the page in the delete confirmation.

@@ -54,3 +54,36 @@
 .dp__main > div[aria-label="Datepicker menu"]:nth-child(2) {
     margin-top: 1.25rem;
 }
+
+/* The time picker renders at the document root. */
+.maintenance-clock {
+    .dp__action_row, .dp__action_buttons {
+        display: flex;
+        gap: 0.375rem;
+        flex-wrap: wrap;
+        align-items: center;
+    }
+
+    .dp__selection_preview, .dp__action_buttons {
+        width: auto;
+    }
+
+    .dp__action_buttons {
+        margin-inline-start: auto;
+    }
+
+    .dp__action {
+        min-height: var(--control-height);
+        font-size: var(--text-ui);
+        font-weight: var(--weight-medium);
+        color: var(--color-text-muted);
+
+        &:focus-visible {
+            outline: 2px solid var(--color-focus-ring);
+        }
+    }
+
+    .dp__select:not(.dp__action_disabled) {
+        color: var(--color-interactive);
+    }
+}

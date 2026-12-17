@@ -1,224 +1,199 @@
 <template>
-    <transition name="slide-fade" appear>
-        <div class="management-workspace maintenance-workspace">
-            <h1 class="tw-mb-3">
-                {{ $t("Maintenance") }}
-            </h1>
+    <div class="maintenance-workspace">
+        <header class="gizmo-page-header">
+            <h1 class="gizmo-page-header__title">{{ $t("Maintenance") }}</h1>
+            <router-link to="/add-maintenance" class="gizmo-native-button gizmo-native-button--primary">
+                <font-awesome-icon icon="plus" />
+                {{ $t("Schedule Maintenance") }}
+            </router-link>
+        </header>
 
-            <div>
-                <router-link to="/add-maintenance" class="gizmo-native-button gizmo-native-button--primary tw-mb-3">
-                    <font-awesome-icon icon="plus" />
-                    {{ $t("Schedule Maintenance") }}
-                </router-link>
+        <template v-if="!$root.maintenanceListLoaded">
+            <GizmoAlert v-if="loadError" tone="danger">
+                {{ loadError }}
+                <template #actions>
+                    <GizmoButton variant="secondary" @click="load">{{ $t("Retry") }}</GizmoButton>
+                </template>
+            </GizmoAlert>
+            <p v-else role="status" class="gizmo-field-help">{{ $t("Loading...") }}</p>
+        </template>
+        <GizmoEmptyState v-else-if="!items.length" :title="$t('No Maintenance')" :description="$t('maintenanceStart')" />
+        <div v-else class="gizmo-workspace-panel directory">
+            <div class="tools">
+                <label class="search">
+                    <font-awesome-icon class="search-icon" icon="search" />
+                    <input
+                        v-model="query"
+                        type="search"
+                        :aria-label="$t('maintenanceFind')"
+                        :placeholder="$t('maintenanceFind')"
+                        class="gizmo-native-control"
+                        @keydown.esc="!isComposing($event) && (query = '')"
+                    />
+                </label>
+                <select v-model="status" class="gizmo-native-control gizmo-native-select" :aria-label="$t('Status')">
+                    <option value="">{{ $t("maintenanceAllStates") }}</option>
+                    <option v-for="key in statuses" :key="key" :value="key">{{ $t("maintenanceStatus-" + key) }}</option>
+                </select>
+                <span role="status">{{ filtered.length }} / {{ items.length }}</span>
             </div>
 
-            <div class="shadow-box management-workspace-surface">
-                <span
-                    v-if="Object.keys(sortedMaintenanceList).length === 0"
-                    class="tw-flex tw-items-center tw-justify-center tw-my-3"
-                >
-                    {{ $t("No Maintenance") }}
-                </span>
-
-                <div v-for="(item, index) in sortedMaintenanceList" :key="index" class="item" :class="item.status">
-                    <div class="left-part">
-                        <div class="info">
-                            <div class="title">{{ item.title }}</div>
-                            <div class="status">
-                                <span class="circle"></span>
-                                {{ $t("maintenanceStatus-" + item.status) }}
-                            </div>
-
-                            <MaintenanceTime :maintenance="item" />
+            <div v-if="!filtered.length" class="no-results" role="status">
+                {{ $t("maintenanceNoMatch") }}
+                <GizmoButton variant="secondary" @click="clearFilters">{{ $t("Clear") }}</GizmoButton>
+            </div>
+            <template v-else>
+                <div class="window-row headings" aria-hidden="true">
+                    <span>{{ $t("Status") }}</span>
+                    <span>{{ $t("Title") }}</span>
+                    <span>{{ $t("Date and Time") }}</span>
+                    <span>{{ $t("Actions") }}</span>
+                </div>
+                <ul class="tw-list-none tw-m-0 tw-p-0">
+                    <li v-for="item in filtered" :key="item.id" class="window-row" :class="{ ongoing: item.status === 'under-maintenance' }">
+                        <GizmoStatusBadge
+                            class="state"
+                            :tone="states[item.status]?.tone || 'unknown'"
+                            :icon="states[item.status]?.icon"
+                            :text="$t('maintenanceStatus-' + item.status)"
+                        />
+                        <div class="identity">
+                            <router-link :to="'/maintenance/edit/' + item.id">{{ item.title }}</router-link>
+                            <span v-if="strategies[item.strategy]">{{ $t(strategies[item.strategy]) }}</span>
                         </div>
-                    </div>
-
-                    <div class="buttons">
-                        <div class="gizmo-action-group" role="group">
-                            <button
-                                v-if="item.active"
-                                class="gizmo-native-button btn-normal"
-                                :aria-label="$t('ariaPauseMaintenance')"
-                                @click="pauseDialog(item.id)"
+                        <MaintenanceTime class="window-time" :maintenance="item" />
+                        <div class="actions" role="group" :aria-label="item.title">
+                            <GizmoButton
+                                class="toggle"
+                                variant="secondary"
+                                :aria-label="$t(item.active ? 'ariaPauseMaintenance' : 'ariaResumeMaintenance')"
+                                :disabled="pending.includes(item.id)"
+                                @click="item.active ? confirm(item, 'pause') : runAction(item, 'resume')"
                             >
-                                <font-awesome-icon icon="pause" />
-                                {{ $t("Pause") }}
-                            </button>
-
-                            <button
-                                v-if="!item.active"
-                                class="gizmo-native-button gizmo-native-button--primary"
-                                :aria-label="$t('ariaResumeMaintenance')"
-                                @click="resumeMaintenance(item.id)"
-                            >
-                                <font-awesome-icon icon="play" />
-                                {{ $t("Resume") }}
-                            </button>
-
-                            <router-link
-                                :to="'/maintenance/clone/' + item.id"
-                                class="gizmo-native-button btn-normal"
-                                :aria-label="$t('ariaCloneMaintenance')"
-                            >
-                                <font-awesome-icon icon="clone" />
-                                {{ $t("Clone") }}
-                            </router-link>
-
-                            <router-link
-                                :to="'/maintenance/edit/' + item.id"
-                                class="gizmo-native-button btn-normal"
-                                :aria-label="$t('ariaEditMaintenance')"
-                            >
-                                <font-awesome-icon icon="edit" />
+                                <font-awesome-icon :icon="item.active ? 'pause' : 'play'" />
+                                {{ $t(item.active ? "Pause" : "Resume") }}
+                            </GizmoButton>
+                            <router-link :to="'/maintenance/edit/' + item.id" class="gizmo-native-button gizmo-native-button--secondary" :aria-label="$t('ariaEditMaintenance')">
                                 {{ $t("Edit") }}
                             </router-link>
-
-                            <!--
-                                A variant rather than a colour laid over the
-                                normal button. btn-normal sets a colour of its own
-                                and lands later in the stylesheet, so the red was
-                                overwritten and delete looked exactly like clone.
-                            -->
-                            <button
-                                class="gizmo-native-button gizmo-native-button--danger-outline"
-                                :aria-label="$t('ariaDeleteMaintenance')"
-                                @click="deleteDialog(item.id)"
+                            <router-link :to="'/maintenance/clone/' + item.id" class="gizmo-native-button icon-action" :aria-label="$t('ariaCloneMaintenance')" :title="$t('Clone')">
+                                <font-awesome-icon icon="clone" />
+                            </router-link>
+                            <GizmoIconButton
+                                class="delete"
+                                :label="$t('ariaDeleteMaintenance')"
+                                :title="$t('Delete')"
+                                :disabled="pending.includes(item.id)"
+                                @click="confirm(item, 'delete')"
                             >
                                 <font-awesome-icon icon="trash" />
-                                {{ $t("Delete") }}
-                            </button>
+                            </GizmoIconButton>
                         </div>
-                    </div>
-                </div>
-            </div>
-
-            <div class="tw-text-center tw-mt-3 gizmo-field-help">
-                <a href="https://github.com/starit/uptime-gizmo/wiki/Maintenance" target="_blank">
-                    {{ $t("Learn More") }}
-                </a>
-            </div>
-
-            <Confirm ref="confirmPause" :yes-text="$t('Yes')" :no-text="$t('No')" @yes="pauseMaintenance">
-                {{ $t("pauseMaintenanceMsg") }}
-            </Confirm>
-
-            <Confirm
-                ref="confirmDelete"
-                btn-style="btn-danger"
-                :yes-text="$t('Yes')"
-                :no-text="$t('No')"
-                @yes="deleteMaintenance"
-            >
-                {{ $t("deleteMaintenanceMsg") }}
-            </Confirm>
+                    </li>
+                </ul>
+            </template>
         </div>
-    </transition>
+
+        <a class="learn-more" href="https://github.com/starit/uptime-gizmo/wiki/Maintenance" target="_blank" rel="noopener">
+            {{ $t("Learn More") }}
+            <font-awesome-icon icon="external-link-square-alt" />
+        </a>
+        <Confirm
+            ref="confirmation"
+            :btn-style="action === 'delete' ? 'btn-danger' : 'btn-primary'"
+            :yes-text="$t(action === 'delete' ? 'Delete' : 'Pause')"
+            :no-text="$t('Cancel')"
+            @yes="runAction(selected, action)"
+        >
+            <p>{{ $t(action === "delete" ? "deleteMaintenanceMsg" : "pauseMaintenanceMsg") }}</p>
+            <strong class="confirm-name">{{ selected?.title }}</strong>
+            <MaintenanceTime v-if="selected" :maintenance="selected" />
+        </Confirm>
+    </div>
 </template>
 
 <script>
-import { getResBaseURL } from "../util-frontend";
+import { REQUEST_TIMEOUT_MS } from "../socket-requests.ts";
+import { isComposing } from "../util-frontend";
 import Confirm from "../components/Confirm.vue";
 import MaintenanceTime from "../components/MaintenanceTime.vue";
+import GizmoAlert from "../components/gizmo/GizmoAlert.vue";
+import GizmoButton from "../components/gizmo/GizmoButton.vue";
+import GizmoEmptyState from "../components/gizmo/GizmoEmptyState.vue";
+import GizmoIconButton from "../components/gizmo/GizmoIconButton.vue";
+import GizmoStatusBadge from "../components/gizmo/GizmoStatusBadge.vue";
 
 export default {
-    components: {
-        MaintenanceTime,
-        Confirm,
-    },
+    components: { Confirm, MaintenanceTime, GizmoAlert, GizmoButton, GizmoEmptyState, GizmoIconButton, GizmoStatusBadge },
     data() {
         return {
-            selectedMaintenanceID: undefined,
-            statusOrderList: {
-                "under-maintenance": 1000,
-                scheduled: 900,
-                inactive: 800,
-                ended: 700,
-                unknown: 0,
+            query: "",
+            status: "",
+            loadError: "",
+            selected: null,
+            action: "",
+            pending: [],
+            states: {
+                "under-maintenance": { tone: "maintenance", icon: "wrench" },
+                scheduled: { tone: "maintenance", icon: "clock" },
+                inactive: { tone: "unknown", icon: "pause" },
+                ended: { tone: "unknown", icon: "check" },
+                unknown: { tone: "unknown", icon: "question-circle" },
+            },
+            strategies: {
+                single: "Single Maintenance Window",
+                cron: "cronExpression",
+                "recurring-interval": "recurringInterval",
+                "recurring-weekday": "dayOfWeek",
+                "recurring-day-of-month": "dayOfMonth",
             },
         };
     },
     computed: {
-        sortedMaintenanceList() {
-            let result = Object.values(this.$root.maintenanceList);
-
-            result.sort((m1, m2) => {
-                if (this.statusOrderList[m1.status] === this.statusOrderList[m2.status]) {
-                    return m1.title.localeCompare(m2.title);
-                } else {
-                    return this.statusOrderList[m1.status] < this.statusOrderList[m2.status];
-                }
-            });
-
-            return result;
+        statuses() {
+            return Object.keys(this.states);
+        },
+        items() {
+            return Object.values(this.$root.maintenanceList).sort((a, b) =>
+                this.statuses.indexOf(a.status) - this.statuses.indexOf(b.status) || a.title.localeCompare(b.title)
+            );
+        },
+        filtered() {
+            const query = this.query.trim().toLocaleLowerCase();
+            return this.items.filter(item => (!this.status || this.status === item.status) && item.title.toLocaleLowerCase().includes(query));
         },
     },
-    mounted() {},
+    mounted() {
+        if (!this.$root.maintenanceListLoaded) {
+            this.load();
+        }
+    },
     methods: {
-        /**
-         * Get the correct URL for the icon
-         * @param {string} icon Path for icon
-         * @returns {string} Correctly formatted path including port numbers
-         */
-        icon(icon) {
-            if (icon === "/icon.svg" || icon === "/icon-512x512.png") {
-                return icon;
-            } else {
-                return getResBaseURL() + icon;
-            }
-        },
-
-        /**
-         * Show delete confirmation
-         * @param {number} maintenanceID ID of maintenance to show delete
-         * confirmation for.
-         * @returns {void}
-         */
-        deleteDialog(maintenanceID) {
-            this.selectedMaintenanceID = maintenanceID;
-            this.$refs.confirmDelete.show();
-        },
-
-        /**
-         * Delete maintenance after showing confirmation dialog
-         * @returns {void}
-         */
-        deleteMaintenance() {
-            this.$root.deleteMaintenance(this.selectedMaintenanceID, (res) => {
-                this.$root.toastRes(res);
-                if (res.ok) {
-                    this.$router.push("/maintenance");
+        isComposing,
+        load() {
+            this.loadError = "";
+            this.$root.emitWithTimeout(REQUEST_TIMEOUT_MS, "getMaintenanceList", (res) => {
+                if (!res.ok) {
+                    this.loadError = res.msg;
                 }
             });
         },
-
-        /**
-         * Show dialog to confirm pause
-         * @param {number} maintenanceID ID of maintenance to confirm
-         * pause.
-         * @returns {void}
-         */
-        pauseDialog(maintenanceID) {
-            this.selectedMaintenanceID = maintenanceID;
-            this.$refs.confirmPause.show();
+        clearFilters() {
+            this.query = "";
+            this.status = "";
         },
-
-        /**
-         * Pause maintenance
-         * @returns {void}
-         */
-        pauseMaintenance() {
-            this.$root.getSocket().emit("pauseMaintenance", this.selectedMaintenanceID, (res) => {
-                this.$root.toastRes(res);
-            });
+        confirm(item, action) {
+            this.selected = item;
+            this.action = action;
+            this.$refs.confirmation.show();
         },
-
-        /**
-         * Resume maintenance
-         * @param {number} id ID of maintenance to resume
-         * @returns {void}
-         */
-        resumeMaintenance(id) {
-            this.$root.getSocket().emit("resumeMaintenance", id, (res) => {
+        runAction(item, action) {
+            if (this.pending.includes(item.id)) {
+                return;
+            }
+            this.pending.push(item.id);
+            this.$root.emitWithTimeout(REQUEST_TIMEOUT_MS, action + "Maintenance", item.id, (res) => {
+                this.pending = this.pending.filter(id => id !== item.id);
                 this.$root.toastRes(res);
             });
         },
@@ -227,134 +202,193 @@ export default {
 </script>
 
 <style lang="scss" scoped>
-.management-workspace {
-    max-width: 1040px;
+.maintenance-workspace {
+    max-width: 70rem;
+    margin-inline: auto;
+    overflow-wrap: anywhere;
 }
 
-.management-workspace-surface {
-    padding: 0.75rem;
-    border: 1px solid var(--color-border);
-}
-
-.mobile {
-    .item {
-        flex-direction: column;
-        align-items: flex-start;
-        margin-bottom: 1rem;
-    }
-}
-
-.item {
+.gizmo-page-header, .tools, .no-results, .learn-more {
     display: flex;
+    flex-flow: row wrap;
     align-items: center;
     gap: 0.75rem;
-    text-decoration: none;
-    border: 1px solid transparent;
-    border-radius: var(--radius-md);
-    transition: background-color 160ms ease, border-color 160ms ease;
-    justify-content: space-between;
-    padding: 0.875rem;
-    min-height: 90px;
-    margin-bottom: 0.375rem;
+}
 
-    &:hover {
-        background-color: var(--color-surface-hover);
-        border-color: var(--color-border);
+.directory {
+    padding: 0;
+    container-type: inline-size;
+}
+
+.tools, .no-results {
+    padding: 1rem 1.25rem;
+}
+
+.tools span, .headings, .identity span, .no-results, .learn-more {
+    color: var(--color-text-muted);
+    font-size: var(--text-meta);
+    line-height: var(--line-meta);
+}
+
+.search {
+    position: relative;
+    flex: 1 1 13rem;
+    max-width: 24rem;
+    margin: 0;
+
+    .search-icon {
+        position: absolute;
+        inset-inline-start: 0.875rem;
+        top: calc(50% - 0.5em);
+        color: var(--color-text-muted);
     }
 
-    &.under-maintenance {
-        background-color: var(--status-maintenance-bg);
+    input {
+        padding-inline-start: 2.375rem;
+    }
+}
+
+.tools select {
+    width: auto;
+    max-width: min(100%, 15rem);
+}
+
+.tools span {
+    margin-inline-start: auto;
+    font-variant-numeric: tabular-nums;
+}
+
+.window-row {
+    display: grid;
+    grid-template-columns: 9.5rem minmax(0, 1fr) 16rem 18.75rem;
+    align-items: center;
+    gap: 1rem;
+    padding: 1rem 1.25rem;
+    border-top: 1px solid var(--color-border);
+
+    &.ongoing {
+        background: color-mix(in srgb, var(--status-maintenance-bg) 42%, var(--color-surface));
+    }
+
+    &:last-child {
+        border-end-start-radius: var(--radius-md);
+        border-end-end-radius: var(--radius-md);
+    }
+}
+
+.headings {
+    padding-block: 0.5rem;
+    background: var(--color-surface-subtle);
+    font-weight: var(--weight-medium);
+
+    span:last-child {
+        text-align: end;
+    }
+}
+
+.state {
+    justify-self: start;
+}
+
+.identity {
+    display: grid;
+    gap: 0.1875rem;
+
+    a {
+        color: var(--color-text);
+        font-size: var(--text-name);
+        font-weight: var(--weight-semibold);
+        line-height: var(--line-name);
+        text-decoration: none;
 
         &:hover {
-            background-color: var(--status-maintenance-bg) !important;
-        }
-
-        .circle {
-            background-color: var(--status-maintenance);
+            color: var(--color-interactive);
+            text-decoration: underline;
         }
     }
+}
 
-    &.scheduled {
-        .circle {
-            background-color: var(--status-degraded);
-        }
+.actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) repeat(2, var(--control-height));
+    width: min(100%, 18.75rem);
+    gap: 0.375rem;
+
+    .gizmo-native-button--secondary, .toggle {
+        padding-inline: 0.375rem;
     }
 
-    &.inactive {
-        .circle {
-            background-color: var(--status-down);
-        }
+    .icon-action {
+        width: var(--control-height);
+        padding: 0;
     }
 
-    &.ended {
-        .left-part {
-            opacity: 0.3;
-        }
+    .delete {
+        color: var(--status-down-fg);
+    }
+}
 
-        .circle {
-            background-color: var(--status-unknown);
-        }
+.learn-more {
+    width: fit-content;
+    min-height: var(--control-height);
+    margin-top: 0.5rem;
+    gap: 0.375rem;
+    color: var(--color-interactive);
+}
+
+.confirm-name {
+    display: block;
+    overflow-wrap: anywhere;
+}
+
+@container (max-width: 64rem) {
+    .headings {
+        display: none;
     }
 
-    &.unknown {
-        .circle {
-            background-color: var(--status-unknown);
-        }
+    .window-row:not(.headings) {
+        grid-template-columns: minmax(0, 1fr) 18.75rem;
+        gap: 0.375rem 1rem;
     }
 
-    .left-part {
+    .actions {
+        grid-column: 2;
+        grid-row: 1 / 4;
+    }
+
+    .identity {
         display: flex;
-        gap: 0.75rem;
-        align-items: center;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 0.25rem 0.75rem;
+    }
+}
 
-        /* On a phone the row is a column aligned to the start, so the title
-           sets this box's width; cap it and let the title wrap. */
-        min-width: 0;
-        max-width: 100%;
-
-        .info {
-            min-width: 0;
-            overflow-wrap: anywhere;
-
-            .title {
-                font-weight: var(--weight-bold);
-                font-size: 1.25rem;
-            }
-
-            /* The dot sits beside the word it qualifies. At 25px it was taller
-               than the title and a line away from "Scheduled", so the colour
-               said one thing alone and the word repeated it below. */
-            .status {
-                display: flex;
-                align-items: center;
-                gap: 0.4rem;
-                color: var(--color-text-muted);
-                font-size: 0.875rem;
-            }
-
-            .circle {
-                flex: none;
-                width: 0.5rem;
-                height: 0.5rem;
-                border-radius: var(--radius-pill);
-            }
-        }
+@container (max-width: 42rem) {
+    .window-row:not(.headings) {
+        grid-template-columns: minmax(0, 1fr);
+        padding: 1rem;
     }
 
-    .buttons {
-        display: flex;
+    .actions {
+        grid-column: auto;
+        grid-row: auto;
+        margin-top: 0.375rem;
+        gap: 0.25rem;
+    }
+
+    .tools {
         gap: 0.5rem;
-        flex-direction: row-reverse;
+        padding: 0.875rem 1rem;
 
-        @media (max-width: 550px) {
-            & {
-                width: 100%;
-            }
+        .search {
+            flex-basis: 100%;
+            max-width: none;
+        }
 
-            .gizmo-action-group {
-                margin: 1em 1em 0 1em;
-                width: 100%;
-            }
+        select {
+            flex: 1;
+            max-width: none;
         }
     }
 }

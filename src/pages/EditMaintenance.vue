@@ -1,447 +1,229 @@
 <template>
-    <transition name="slide-fade" appear>
-        <div class="maintenance-editor">
-            <h1 class="tw-mb-3">{{ pageName }}</h1>
-            <form @submit.prevent="submit">
-                <div class="shadow-box shadow-box-with-fixed-bottom-bar maintenance-editor-surface">
-                    <div class="maintenance-editor-column">
+    <div class="maintenance-editor">
+        <header class="gizmo-page-header">
+            <h1 class="gizmo-page-header__title">{{ pageName }}</h1>
+        </header>
+        <GizmoAlert v-if="loadError" tone="danger">
+            {{ loadError }}
+            <template #actions>
+                <GizmoButton variant="secondary" @click="init">{{ $t("Retry") }}</GizmoButton>
+            </template>
+        </GizmoAlert>
+        <p v-else-if="loading" class="gizmo-field-help" role="status">{{ $t("Loading...") }}</p>
+        <form v-else class="gizmo-workspace-panel" @submit.prevent="submit">
+            <div class="editor-columns">
+                <section class="details">
+                    <h2>{{ $t("General") }}</h2>
+                    <div>
+                        <label for="name" class="gizmo-field-label">{{ $t("Title") }}</label>
+                        <input id="name" v-model="maintenance.title" class="gizmo-native-control" type="text" required />
+                    </div>
+                    <div>
+                        <label for="description" class="gizmo-field-label">{{ $t("Description") }}</label>
+                        <textarea
+                            id="description"
+                            v-model="maintenance.description"
+                            class="gizmo-native-control"
+                            rows="3"
+                            aria-describedby="description-help"
+                        ></textarea>
+                        <div id="description-help" class="gizmo-field-help">{{ $t("markdownSupported") }}</div>
+                    </div>
+                    <div class="scope">
+                        <label for="affected_monitors" class="gizmo-field-label">{{ $t("Affected Monitors") }}</label>
+                        <p class="gizmo-field-help">{{ $t("affectedMonitorsDescription") }}</p>
+                        <MaintenanceTargets
+                            id="affected_monitors"
+                            v-model="affectedMonitors"
+                            :label="$t('Affected Monitors')"
+                            :options="affectedMonitorsOptionsWithSelectAll"
+                            field="pathName"
+                            :placeholder="$t('Pick Affected Monitors...')"
+                            :empty="$t('No monitors found')"
+                            @select="onMonitorSelect"
+                        />
+                    </div>
+                    <div>
+                        <label :for="showOnAllPages ? 'show-on-all-pages' : 'selected_status_pages'" class="gizmo-field-label">
+                            {{ $t("Status Pages") }}
+                        </label>
+                        <p class="gizmo-field-help">{{ $t("affectedStatusPages") }}</p>
+                        <GizmoCheckbox id="show-on-all-pages" v-model="showOnAllPages">
+                            {{ $t("All Status Pages") }}
+                        </GizmoCheckbox>
+                        <MaintenanceTargets
+                            v-if="!showOnAllPages"
+                            id="selected_status_pages"
+                            v-model="selectedStatusPages"
+                            :label="$t('Status Pages')"
+                            :options="selectedStatusPagesOptions"
+                            field="name"
+                            :placeholder="$t('Select status pages...')"
+                            :empty="$t('No status pages')"
+                        />
+                    </div>
+                </section>
+
+                <section class="schedule">
+                    <h2>{{ $t("Date and Time") }}</h2>
+                    <div>
+                        <label for="strategy" class="gizmo-field-label">{{ $t("Strategy") }}</label>
+                        <select id="strategy" v-model="maintenance.strategy" class="gizmo-native-control gizmo-native-select">
+                            <option value="manual">{{ $t("strategyManual") }}</option>
+                            <option value="single">{{ $t("Single Maintenance Window") }}</option>
+                            <option value="cron">{{ $t("cronExpression") }}</option>
+                            <option value="recurring-interval">{{ $t("Recurring") }} - {{ $t("recurringInterval") }}</option>
+                            <option value="recurring-weekday">{{ $t("Recurring") }} - {{ $t("dayOfWeek") }}</option>
+                            <option value="recurring-day-of-month">{{ $t("Recurring") }} - {{ $t("dayOfMonth") }}</option>
+                        </select>
+                        <p v-if="maintenance.strategy === 'manual'" class="gizmo-field-help">{{ $t("maintenanceManualHelp") }}</p>
+                    </div>
+
+                    <template v-if="maintenance.strategy === 'cron'">
                         <div>
-                            <!-- Title -->
-                            <div class="tw-mb-3">
-                                <label for="name" class="gizmo-field-label">{{ $t("Title") }}</label>
-                                <input
-                                    id="name"
-                                    v-model="maintenance.title"
-                                    type="text"
-                                    class="gizmo-native-control"
-                                    required
-                                />
-                            </div>
-
-                            <!-- Description -->
-                            <div class="tw-my-3">
-                                <label for="description" class="gizmo-field-label">{{ $t("Description") }}</label>
-                                <textarea
-                                    id="description"
-                                    v-model="maintenance.description"
-                                    class="gizmo-native-control"
-                                ></textarea>
-                                <div class="gizmo-field-help">
-                                    {{ $t("markdownSupported") }}
-                                </div>
-                            </div>
-
-                            <!-- Affected Monitors -->
-                            <h2 class="tw-mt-5">{{ $t("Affected Monitors") }}</h2>
-
-                            <div class="tw-my-3">
-                                <div class="tw-flex tw-justify-between tw-items-center tw-mb-2">
-                                    <div class="gizmo-field-help">{{ $t("affectedMonitorsDescription") }}</div>
-                                </div>
-
-                                <VueMultiselect
-                                    id="affected_monitors"
-                                    v-model="affectedMonitors"
-                                    :options="affectedMonitorsOptionsWithSelectAll"
-                                    track-by="id"
-                                    label="pathName"
-                                    :multiple="true"
-                                    :close-on-select="false"
-                                    :clear-on-select="false"
-                                    :preserve-search="true"
-                                    :placeholder="$t('Pick Affected Monitors...')"
-                                    :preselect-first="false"
-                                    :max-height="600"
-                                    :taggable="false"
-                                    @select="onMonitorSelect"
-                                    @remove="onMonitorRemove"
-                                >
-                                    <template #option="props">
-                                        <span v-if="props.option.id === 'select-all'">
-                                            {{ affectedMonitorsAllSelected ? $t("Deselect All") : $t("Select All") }}
-                                        </span>
-                                        <span v-else>{{ props.option.pathName }}</span>
-                                    </template>
-                                </VueMultiselect>
-                            </div>
-
-                            <!-- Status pages to display maintenance info on -->
-                            <h2 class="tw-mt-5">{{ $t("Status Pages") }}</h2>
-                            {{ $t("affectedStatusPages") }}
-
-                            <div class="tw-my-3">
-                                <!-- Show on all pages -->
-                                <div class="gizmo-native-check tw-mb-2">
-                                    <input
-                                        id="show-on-all-pages"
-                                        v-model="showOnAllPages"
-                                        class="gizmo-native-check__input"
-                                        type="checkbox"
-                                    />
-                                    <label class="gizmo-native-check__label" for="show-powered-by">
-                                        {{ $t("All Status Pages") }}
-                                    </label>
-                                </div>
-
-                                <div v-if="!showOnAllPages">
-                                    <VueMultiselect
-                                        id="selected_status_pages"
-                                        v-model="selectedStatusPages"
-                                        :options="selectedStatusPagesOptions"
-                                        track-by="id"
-                                        label="name"
-                                        :multiple="true"
-                                        :close-on-select="false"
-                                        :clear-on-select="false"
-                                        :preserve-search="true"
-                                        :placeholder="$t('Select status pages...')"
-                                        :preselect-first="false"
-                                        :max-height="600"
-                                        :taggable="false"
-                                    ></VueMultiselect>
-                                </div>
-                            </div>
-
-                            <h2 class="tw-mt-5">{{ $t("Date and Time") }}</h2>
-
-                            <!-- Strategy -->
-                            <div class="tw-my-3">
-                                <label for="strategy" class="gizmo-field-label">{{ $t("Strategy") }}</label>
-                                <select id="strategy" v-model="maintenance.strategy" class="gizmo-native-control gizmo-native-select">
-                                    <option value="manual">{{ $t("strategyManual") }}</option>
-                                    <option value="single">{{ $t("Single Maintenance Window") }}</option>
-                                    <option value="cron">{{ $t("cronExpression") }}</option>
-                                    <option value="recurring-interval">
-                                        {{ $t("Recurring") }} - {{ $t("recurringInterval") }}
-                                    </option>
-                                    <option value="recurring-weekday">
-                                        {{ $t("Recurring") }} - {{ $t("dayOfWeek") }}
-                                    </option>
-                                    <option value="recurring-day-of-month">
-                                        {{ $t("Recurring") }} - {{ $t("dayOfMonth") }}
-                                    </option>
-                                </select>
-                            </div>
-
-                            <template v-if="maintenance.strategy === 'cron'">
-                                <!-- Cron -->
-                                <div class="tw-my-3">
-                                    <label for="cron" class="gizmo-field-label">
-                                        {{ $t("cronExpression") }}
-                                    </label>
-                                    <p>{{ $t("cronScheduleDescription", { description: cronDescription }) }}</p>
-                                    <input
-                                        id="cron"
-                                        v-model="maintenance.cron"
-                                        type="text"
-                                        class="gizmo-native-control"
-                                        required
-                                    />
-                                </div>
-
-                                <div class="tw-my-3">
-                                    <!-- Duration -->
-                                    <label for="duration" class="gizmo-field-label">
-                                        {{ $t("Duration (Minutes)") }}
-                                    </label>
-                                    <input
-                                        id="duration"
-                                        v-model="maintenance.durationMinutes"
-                                        type="number"
-                                        class="gizmo-native-control"
-                                        required
-                                        min="1"
-                                        step="1"
-                                    />
-                                </div>
-                            </template>
-
-                            <!-- Recurring - Interval -->
-                            <template v-if="maintenance.strategy === 'recurring-interval'">
-                                <div class="tw-my-3">
-                                    <label for="interval-day" class="gizmo-field-label">
-                                        {{ $t("recurringInterval") }}
-
-                                        <template v-if="maintenance.intervalDay >= 1">
-                                            ({{
-                                                $t("recurringIntervalMessage", maintenance.intervalDay, [
-                                                    maintenance.intervalDay,
-                                                ])
-                                            }})
-                                        </template>
-                                    </label>
-                                    <input
-                                        id="interval-day"
-                                        v-model="maintenance.intervalDay"
-                                        type="number"
-                                        class="gizmo-native-control"
-                                        required
-                                        min="1"
-                                        max="3650"
-                                        step="1"
-                                    />
-                                </div>
-                            </template>
-
-                            <!-- Recurring - Weekday -->
-                            <template v-if="maintenance.strategy === 'recurring-weekday'">
-                                <div class="tw-my-3">
-                                    <label for="interval-day" class="gizmo-field-label">
-                                        {{ $t("dayOfWeek") }}
-                                    </label>
-
-                                    <!-- Weekday Picker -->
-                                    <div class="weekday-picker">
-                                        <div v-for="(weekday, index) in weekdays" :key="index">
-                                            <label class="gizmo-native-check__label" :for="weekday.id">
-                                                {{ $t(weekday.langKey) }}
-                                            </label>
-                                            <div class="form-check-inline">
-                                                <input
-                                                    :id="weekday.id"
-                                                    v-model="maintenance.weekdays"
-                                                    type="checkbox"
-                                                    :value="weekday.value"
-                                                    class="gizmo-native-check__input"
-                                                />
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                            </template>
-
-                            <!-- Recurring - Day of month -->
-                            <template v-if="maintenance.strategy === 'recurring-day-of-month'">
-                                <div class="tw-my-3">
-                                    <label for="interval-day" class="gizmo-field-label">
-                                        {{ $t("dayOfMonth") }}
-                                    </label>
-
-                                    <!-- Day Picker -->
-                                    <div class="day-picker">
-                                        <div v-for="index in 31" :key="index">
-                                            <label class="gizmo-native-check__label" :for="'day' + index">{{ index }}</label>
-                                            <div class="form-check-inline">
-                                                <input
-                                                    :id="'day' + index"
-                                                    v-model="maintenance.daysOfMonth"
-                                                    type="checkbox"
-                                                    :value="index"
-                                                    class="gizmo-native-check__input"
-                                                />
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                    <div class="tw-mt-3 tw-mb-2">{{ $t("lastDay") }}</div>
-
-                                    <div v-for="(lastDay, index) in lastDays" :key="index" class="gizmo-native-check">
-                                        <input
-                                            :id="lastDay.langKey"
-                                            v-model="maintenance.daysOfMonth"
-                                            type="checkbox"
-                                            :value="lastDay.value"
-                                            class="gizmo-native-check__input"
-                                        />
-                                        <label class="gizmo-native-check__label" :for="lastDay.langKey">
-                                            {{ $t(lastDay.langKey) }}
-                                        </label>
-                                    </div>
-                                </div>
-                            </template>
-
-                            <template
-                                v-if="
-                                    maintenance.strategy === 'recurring-interval' ||
-                                    maintenance.strategy === 'recurring-weekday' ||
-                                    maintenance.strategy === 'recurring-day-of-month'
-                                "
-                            >
-                                <!-- Maintenance Time Window of a Day -->
-                                <div class="tw-my-3">
-                                    <label class="gizmo-field-label">{{ $t("Maintenance Time Window of a Day") }}</label>
-                                    <Datepicker
-                                        v-model="maintenance.timeRange"
-                                        :dark="$root.isDark"
-                                        timePicker
-                                        disableTimeRangeValidation
-                                        range
-                                    />
-                                </div>
-                            </template>
-
-                            <template
-                                v-if="
-                                    maintenance.strategy === 'recurring-interval' ||
-                                    maintenance.strategy === 'recurring-weekday' ||
-                                    maintenance.strategy === 'recurring-day-of-month' ||
-                                    maintenance.strategy === 'cron' ||
-                                    maintenance.strategy === 'single'
-                                "
-                            >
-                                <!-- Timezone -->
-                                <div class="tw-mb-4">
-                                    <label for="timezone" class="gizmo-field-label">
-                                        {{ $t("Timezone") }}
-                                    </label>
-                                    <select id="timezone" v-model="maintenance.timezoneOption" class="gizmo-native-control gizmo-native-select">
-                                        <option value="SAME_AS_SERVER">{{ $t("sameAsServerTimezone") }}</option>
-                                        <option value="UTC">UTC</option>
-                                        <option
-                                            v-for="(timezone, index) in timezoneList"
-                                            :key="index"
-                                            :value="timezone.value"
-                                        >
-                                            {{ timezone.name }}
-                                        </option>
-                                    </select>
-                                </div>
-
-                                <!-- Date Range -->
-                                <div class="tw-my-3">
-                                    <label v-if="maintenance.strategy !== 'single'" class="gizmo-field-label">
-                                        {{ $t("Effective Date Range") }}
-                                    </label>
-
-                                    <div class="gizmo-grid gizmo-grid--two">
-                                        <div>
-                                            <div class="tw-mb-2">{{ $t("startDateTime") }}</div>
-                                            <input
-                                                v-model="maintenance.dateRange[0]"
-                                                type="datetime-local"
-                                                max="9999-12-31T23:59"
-                                                class="gizmo-native-control"
-                                                :required="maintenance.strategy === 'single'"
-                                            />
-                                        </div>
-
-                                        <div>
-                                            <div class="tw-mb-2">{{ $t("endDateTime") }}</div>
-                                            <input
-                                                v-model="maintenance.dateRange[1]"
-                                                type="datetime-local"
-                                                max="9999-12-31T23:59"
-                                                class="gizmo-native-control"
-                                                :required="maintenance.strategy === 'single'"
-                                            />
-                                        </div>
-                                    </div>
-                                </div>
-                            </template>
-
-                            <template v-if="maintenance.strategy === 'single'">
-                                <div class="tw-my-3">
-                                    <div class="tw-flex tw-gap-2 tw-flex-wrap">
-                                        <button
-                                            type="button"
-                                            class="gizmo-native-button gizmo-native-button--sm"
-                                            :class="currentDurationMinutes === 15 ? 'gizmo-native-button--primary' : 'gizmo-native-button--outline'"
-                                            :disabled="currentDurationMinutes === 15"
-                                            @click="setQuickDuration(15)"
-                                        >
-                                            {{ $t("minuteShort", 15) }}
-                                        </button>
-                                        <button
-                                            type="button"
-                                            class="gizmo-native-button gizmo-native-button--sm"
-                                            :class="currentDurationMinutes === 30 ? 'gizmo-native-button--primary' : 'gizmo-native-button--outline'"
-                                            :disabled="currentDurationMinutes === 30"
-                                            @click="setQuickDuration(30)"
-                                        >
-                                            {{ $t("minuteShort", 30) }}
-                                        </button>
-                                        <button
-                                            type="button"
-                                            class="gizmo-native-button gizmo-native-button--sm"
-                                            :class="currentDurationMinutes === 60 ? 'gizmo-native-button--primary' : 'gizmo-native-button--outline'"
-                                            :disabled="currentDurationMinutes === 60"
-                                            @click="setQuickDuration(60)"
-                                        >
-                                            {{ $t("hours", 1) }}
-                                        </button>
-                                        <button
-                                            type="button"
-                                            class="gizmo-native-button gizmo-native-button--sm"
-                                            :class="currentDurationMinutes === 120 ? 'gizmo-native-button--primary' : 'gizmo-native-button--outline'"
-                                            :disabled="currentDurationMinutes === 120"
-                                            @click="setQuickDuration(120)"
-                                        >
-                                            {{ $t("hours", 2) }}
-                                        </button>
-                                        <button
-                                            type="button"
-                                            class="gizmo-native-button gizmo-native-button--sm"
-                                            :class="currentDurationMinutes === 240 ? 'gizmo-native-button--primary' : 'gizmo-native-button--outline'"
-                                            :disabled="currentDurationMinutes === 240"
-                                            @click="setQuickDuration(240)"
-                                        >
-                                            {{ $t("hours", 4) }}
-                                        </button>
-                                        <button
-                                            type="button"
-                                            class="gizmo-native-button gizmo-native-button--sm"
-                                            :class="currentDurationMinutes === 480 ? 'gizmo-native-button--primary' : 'gizmo-native-button--outline'"
-                                            :disabled="currentDurationMinutes === 480"
-                                            @click="setQuickDuration(480)"
-                                        >
-                                            {{ $t("hours", 8) }}
-                                        </button>
-                                        <button
-                                            type="button"
-                                            class="gizmo-native-button gizmo-native-button--sm"
-                                            :class="currentDurationMinutes === 720 ? 'gizmo-native-button--primary' : 'gizmo-native-button--outline'"
-                                            :disabled="currentDurationMinutes === 720"
-                                            @click="setQuickDuration(720)"
-                                        >
-                                            {{ $t("hours", 12) }}
-                                        </button>
-                                        <button
-                                            type="button"
-                                            class="gizmo-native-button gizmo-native-button--sm"
-                                            :class="currentDurationMinutes === 1440 ? 'gizmo-native-button--primary' : 'gizmo-native-button--outline'"
-                                            :disabled="currentDurationMinutes === 1440"
-                                            @click="setQuickDuration(1440)"
-                                        >
-                                            {{ $t("hours", 24) }}
-                                        </button>
-                                    </div>
-                                    <div class="gizmo-field-help">{{ $t("Sets end time based on start time") }}</div>
-                                </div>
-                            </template>
+                            <label for="cron" class="gizmo-field-label">{{ $t("cronExpression") }}</label>
+                            <input id="cron" v-model="maintenance.cron" class="gizmo-native-control" type="text" required spellcheck="false" aria-describedby="cron-help" />
+                            <div id="cron-help" class="gizmo-field-help">{{ $t("cronScheduleDescription", { description: cronDescription }) }}</div>
                         </div>
+                        <div>
+                            <label for="duration" class="gizmo-field-label">{{ $t("Duration (Minutes)") }}</label>
+                            <input id="duration" v-model="maintenance.durationMinutes" type="number" class="gizmo-native-control" required min="1" step="1" />
+                        </div>
+                    </template>
+
+                    <div v-if="maintenance.strategy === 'recurring-interval'">
+                        <label for="interval-day" class="gizmo-field-label">
+                            {{ $t("recurringInterval") }}
+                            <template v-if="maintenance.intervalDay >= 1">
+                                ({{ $t("recurringIntervalMessage", maintenance.intervalDay, [maintenance.intervalDay]) }})
+                            </template>
+                        </label>
+                        <input id="interval-day" v-model="maintenance.intervalDay" type="number" class="gizmo-native-control" required min="1" max="3650" step="1" />
                     </div>
 
-                    <div class="fixed-bottom-bar tw-p-3">
-                        <button id="monitor-submit-btn" class="gizmo-native-button gizmo-native-button--primary" type="submit" :disabled="processing">
-                            {{ $t("Save") }}
-                        </button>
+                    <fieldset v-if="maintenance.strategy === 'recurring-weekday'">
+                        <legend class="gizmo-field-label">{{ $t("dayOfWeek") }}</legend>
+                        <div class="days weekdays">
+                            <label v-for="day in weekdays" :key="day.id">
+                                <input :id="day.id" v-model="maintenance.weekdays" type="checkbox" :value="day.value" class="tw-sr-only" />
+                                <span>{{ $t(day.langKey) }}</span>
+                            </label>
+                        </div>
+                    </fieldset>
+                    <fieldset v-if="maintenance.strategy === 'recurring-day-of-month'">
+                        <legend class="gizmo-field-label">{{ $t("dayOfMonth") }}</legend>
+                        <div class="days">
+                            <label v-for="day in 31" :key="day">
+                                <input :id="'day' + day" v-model="maintenance.daysOfMonth" type="checkbox" :value="day" class="tw-sr-only" />
+                                <span>{{ day }}</span>
+                            </label>
+                        </div>
+                        <div v-for="lastDay in lastDays" :key="lastDay.value" class="gizmo-native-check last-day">
+                            <input :id="lastDay.langKey" v-model="maintenance.daysOfMonth" type="checkbox" :value="lastDay.value" class="gizmo-native-check__input" />
+                            <label class="gizmo-native-check__label" :for="lastDay.langKey">{{ $t(lastDay.langKey) }}</label>
+                        </div>
+                    </fieldset>
+                    <div v-if="maintenance.strategy.startsWith('recurring-')">
+                        <label class="gizmo-field-label" for="dp-input-window">{{ $t("Maintenance Time Window of a Day") }}</label>
+                        <Datepicker
+                            v-model="maintenance.timeRange"
+                            uid="window"
+                            :dark="$root.isDark"
+                            menu-class-name="maintenance-clock"
+                            :aria-labels="{ input: $t('Maintenance Time Window of a Day') }"
+                            :cancel-text="$t('Cancel')"
+                            :select-text="$t('Select')"
+                            timePicker
+                            disableTimeRangeValidation
+                            range
+                        />
                     </div>
+
+                    <template v-if="maintenance.strategy !== 'manual'">
+                        <div>
+                            <label for="timezone" class="gizmo-field-label">{{ $t("Timezone") }}</label>
+                            <select id="timezone" v-model="maintenance.timezoneOption" class="gizmo-native-control gizmo-native-select">
+                                <option value="SAME_AS_SERVER">{{ $t("sameAsServerTimezone") }}</option>
+                                <option value="UTC">UTC</option>
+                                <option v-for="zone in timezoneList" :key="zone.value" :value="zone.value">{{ zone.name }}</option>
+                            </select>
+                        </div>
+
+                        <fieldset>
+                            <legend v-if="maintenance.strategy !== 'single'" class="gizmo-field-label">{{ $t("Effective Date Range") }}</legend>
+                            <div class="dates">
+                                <div v-for="(key, index) in ['startDateTime', 'endDateTime']" :key="key">
+                                    <label :for="key" class="gizmo-field-label">{{ $t(key) }}</label>
+                                    <input
+                                        :id="key"
+                                        v-model="maintenance.dateRange[index]"
+                                        type="datetime-local"
+                                        max="9999-12-31T23:59"
+                                        class="gizmo-native-control"
+                                        :required="maintenance.strategy === 'single'"
+                                    />
+                                </div>
+                            </div>
+                        </fieldset>
+
+                        <fieldset v-if="maintenance.strategy === 'single'">
+                            <legend class="gizmo-field-label">{{ $t("maintenanceDuration") }}</legend>
+                            <div class="durations">
+                                <button
+                                    v-for="minutes in [15, 30, 60, 120, 240, 480, 720, 1440]"
+                                    :key="minutes"
+                                    type="button"
+                                    class="gizmo-native-button"
+                                    :aria-pressed="currentDurationMinutes === minutes"
+                                    @click="setQuickDuration(minutes)"
+                                >
+                                    {{ minutes < 60 ? $t("minuteShort", minutes) : $t("hours", minutes / 60) }}
+                                </button>
+                            </div>
+                            <div class="gizmo-field-help">{{ $t("Sets end time based on start time") }}</div>
+                        </fieldset>
+                    </template>
+                </section>
+            </div>
+
+            <footer class="editor-actions">
+                <div class="scope-summary">
+                    <span>{{ $t("monitorInventory") }} <strong>{{ affectedMonitors.length }}</strong></span>
+                    <span>{{ $t("Status Pages") }} <strong>{{ statusPageCount }}</strong></span>
                 </div>
-            </form>
+                <div class="gizmo-action-bar">
+                    <router-link to="/maintenance" class="gizmo-native-button gizmo-native-button--secondary">{{ $t("Cancel") }}</router-link>
+                    <GizmoButton id="monitor-submit-btn" type="submit" :loading="processing">
+                        {{ $t("Save") }}
+                    </GizmoButton>
+                </div>
+            </footer>
+        </form>
 
-            <Confirm ref="confirmNoMonitors" :yes-text="$t('Yes')" :no-text="$t('No')" @yes="doSubmit">
-                {{ $t("noMonitorsSelectedWarning") }}
-            </Confirm>
-        </div>
-    </transition>
+        <Confirm ref="confirmNoMonitors" :yes-text="$t('Yes')" :no-text="$t('No')" @yes="doSubmit">
+            {{ $t("noMonitorsSelectedWarning") }}
+        </Confirm>
+    </div>
 </template>
 
 <script>
-import VueMultiselect from "vue-multiselect";
 import Datepicker from "@vuepic/vue-datepicker";
-import { timezoneList } from "../util-frontend";
 import cronstrue from "cronstrue/i18n";
+import { timezoneList } from "../util-frontend";
+import { REQUEST_TIMEOUT_MS } from "../socket-requests.ts";
 import Confirm from "../components/Confirm.vue";
+import MaintenanceTargets from "../components/MaintenanceTargets.vue";
+import GizmoAlert from "../components/gizmo/GizmoAlert.vue";
+import GizmoButton from "../components/gizmo/GizmoButton.vue";
+import GizmoCheckbox from "../components/gizmo/GizmoCheckbox.vue";
 
 export default {
-    components: {
-        VueMultiselect,
-        Datepicker,
-        Confirm,
-    },
+    components: { Datepicker, Confirm, MaintenanceTargets, GizmoAlert, GizmoButton, GizmoCheckbox },
 
     data() {
         return {
+            loading: true,
+            loadError: "",
             timezoneList: timezoneList(),
             processing: false,
             maintenance: {},
@@ -449,8 +231,6 @@ export default {
             affectedMonitorsOptions: [],
             showOnAllPages: false,
             selectedStatusPages: [],
-            dark: this.$root.theme === "dark",
-            neverEnd: false,
             lastDays: [
                 {
                     langKey: "lastDay1",
@@ -535,6 +315,9 @@ export default {
         },
 
         affectedMonitorsOptionsWithSelectAll() {
+            if (!this.affectedMonitorsOptions.length) {
+                return [];
+            }
             return [
                 {
                     id: "select-all",
@@ -586,7 +369,11 @@ export default {
          * @returns {boolean} True if maintenance status pages
          */
         hasStatusPages() {
-            return this.showOnAllPages || this.selectedStatusPages.length > 0;
+            return this.statusPageCount > 0;
+        },
+
+        statusPageCount() {
+            return this.showOnAllPages ? this.selectedStatusPagesOptions.length : this.selectedStatusPages.length;
         },
 
         /**
@@ -605,142 +392,99 @@ export default {
             return Math.round((end.getTime() - start.getTime()) / 60000);
         },
     },
-    watch: {
-        "$route.fullPath"() {
-            this.init();
-        },
-
-        neverEnd(value) {
-            if (value) {
-                this.maintenance.recurringEndDate = "";
-            }
-        },
-    },
     mounted() {
-        this.$root.getMonitorList((res) => {
-            if (res.ok) {
-                Object.values(this.$root.monitorList)
-                    .sort((m1, m2) => {
-                        if (m1.active !== m2.active) {
-                            if (m1.active === 0) {
-                                return 1;
-                            }
-
-                            if (m2.active === 0) {
-                                return -1;
-                            }
-                        }
-
-                        if (m1.weight !== m2.weight) {
-                            if (m1.weight > m2.weight) {
-                                return -1;
-                            }
-
-                            if (m1.weight < m2.weight) {
-                                return 1;
-                            }
-                        }
-
-                        return m1.pathName.localeCompare(m2.pathName);
-                    })
-                    .map((monitor) => {
-                        this.affectedMonitorsOptions.push({
-                            id: monitor.id,
-                            pathName: monitor.pathName,
-                        });
-                    });
-            }
-            this.init();
-        });
+        this.init();
     },
     methods: {
-        /**
-         * Initialise page
-         * @returns {void}
-         */
-        init() {
-            this.affectedMonitors = [];
-            this.selectedStatusPages = [];
-
-            if (this.isAdd) {
-                // Get current date/time in local timezone
-                const now = new Date();
-                const oneHourLater = new Date(now.getTime() + 60 * 60000);
-
-                const formatDateTime = (date) => {
-                    const year = date.getFullYear();
-                    const month = String(date.getMonth() + 1).padStart(2, "0");
-                    const day = String(date.getDate()).padStart(2, "0");
-                    const hours = String(date.getHours()).padStart(2, "0");
-                    const minutes = String(date.getMinutes()).padStart(2, "0");
-                    return `${year}-${month}-${day}T${hours}:${minutes}`;
-                };
-
-                this.maintenance = {
-                    title: "",
-                    description: "",
-                    strategy: "single",
-                    active: 1,
-                    cron: "30 3 * * *",
-                    durationMinutes: 60,
-                    intervalDay: 1,
-                    dateRange: [formatDateTime(now), formatDateTime(oneHourLater)],
-                    timeRange: [
-                        {
-                            hours: 2,
-                            minutes: 0,
-                        },
-                        {
-                            hours: 3,
-                            minutes: 0,
-                        },
-                    ],
-                    weekdays: [],
-                    daysOfMonth: [],
-                    timezoneOption: "SAME_AS_SERVER",
-                };
-            } else if (this.isEdit || this.isClone) {
-                this.$root.getSocket().emit("getMaintenance", this.$route.params.id, (res) => {
+        read(event, ...args) {
+            return new Promise((resolve, reject) => {
+                this.$root.emitWithTimeout(REQUEST_TIMEOUT_MS, event, ...args, (res) => {
                     if (res.ok) {
-                        this.maintenance = res.maintenance;
-
-                        if (this.isClone) {
-                            this.maintenance.id = undefined; // Remove id when cloning as we want a new id
-                            this.maintenance.title = this.$t("cloneOf", [this.maintenance.title]);
-                        }
-
-                        this.$root.getSocket().emit("getMonitorMaintenance", this.$route.params.id, (res) => {
-                            if (res.ok) {
-                                Object.values(res.monitors).map((monitor) => {
-                                    this.affectedMonitors.push(
-                                        this.affectedMonitorsOptions.find((item) => item.id === monitor.id)
-                                    );
-                                });
-                            } else {
-                                this.$root.toastError(res.msg);
-                            }
-                        });
-
-                        this.$root.getSocket().emit("getMaintenanceStatusPage", this.$route.params.id, (res) => {
-                            if (res.ok) {
-                                Object.values(res.statusPages).map((statusPage) => {
-                                    this.selectedStatusPages.push({
-                                        id: statusPage.id,
-                                        name: statusPage.title,
-                                    });
-                                });
-
-                                this.showOnAllPages =
-                                    Object.values(res.statusPages).length === this.selectedStatusPagesOptions.length;
-                            } else {
-                                this.$root.toastError(res.msg);
-                            }
-                        });
+                        resolve(res);
                     } else {
-                        this.$root.toastError(res.msg);
+                        reject(new Error(res.msg));
                     }
                 });
+            });
+        },
+
+        async init() {
+            this.loadError = "";
+            this.loading = true;
+            try {
+                await this.read("getMonitorList");
+                this.affectedMonitorsOptions = Object.values(this.$root.monitorList)
+                    .sort((a, b) => b.active - a.active || b.weight - a.weight || a.pathName.localeCompare(b.pathName))
+                    .map(({ id, pathName }) => ({ id, pathName }));
+
+                if (this.isAdd) {
+                    this.newMaintenance();
+                    return;
+                }
+
+                // Wait for both sets of targets before editing so a slow response cannot erase a selection.
+                const id = this.$route.params.id;
+                const [{ maintenance }, { monitors }, { statusPages }] = await Promise.all([
+                    this.read("getMaintenance", id),
+                    this.read("getMonitorMaintenance", id),
+                    this.read("getMaintenanceStatusPage", id),
+                ]);
+                this.maintenance = maintenance;
+
+                if (this.isClone) {
+                    this.maintenance.id = undefined;
+                    this.maintenance.title = this.$t("cloneOf", [this.maintenance.title]);
+                }
+
+                const ids = new Set(Object.values(monitors).map(monitor => monitor.id));
+                this.affectedMonitors = this.affectedMonitorsOptions.filter(monitor => ids.has(monitor.id));
+                this.selectedStatusPages = Object.values(statusPages).map(({ id, title }) => ({ id, name: title }));
+                this.showOnAllPages = this.selectedStatusPages.length > 0 &&
+                    this.selectedStatusPages.length === this.selectedStatusPagesOptions.length;
+            } catch (error) {
+                this.loadError = error.message;
+            } finally {
+                this.loading = false;
             }
+        },
+
+        newMaintenance() {
+            // Get current date/time in local timezone
+            const now = new Date();
+            const oneHourLater = new Date(now.getTime() + 60 * 60000);
+
+            const formatDateTime = (date) => {
+                const year = date.getFullYear();
+                const month = String(date.getMonth() + 1).padStart(2, "0");
+                const day = String(date.getDate()).padStart(2, "0");
+                const hours = String(date.getHours()).padStart(2, "0");
+                const minutes = String(date.getMinutes()).padStart(2, "0");
+                return `${year}-${month}-${day}T${hours}:${minutes}`;
+            };
+
+            this.maintenance = {
+                title: "",
+                description: "",
+                strategy: "single",
+                active: 1,
+                cron: "30 3 * * *",
+                durationMinutes: 60,
+                intervalDay: 1,
+                dateRange: [formatDateTime(now), formatDateTime(oneHourLater)],
+                timeRange: [
+                    {
+                        hours: 2,
+                        minutes: 0,
+                    },
+                    {
+                        hours: 3,
+                        minutes: 0,
+                    },
+                ],
+                weekdays: [],
+                daysOfMonth: [],
+                timezoneOption: "SAME_AS_SERVER",
+            };
         },
 
         onMonitorSelect(selectedOption) {
@@ -752,12 +496,6 @@ export default {
                 } else {
                     this.affectedMonitors = this.affectedMonitorsOptions.slice();
                 }
-            }
-        },
-
-        onMonitorRemove(removedOption) {
-            if (removedOption.id === "select-all") {
-                this.affectedMonitors = this.affectedMonitors.filter((m) => m.id !== "select-all");
             }
         },
 
@@ -790,6 +528,9 @@ export default {
          * @returns {void}
          */
         submit() {
+            if (this.processing) {
+                return;
+            }
             // While unusual, not requiring monitors can allow showing on status pages if a "currently unmonitored" service goes down
             if (!this.hasMonitors && this.hasStatusPages) {
                 this.$refs.confirmNoMonitors.show();
@@ -834,7 +575,6 @@ export default {
                             await this.addMaintenanceStatusPage(res.maintenanceID, () => {
                                 this.processing = false;
                                 this.$root.toastRes(res);
-                                this.init();
                                 this.$router.push("/maintenance");
                             });
                         });
@@ -891,60 +631,236 @@ export default {
 
 <style lang="scss" scoped>
 .maintenance-editor {
-    max-width: 1100px;
-    padding-bottom: 5.5rem;
+    max-width: 70rem;
+    margin-inline: auto;
+    overflow-wrap: anywhere;
 }
 
-.maintenance-editor-surface {
-    border: 1px solid var(--color-border);
+form {
+    --editor-padding: clamp(1rem, 2.1vw, 1.5rem);
+
+    padding: 0;
 }
 
-/* Was col-xl-10. Bootstrap's xl breakpoint is 1200px, not Tailwind's 1280px,
-   so the original breakpoint is kept here rather than approximated. */
-.maintenance-editor-column {
-    width: 100%;
+.editor-columns {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
 }
 
-@media (min-width: 1200px) {
-    .maintenance-editor-column {
-        width: 83.3333%;
+section {
+    min-width: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: 1rem;
+    padding: var(--editor-padding);
+}
+
+h2 {
+    margin: 0 0 0.25rem;
+    font-size: 1.125rem;
+    font-weight: var(--weight-semibold);
+}
+
+.schedule {
+    border-inline-start: 1px solid var(--color-border);
+}
+
+.scope {
+    padding-top: 1rem;
+    border-top: 1px solid var(--color-border);
+}
+
+.gizmo-field-help {
+    margin-block: 0.375rem 0;
+}
+
+.scope p {
+    margin-bottom: 0.5rem;
+}
+
+textarea.gizmo-native-control {
+    min-height: 5.5rem;
+    resize: vertical;
+}
+
+fieldset, .dates > div {
+    min-width: 0;
+}
+
+fieldset {
+    padding: 0;
+    margin: 0;
+    border: 0;
+}
+
+legend {
+    float: none;
+    padding: 0;
+    width: auto;
+}
+
+.dates, .days, .durations {
+    display: grid;
+}
+
+.dates {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 14.75rem), 1fr));
+    gap: 0.875rem;
+
+    input {
+        min-width: 0;
+        max-width: 100%;
+        padding-inline: 0.5rem;
+        font-variant-numeric: tabular-nums;
     }
 }
 
-textarea {
-    min-height: 150px;
+.durations {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.5rem;
 }
 
-.weekday-picker {
-    display: flex;
-    gap: 0.625rem;
+.days {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 0.375rem;
 
-    & > div {
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        width: 2.5rem;
+    label {
+        position: relative;
+        display: grid;
+        margin: 0;
+        cursor: pointer;
+    }
 
-        .form-check-inline {
-            margin-right: 0;
-        }
+    span {
+        display: grid;
+        place-items: center;
+        text-align: center;
+    }
+
+    input:focus-visible + span {
+        outline: 2px solid var(--color-focus-ring);
+        outline-offset: 1px;
     }
 }
 
-.day-picker {
+.days span, .durations button {
+    min-height: var(--control-height);
+    padding: 0.375rem 0.125rem;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--color-border-strong);
+    background: var(--color-surface);
+    font-size: var(--text-ui);
+    font-variant-numeric: tabular-nums;
+
+    &:hover {
+        background: var(--color-surface-hover);
+    }
+}
+
+.days input:checked + span, .durations [aria-pressed="true"] {
+    border-color: var(--color-interactive);
+    color: var(--color-interactive);
+    background: var(--color-interactive-subtle);
+    font-weight: var(--weight-semibold);
+}
+
+.last-day {
+    align-items: center;
+    margin-top: 0.375rem;
+    min-height: var(--control-height);
+}
+
+.editor-actions, .scope-summary {
     display: flex;
-    gap: 0.625rem;
     flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1rem;
+}
 
-    & > div {
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        width: 2.5rem;
+.editor-actions {
+    position: sticky;
+    z-index: 10;
+    bottom: var(--app-bottom-height, 0);
+    padding: 0.75rem var(--editor-padding);
+    border-top: 1px solid var(--color-border);
+    border-radius: 0 0 var(--radius-md) var(--radius-md);
+    background: var(--color-surface);
 
-        .form-check-inline {
-            margin-right: 0;
+    .gizmo-action-bar {
+        margin-inline-start: auto;
+    }
+
+    #monitor-submit-btn {
+        min-width: 6rem;
+    }
+}
+
+.scope-summary {
+    color: var(--color-text-muted);
+    font-size: var(--text-meta);
+    line-height: var(--line-meta);
+
+    strong {
+        margin-inline-start: 0.25rem;
+        color: var(--color-text);
+        font-variant-numeric: tabular-nums;
+    }
+}
+
+:deep(input), :deep(textarea), :deep(select), :deep(button) {
+    scroll-margin-block: calc(var(--app-header-height) + 1rem) calc(var(--app-bottom-height, 0px) + 7rem);
+}
+
+:deep(.dp__input) {
+    min-height: var(--control-height);
+    border-color: var(--color-border-strong);
+}
+
+@media (max-width: 58rem) {
+    .editor-columns {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .schedule {
+        border-inline-start: 0;
+        border-top: 1px solid var(--color-border);
+    }
+}
+
+@media (max-width: 36rem) {
+    .editor-actions {
+        padding: 0.625rem 0.875rem;
+
+        .gizmo-action-bar {
+            flex: 1 1 100%;
+
+            > * {
+                flex: 1;
+            }
         }
+    }
+
+    .scope-summary {
+        gap: 0.25rem 0.875rem;
+    }
+
+    .durations {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .days {
+        grid-template-columns: repeat(auto-fit, minmax(2.5rem, 1fr));
+    }
+
+    .weekdays {
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 3.5rem), 1fr));
+    }
+}
+
+@media (max-height: 30rem) {
+    .editor-actions {
+        position: static;
     }
 }
 </style>

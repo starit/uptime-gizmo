@@ -1,109 +1,83 @@
 <template>
-    <div>
-        <!-- Desktop header -->
-        <header v-if="!$root.isMobile" class="tw-flex tw-flex-wrap tw-justify-center tw-py-3 tw-mb-3 tw-border-b tw-border-solid tw-border-border">
-            <router-link
-                to="/"
-                class="not-found-brand tw-flex tw-items-center tw-mb-3 md:tw-mb-0 md:tw-me-auto tw-no-underline"
-            >
-                <BrandLogo class="not-found-brand-logo tw-me-2 tw-ms-4" />
-                <span class="tw-text-2xl title">{{ $root.appName }}</span>
-            </router-link>
-        </header>
-
-        <!-- Mobile header -->
-        <header v-else class="tw-flex tw-flex-wrap tw-justify-center tw-pt-2 tw-pb-2 tw-mb-3">
-            <router-link to="/dashboard" class="not-found-brand tw-flex tw-items-center tw-no-underline">
-                <BrandLogo class="not-found-brand-logo" />
-                <span class="tw-text-2xl title tw-ms-2">{{ $root.appName }}</span>
-            </router-link>
-        </header>
-
-        <div class="content">
-            <div>
-                <strong><font-awesome-icon icon="triangle-exclamation" /> {{ $t("Page Not Found") }}</strong>
-            </div>
-
-            <div class="guide">
-                {{ $t("Most likely causes:") }}
-                <ul>
-                    <li>{{ $t("The resource is no longer available.") }}</li>
-                    <li>{{ $t("There might be a typing error in the address.") }}</li>
-                </ul>
-
-                {{ $t("What you can try:") }}
-                <br />
-                <ul>
-                    <li>{{ $t("Retype the address.") }}</li>
-                    <li>
-                        <a href="#" class="go-back" @click="goBack()">{{ $t("Go back to the previous page.") }}</a>
-                    </li>
-                    <li>
-                        <a href="/" class="go-back">{{ $t("Go back to home page.") }}</a>
-                    </li>
-                </ul>
+    <main class="not-found">
+        <router-link :to="$root.isMobile ? '/dashboard' : '/'" class="brand gizmo-focus-ring">
+            <BrandLogo class="brand-logo" />
+        </router-link>
+        <div class="message">
+            <h1><span>404</span>{{ $t("Page Not Found") }}</h1>
+            <p>{{ $t("The resource is no longer available.") }}</p>
+            <p>{{ $t("There might be a typing error in the address.") }}</p>
+            <div class="actions">
+                <GizmoButton v-if="canGoBack" variant="secondary" @click="$router.back()">
+                    {{ $t("Go back to the previous page.") }}
+                </GizmoButton>
+                <a href="/" class="gizmo-native-button gizmo-native-button--primary">{{ $t("Go back to home page.") }}</a>
             </div>
         </div>
-    </div>
+    </main>
 </template>
 
-<script>
+<script setup>
 import BrandLogo from "../components/BrandLogo.vue";
+import GizmoButton from "../components/gizmo/GizmoButton.vue";
 
-export default {
-    components: {
-        BrandLogo,
-    },
-    async mounted() {},
-    methods: {
-        /**
-         * Go back 1 in browser history
-         * @returns {void}
-         */
-        goBack() {
-            history.back();
-        },
-    },
-};
+const canGoBack = window.history.length > 1;
 </script>
 
 <style scoped lang="scss">
-.go-back {
-    text-decoration: none;
-    color: var(--color-interactive) !important;
-}
-
-.not-found-brand {
+.not-found {
+    display: grid;
+    justify-items: center;
+    align-content: start;
+    gap: clamp(2.5rem, 10vh, 6rem);
+    min-height: 100dvh;
+    padding: clamp(1.25rem, 6vh, 4rem) 1.25rem;
     color: var(--color-text);
+    background: var(--color-bg);
+    overflow-wrap: anywhere;
+    text-align: center;
 }
 
-.not-found-brand-logo {
-    width: 40px;
-    height: 40px;
-    object-fit: contain;
-}
+.brand {
+    width: min(13rem, 100%);
 
-.content {
-    display: flex;
-    justify-content: center;
-    align-content: center;
-    align-items: center;
-    flex-direction: column;
-    gap: 3rem;
-    padding-top: 2rem;
-
-    strong {
-        font-size: 1.5rem;
+    .brand-logo {
+        width: 100%;
+        height: auto;
     }
 }
 
-.guide {
-    max-width: 50rem;
-    font-size: 0.875rem;
+.message {
+    max-width: 28rem;
+    text-wrap: balance;
 }
 
-.title {
-    font-weight: var(--weight-bold);
+h1 {
+    margin: 0 0 0.75rem;
+    font-size: var(--text-page-title);
+
+    span {
+        display: block;
+        margin-bottom: 0.5rem;
+        font-size: 3rem;
+        line-height: 1;
+        font-variant-numeric: tabular-nums;
+        color: var(--color-text-muted);
+    }
 }
 
+p {
+    margin: 0;
+    color: var(--color-text-muted);
+    font-size: var(--text-name);
+    line-height: var(--line-name);
+}
+
+.actions {
+    display: flex;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin-top: 1.5rem;
+}
 </style>
