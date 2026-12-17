@@ -179,7 +179,7 @@ complete recovery, use [a full backup](docs/backup-and-restore.md).
 
 - HTTP(S), TCP, WebSocket, Ping, DNS, Push and Docker container monitoring
 - HTTP(S) keyword and JSON query checks, SNMP, MQTT, RabbitMQ, NTP, game servers
-- MySQL, PostgreSQL, Microsoft SQL Server, Oracle, MongoDB and Redis
+- MySQL, PostgreSQL, Microsoft SQL Server, Oracle, MongoDB 4.4+ and Redis
 - Multiple status pages, each able to serve on its own domain
 - Notifications via Telegram, Discord, Slack, email (SMTP) and
   [90+ other providers](src/components/notifications)
@@ -246,7 +246,7 @@ The same tags are on GHCR as `ghcr.io/starit/uptime-gizmo`.
 
 Requirements:
 
-- [Node.js](https://nodejs.org/en/download/) >= 20.4
+- [Node.js](https://nodejs.org/en/download/) >= 20.19.0
 - [pnpm](https://pnpm.io/installation) >= 10 (`corepack enable pnpm` uses the
   version pinned in `package.json`)
 - [Git](https://git-scm.com/downloads)

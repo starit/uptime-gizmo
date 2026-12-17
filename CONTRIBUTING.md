@@ -12,7 +12,7 @@ Keep each change focused and reviewable. Avoid unrelated refactors, dependency u
 
 Requirements:
 
-- Node.js >= 20.4.0
+- Node.js >= 20.19.0
 - pnpm >= 10
 - Git
 

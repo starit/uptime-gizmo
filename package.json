@@ -11,7 +11,7 @@
         "url": "https://github.com/starit/uptime-gizmo/issues"
     },
     "engines": {
-        "node": ">= 20.4.0",
+        "node": ">= 20.19.0",
         "pnpm": ">= 10"
     },
     "scripts": {
@@ -125,7 +125,7 @@
         "liquidjs": "~10.27.2",
         "marked": "~14.1.4",
         "mitt": "~3.0.1",
-        "mongodb": "~4.17.2",
+        "mongodb": "~7.9.1",
         "mqtt": "~4.3.8",
         "mssql": "~12.0.0",
         "mysql2": "~3.22.6",
@@ -156,7 +156,7 @@
         "socket.io-client": "~4.8.3",
         "socks-proxy-agent": "~8.0.5",
         "sqlstring": "~2.3.3",
-        "tar": "~7.5.23",
+        "tar": "~7.5.24",
         "tcp-ping": "~0.1.1",
         "thirty-two": "~1.0.2",
         "tldts": "~7.0.23",
@@ -165,6 +165,9 @@
         "validator": "~13.15.26",
         "web-push": "~3.6.7",
         "ws": "~8.23.0"
+    },
+    "optionalDependencies": {
+        "@aws-sdk/credential-providers": "3.1111.0"
     },
     "devDependencies": {
         "@actions/github": "~6.0.1",
@@ -257,6 +260,7 @@
             "ws@>=8.0.0 <8.23.0": "~8.23.0",
             "ws@>=7.0.0 <7.5.14": "~7.5.14",
             "axios@>=1.0.0 <1.20.0": "^1.20.0",
+            "tar@6": "$tar",
             "redbean-node>lodash": "~4.18.1",
             "redbean-node>glob": "~10.5.0",
             "@typescript-eslint/typescript-estree>minimatch": "~9.0.9"

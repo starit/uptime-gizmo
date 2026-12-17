@@ -3,6 +3,26 @@ const { UP } = require("../../src/util");
 const { MongoClient } = require("mongodb");
 const jsonata = require("jsonata");
 
+/**
+ * Driver 4 ignored these flags, but driver 7 rejects saved URIs containing them.
+ * Keep the host list and all other options, including repeated tags, verbatim.
+ * @param {string} uri Stored MongoDB connection string
+ * @returns {string} Connection string for the current driver
+ */
+function stripLegacyOptions(uri) {
+    const queryStart = uri.indexOf("?");
+    if (queryStart === -1) {
+        return uri;
+    }
+
+    const options = uri.slice(queryStart + 1).split("&");
+    const remaining = options.filter((option) => !/^(useNewUrlParser|useUnifiedTopology)=(true|false)$/i.test(option));
+    if (remaining.length === options.length) {
+        return uri;
+    }
+    return uri.slice(0, queryStart) + (remaining.length ? "?" + remaining.join("&") : "");
+}
+
 class MongodbMonitorType extends MonitorType {
     name = "mongodb";
 
@@ -55,10 +75,12 @@ class MongodbMonitorType extends MonitorType {
      * @returns {Promise<(string[] | object[] | object)>} Response from server
      */
     async runMongodbCommand(connectionString, command) {
-        let client = await MongoClient.connect(connectionString);
-        let result = await client.db().command(command);
-        await client.close();
-        return result;
+        const client = await MongoClient.connect(stripLegacyOptions(connectionString));
+        try {
+            return await client.db().command(command);
+        } finally {
+            await client.close();
+        }
     }
 }
 
