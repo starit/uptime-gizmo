@@ -7,7 +7,7 @@
         <HiddenInput
             id="flashduty-integration-url"
             v-model="$parent.notification.flashdutyIntegrationKey"
-            autocomplete="false"
+            autocomplete="off"
             :placeholder="$t('FlashDuty Push URL Placeholder')"
         />
         <div class="gizmo-field-help">

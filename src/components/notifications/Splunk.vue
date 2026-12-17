@@ -5,7 +5,7 @@
             id="splunk-rest-url"
             v-model="$parent.notification.splunkRestURL"
             :required="true"
-            autocomplete="false"
+            autocomplete="off"
         ></HiddenInput>
     </div>
     <div class="tw-mb-3">

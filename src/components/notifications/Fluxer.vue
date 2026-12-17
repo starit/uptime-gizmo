@@ -6,7 +6,7 @@
             v-model="$parent.notification.fluxerWebhookUrl"
             type="url"
             required
-            autocomplete="false"
+            autocomplete="off"
         />
         <div class="gizmo-field-help">
             {{ $t("wayToGetFluxerURL") }}
@@ -20,7 +20,7 @@
             v-model="$parent.notification.fluxerUsername"
             type="text"
             class="gizmo-native-control"
-            autocomplete="false"
+            autocomplete="off"
             :placeholder="$root.appName"
         />
     </div>
@@ -32,7 +32,7 @@
             v-model="$parent.notification.fluxerPrefixMessage"
             type="text"
             class="gizmo-native-control"
-            autocomplete="false"
+            autocomplete="off"
             :placeholder="$t('Hello @everyone is...')"
         />
     </div>

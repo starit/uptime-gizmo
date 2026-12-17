@@ -7,6 +7,9 @@
             :placeholder="placeholder"
             :maxlength="maxlength"
             :autocomplete="autocomplete"
+            autocapitalize="none"
+            autocorrect="off"
+            :spellcheck="false"
             :required="required"
             :readonly="readonly"
             :disabled="disabled"
@@ -62,10 +65,7 @@ export default {
             type: Boolean,
         },
         /** Should the input be read only? */
-        readonly: {
-            type: String,
-            default: undefined,
-        },
+        readonly: Boolean,
         /** Whether the field and its reveal control are disabled */
         disabled: {
             type: Boolean,

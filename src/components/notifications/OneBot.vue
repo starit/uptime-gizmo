@@ -5,14 +5,14 @@
                 {{ $t("onebotHttpAddress") }}
                 <span style="color: red"><sup>*</sup></span>
             </label>
-            <input id="HttpUrl" v-model="$parent.notification.httpAddr" type="text" class="gizmo-native-control" required />
+            <input id="onebot-http-addr" v-model="$parent.notification.httpAddr" type="text" class="gizmo-native-control" required />
         </div>
         <div class="tw-mb-3">
             <label for="onebot-access-token" class="gizmo-field-label">
                 AccessToken
                 <span style="color: red"><sup>*</sup></span>
             </label>
-            <input id="HttpUrl" v-model="$parent.notification.accessToken" type="text" class="gizmo-native-control" required />
+            <HiddenInput id="onebot-access-token" v-model="$parent.notification.accessToken" :maxlength="null" autocomplete="off" required />
             <div class="gizmo-field-help">
                 <p>{{ $t("onebotSafetyTips") }}</p>
             </div>
@@ -27,11 +27,11 @@
         </div>
 
         <div class="tw-mb-3">
-            <label for="onebot-reciever-id" class="gizmo-field-label">
+            <label for="onebot-receiver-id" class="gizmo-field-label">
                 {{ $t("onebotUserOrGroupId") }}
                 <span style="color: red"><sup>*</sup></span>
             </label>
-            <input id="secretKey" v-model="$parent.notification.recieverId" type="text" class="gizmo-native-control" required />
+            <input id="onebot-receiver-id" v-model="$parent.notification.recieverId" type="text" class="gizmo-native-control" required />
         </div>
 
         <div class="gizmo-field-help">
@@ -43,3 +43,7 @@
         </div>
     </div>
 </template>
+
+<script setup>
+import HiddenInput from "../HiddenInput.vue";
+</script>

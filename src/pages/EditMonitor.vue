@@ -738,7 +738,9 @@
                                 <div v-if="remoteBrowsersToggle">
                                     <label for="remote-browser" class="gizmo-field-label">{{ $t("Remote Browser") }}</label>
                                     <ActionSelect
+                                        id="remote-browser"
                                         v-model="monitor.remote_browser"
+                                        :action-aria-label="$t('Add Remote Browser')"
                                         :options="remoteBrowsersOptions"
                                         icon="plus"
                                         :action="() => $refs.remoteBrowserDialog.show()"
@@ -882,8 +884,8 @@
                                     <HiddenInput
                                         id="rabbitmqPassword"
                                         v-model="monitor.rabbitmqPassword"
-                                        autocomplete="false"
-                                        required="true"
+                                        autocomplete="off"
+                                        required
                                     ></HiddenInput>
                                 </div>
                             </template>
@@ -912,6 +914,9 @@
                                     id="hostname"
                                     v-model="monitor.hostname"
                                     type="text"
+                                    autocapitalize="none"
+                                    autocorrect="off"
+                                    :spellcheck="false"
                                     class="gizmo-native-control"
                                     required
                                     data-testid="hostname-input"
@@ -934,8 +939,10 @@
                                         id="hostname"
                                         v-model="monitor.hostname"
                                         type="text"
+                                        autocapitalize="none"
+                                        autocorrect="off"
+                                        :spellcheck="false"
                                         class="gizmo-native-control"
-                                        :pattern="ipOrHostnameRegexPattern"
                                         required
                                         data-testid="hostname-input"
                                     />
@@ -1159,8 +1166,8 @@
                                 <HiddenInput
                                     id="snmp_community_string"
                                     v-model="monitor.radiusPassword"
-                                    autocomplete="false"
-                                    required="true"
+                                    autocomplete="off"
+                                    required
                                     placeholder="public"
                                 ></HiddenInput>
 
@@ -1869,7 +1876,7 @@
                                     <HiddenInput
                                         id="mysql-password"
                                         v-model="monitor.radiusPassword"
-                                        autocomplete="false"
+                                        autocomplete="off"
                                     ></HiddenInput>
                                 </div>
                             </template>
@@ -3554,9 +3561,9 @@
                                 </div>
                                 <!-- Proto service name data -->
                                 <div class="tw-my-3">
-                                    <label for="protobuf" class="gizmo-field-label">{{ $t("Proto Service Name") }}</label>
+                                    <label for="grpc-service-name" class="gizmo-field-label">{{ $t("Proto Service Name") }}</label>
                                     <input
-                                        id="name"
+                                        id="grpc-service-name"
                                         v-model="monitor.grpcServiceName"
                                         type="text"
                                         class="gizmo-native-control"
@@ -3567,9 +3574,9 @@
 
                                 <!-- Proto method data -->
                                 <div class="tw-my-3">
-                                    <label for="protobuf" class="gizmo-field-label">{{ $t("Proto Method") }}</label>
+                                    <label for="grpc-method" class="gizmo-field-label">{{ $t("Proto Method") }}</label>
                                     <input
-                                        id="name"
+                                        id="grpc-method"
                                         v-model="monitor.grpcMethod"
                                         type="text"
                                         class="gizmo-native-control"
@@ -4992,7 +4999,6 @@ message HealthCheckResponse {
                     }
 
                     if (allowedProtocols && !allowedProtocols.includes(url.protocol)) {
-                        console.log(url);
                         toast.error(this.$t("invalidURL"));
                         return false;
                     }
@@ -5255,7 +5261,6 @@ message HealthCheckResponse {
         // Check Domain
         // Do nothing if not checked
         checkDomain() {
-            console.log("checkDomain called");
             if (this.checkDomainDebounce != null) {
                 clearTimeout(this.checkDomainDebounce);
             }
@@ -5275,7 +5280,6 @@ message HealthCheckResponse {
                 };
 
                 this.$root.getSocket().emit("checkDomain", data, (res) => {
-                    console.log(data);
                     if (!res.ok) {
                         this.domainExpiryUnsupportedReason = res.msgi18n ? this.$t(res.msg, res.meta) : res.msg;
                     } else {

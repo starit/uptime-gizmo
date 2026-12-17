@@ -15,7 +15,7 @@
         <input id="rocket-username" v-model="$parent.notification.rocketusername" type="text" class="gizmo-native-control" />
         <label for="rocket-iconemo" class="gizmo-field-label">{{ $t("Icon Emoji") }}</label>
         <input id="rocket-iconemo" v-model="$parent.notification.rocketiconemo" type="text" class="gizmo-native-control" />
-        <label for="rocket-channel" class="gizmo-field-label">{{ $t("Channel Name") }}</label>
+        <label for="rocket-channel-name" class="gizmo-field-label">{{ $t("Channel Name") }}</label>
         <input id="rocket-channel-name" v-model="$parent.notification.rocketchannel" type="text" class="gizmo-native-control" />
         <div class="gizmo-field-help">
             <span style="color: red"><sup>*</sup></span>

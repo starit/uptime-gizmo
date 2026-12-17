@@ -2,7 +2,7 @@
     <div class="tw-mb-3">
         <label for="sendgrid-api-key" class="gizmo-field-label">{{ $t("SendGrid API Key") }}</label>
         <HiddenInput
-            id="push-api-key"
+            id="sendgrid-api-key"
             v-model="$parent.notification.sendgridApiKey"
             :required="true"
             autocomplete="new-password"

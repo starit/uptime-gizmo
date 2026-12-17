@@ -17,8 +17,8 @@
         <HiddenInput
             id="opsgenie-apikey"
             v-model="$parent.notification.opsgenieApiKey"
-            required="true"
-            autocomplete="false"
+            required
+            autocomplete="off"
         ></HiddenInput>
     </div>
     <div class="tw-mb-3">

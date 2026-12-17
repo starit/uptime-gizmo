@@ -5,7 +5,7 @@
             id="pagerduty-integration-key"
             v-model="$parent.notification.pagerdutyIntegrationKey"
             :required="true"
-            autocomplete="false"
+            autocomplete="off"
         ></HiddenInput>
         <i18n-t tag="div" keypath="wayToGetPagerDutyKey" class="gizmo-field-help">
             <a href="https://support.pagerduty.com/docs/services-and-integrations" target="_blank">{{ $t("here") }}</a>
@@ -18,7 +18,7 @@
             v-model="$parent.notification.pagerdutyIntegrationUrl"
             type="text"
             class="gizmo-native-control"
-            autocomplete="false"
+            autocomplete="off"
         />
     </div>
     <div class="tw-mb-3">

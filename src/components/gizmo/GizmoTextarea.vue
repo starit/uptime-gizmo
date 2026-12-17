@@ -1,21 +1,7 @@
 <template>
-    <textarea
-        v-bind="$attrs"
-        :value="modelValue"
-        class="gizmo-control gizmo-control--textarea gizmo-focus-ring"
-        @input="$emit('update:modelValue', $event.target.value)"
-    ></textarea>
+    <textarea v-model="model" class="gizmo-control gizmo-control--textarea gizmo-focus-ring"></textarea>
 </template>
 
-<script>
-export default {
-    inheritAttrs: false,
-    props: {
-        modelValue: {
-            type: String,
-            default: "",
-        },
-    },
-    emits: ["update:modelValue"],
-};
+<script setup>
+const model = defineModel({ type: String, default: "" });
 </script>

@@ -34,7 +34,7 @@
         class="gizmo-native-control"
         :placeholder="placeholder"
         :required="required"
-        autocomplete="false"
+        autocomplete="off"
     />
 </template>
 

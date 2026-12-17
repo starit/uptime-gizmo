@@ -19,7 +19,7 @@
             v-model="$parent.notification.sevenioSender"
             type="text"
             class="gizmo-native-control"
-            autocomplete="false"
+            autocomplete="off"
             placeholder="Uptime Gizmo"
         />
     </div>
@@ -32,7 +32,7 @@
             type="number"
             class="gizmo-native-control"
             required
-            autocomplete="false"
+            autocomplete="off"
             placeholder="0123456789"
         />
         <div class="gizmo-field-help">

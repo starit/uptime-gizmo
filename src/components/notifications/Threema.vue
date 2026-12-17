@@ -77,7 +77,7 @@
             id="threema-secret"
             v-model="$parent.notification.threemaSecret"
             required
-            autocomplete="false"
+            autocomplete="off"
         ></HiddenInput>
     </div>
     <i18n-t class="gizmo-field-help" keypath="wayToGetThreemaGateway" tag="div">

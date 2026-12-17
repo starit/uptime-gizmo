@@ -6,7 +6,7 @@
             v-model="$parent.notification.discordWebhookUrl"
             type="text"
             required
-            autocomplete="false"
+            autocomplete="off"
         />
         <div class="gizmo-field-help">
             {{ $t("wayToGetDiscordURL") }}
@@ -20,7 +20,7 @@
             v-model="$parent.notification.discordUsername"
             type="text"
             class="gizmo-native-control"
-            autocomplete="false"
+            autocomplete="off"
             :placeholder="$root.appName"
         />
     </div>
@@ -32,7 +32,7 @@
             v-model="$parent.notification.discordPrefixMessage"
             type="text"
             class="gizmo-native-control"
-            autocomplete="false"
+            autocomplete="off"
             :placeholder="$t('Hello @everyone is...')"
         />
     </div>
@@ -78,7 +78,7 @@
                 v-model="$parent.notification.postName"
                 type="text"
                 class="gizmo-native-control"
-                autocomplete="false"
+                autocomplete="off"
             />
             <div class="gizmo-field-help">
                 {{ $t("whatHappensAtForumPost", { option: $t("postToExistingThread") }) }}
@@ -95,7 +95,7 @@
                 v-model="$parent.notification.threadId"
                 type="text"
                 class="gizmo-native-control"
-                autocomplete="false"
+                autocomplete="off"
                 :placeholder="$t('e.g. {discordThreadID}', { discordThreadID: 1177566663751782411 })"
             />
             <div class="gizmo-field-help">

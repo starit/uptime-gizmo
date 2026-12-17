@@ -26,8 +26,8 @@
         <HiddenInput
             id="jsm-api-token"
             v-model="$parent.notification.jsmApiToken"
-            required="true"
-            autocomplete="false"
+            required
+            autocomplete="off"
         ></HiddenInput>
     </div>
     <div class="tw-mb-3">

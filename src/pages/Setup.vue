@@ -24,6 +24,10 @@
                         id="floatingInput"
                         v-model="username"
                         type="text"
+                        autocomplete="username"
+                        autocapitalize="none"
+                        autocorrect="off"
+                        :spellcheck="false"
                         class="gizmo-native-control"
                         :placeholder="$t('Username')"
                         required
@@ -37,6 +41,7 @@
                         id="floatingPassword"
                         v-model="password"
                         type="password"
+                        autocomplete="new-password"
                         class="gizmo-native-control"
                         :placeholder="$t('Password')"
                         required
@@ -50,6 +55,7 @@
                         id="repeat"
                         v-model="repeatPassword"
                         type="password"
+                        autocomplete="new-password"
                         class="gizmo-native-control"
                         :placeholder="$t('Repeat Password')"
                         required

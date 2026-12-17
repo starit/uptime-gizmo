@@ -18,7 +18,7 @@
             id="receiver-onesender"
             v-model="$parent.notification.onesenderToken"
             :required="true"
-            autocomplete="false"
+            autocomplete="off"
         ></HiddenInput>
         <i18n-t tag="div" keypath="wayToGetOnesenderUrlandToken" class="gizmo-field-help">
             <a href="https://onesender.net/" target="_blank">{{ $t("here") }}</a>
@@ -42,8 +42,11 @@
     </div>
     <div v-else class="gizmo-field-help">{{ $t("groupOnesenderDesc") }}</div>
     <div class="tw-mb-3">
+        <label for="onesender-recipient" class="gizmo-field-label">
+            {{ $t($parent.notification.onesenderTypeReceiver === "private" ? "Private Number" : "Group ID") }}
+        </label>
         <input
-            id="type-receiver-onesender"
+            id="onesender-recipient"
             v-model="$parent.notification.onesenderReceiver"
             type="text"
             placeholder="628123456789 or 628123456789-34534"
@@ -53,8 +56,8 @@
     </div>
     <div class="tw-mb-3">
         <input
-            id="type-receiver-onesender"
             v-model="computedReceiverResult"
+            :aria-label="$t('Recipients')"
             type="text"
             class="gizmo-native-control"
             disabled

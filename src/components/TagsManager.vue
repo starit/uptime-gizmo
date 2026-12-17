@@ -73,7 +73,7 @@
                                     :aria-describedby="draftNameInvalid ? 'draft-tag-error' : undefined"
                                     :placeholder="$t('Name')"
                                     data-testid="tag-name-input"
-                                    @keydown.enter.prevent="onEnter"
+                                    @keydown.enter="onEnter"
                                 />
                             </div>
                             <div class="tw-w-1/2 tw-ps-2">
@@ -107,7 +107,7 @@
                                 :aria-describedby="draftValueInvalid ? 'draft-tag-error' : undefined"
                                 :placeholder="$t('value (optional)')"
                                 data-testid="tag-value-input"
-                                @keydown.enter.prevent="onEnter"
+                                @keydown.enter="onEnter"
                             />
                         </div>
 
@@ -146,7 +146,7 @@
 
 <script>
 import VueMultiselect from "vue-multiselect";
-import { colorOptions } from "../util-frontend";
+import { colorOptions, isComposing } from "../util-frontend";
 import Tag from "../components/Tag.vue";
 import GizmoButton from "./gizmo/GizmoButton.vue";
 import GizmoDialog from "./gizmo/GizmoDialog.vue";
@@ -444,12 +444,15 @@ export default {
         },
         /**
          * Handle pressing Enter inside the tag dialog.
+         * @param {KeyboardEvent} event Key pressed in a tag field
          * @returns {void}
          */
-        onEnter() {
-            if (!this.validateDraftTag.invalid) {
-                this.stageCurrentTag();
+        onEnter(event) {
+            if (isComposing(event)) {
+                return;
             }
+            event.preventDefault();
+            this.stageCurrentTag();
         },
         /**
          * Submit the form data

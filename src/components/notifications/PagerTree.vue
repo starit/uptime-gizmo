@@ -9,7 +9,7 @@
             v-model="$parent.notification.pagertreeIntegrationUrl"
             type="text"
             class="gizmo-native-control"
-            autocomplete="false"
+            autocomplete="off"
         />
         <i18n-t tag="div" keypath="wayToGetPagerTreeIntegrationURL" class="gizmo-field-help">
             <a href="https://pagertree.com/docs/integration-guides/introduction#copy-the-endpoint-url" target="_blank">

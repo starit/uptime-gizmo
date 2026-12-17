@@ -18,7 +18,7 @@
         </div>
         <label for="slack-iconemo" class="gizmo-field-label">{{ $t("Icon Emoji") }}</label>
         <input id="slack-iconemo" v-model="$parent.notification.slackiconemo" type="text" class="gizmo-native-control" />
-        <label for="slack-channel" class="gizmo-field-label">{{ $t("Channel Name") }}</label>
+        <label for="slack-channel-name" class="gizmo-field-label">{{ $t("Channel Name") }}</label>
         <input id="slack-channel-name" v-model="$parent.notification.slackchannel" type="text" class="gizmo-native-control" />
 
         <label class="gizmo-field-label">{{ $t("Message format") }}</label>

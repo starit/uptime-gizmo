@@ -28,6 +28,9 @@
                         class="gizmo-native-control"
                         placeholder="Username"
                         autocomplete="username"
+                        autocapitalize="none"
+                        autocorrect="off"
+                        :spellcheck="false"
                         required
                     />
                     <label for="floatingInput">{{ $t("Username") }}</label>
@@ -57,6 +60,7 @@
                             class="gizmo-native-control"
                             placeholder="123456"
                             autocomplete="one-time-code"
+                            inputmode="numeric"
                             required
                         />
                         <label for="otp">{{ $t("Token") }}</label>

@@ -219,6 +219,7 @@ Density does not excuse inaccessible UI: keyboard focus, labels, contrast, error
 - Default buttons and single-line inputs use a 2.5rem minimum height. Compact actions use 2rem on desktop and 2.5rem below 768px or with a coarse pointer. In those touch layouts, use 1rem input text to avoid focus zoom.
 - Reserve Gold for primary actions. Use interaction Blue for checked controls, selected segments and the current page. Destructive actions use the down foreground token with inverse text.
 - Preserve visible keyboard focus and native form semantics. Keep read-only values selectable. Pair invalid fields with an error message using `aria-invalid` and `aria-describedby`. Loading buttons remain disabled and expose `aria-busy`.
+- Use native Vue text bindings so an input method can finish composing before the value updates. Leave Enter and Escape to the input method during composition. Keep spellcheck, autocorrection and automatic capitalization off for revealed secrets.
 - Wrap long labels and action groups. Keep wide tables and long menus scrollable within their own bounds. Let short landscape screens scroll the entire dialog so every action stays reachable.
 - Let long notification text scroll within a quarter of the viewport height. Keep the dismiss button outside the scrolling text.
 - Check shared states in **Settings → Appearance → UI Components** under both themes. The preview uses live controls with local sample data.

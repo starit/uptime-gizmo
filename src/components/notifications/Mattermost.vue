@@ -32,7 +32,7 @@
             type="text"
             class="gizmo-native-control"
         />
-        <label for="mattermost-channel" class="gizmo-field-label">{{ $t("Channel Name") }}</label>
+        <label for="mattermost-channel-name" class="gizmo-field-label">{{ $t("Channel Name") }}</label>
         <input
             id="mattermost-channel-name"
             v-model="$parent.notification.mattermostchannel"

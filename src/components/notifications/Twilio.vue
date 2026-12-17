@@ -24,7 +24,7 @@
             type="text"
             class="gizmo-native-control"
         />
-        <i18n-t key="twilioMessagingServiceSIDHelptext" tag="div" class="gizmo-field-help">
+        <i18n-t keypath="twilloMessagingServiceSIDHelptext" tag="div" class="gizmo-field-help">
             <template #twillo_messaging_service_help_link>
                 <a href="https://help.twilio.com/articles/223134387-What-is-a-Message-SID-" target="_blank">
                     Twilio Messaging Service
@@ -35,11 +35,11 @@
 
     <div class="tw-mb-3">
         <label for="twilio-auth-token" class="gizmo-field-label">{{ $t("twilioAuthToken") }}</label>
-        <input
+        <HiddenInput
             id="twilio-auth-token"
             v-model="$parent.notification.twilioAuthToken"
-            type="text"
-            class="gizmo-native-control"
+            :maxlength="null"
+            autocomplete="off"
             required
         />
     </div>
@@ -72,3 +72,7 @@
         </i18n-t>
     </div>
 </template>
+
+<script setup>
+import HiddenInput from "../HiddenInput.vue";
+</script>

@@ -22,7 +22,7 @@
         ></HiddenInput>
         <label for="pushover-device" class="gizmo-field-label">{{ $t("Device") }}</label>
         <input id="pushover-device" v-model="$parent.notification.pushoverdevice" type="text" class="gizmo-native-control" />
-        <label for="pushover-device" class="gizmo-field-label">{{ $t("Message Title") }}</label>
+        <label for="pushover-title" class="gizmo-field-label">{{ $t("Message Title") }}</label>
         <input id="pushover-title" v-model="$parent.notification.pushovertitle" type="text" class="gizmo-native-control" />
         <label for="pushover-priority" class="gizmo-field-label">{{ $t("Priority") }}</label>
         <select id="pushover-priority" v-model="$parent.notification.pushoverpriority" class="gizmo-native-control gizmo-native-select">

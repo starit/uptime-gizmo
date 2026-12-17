@@ -11,7 +11,7 @@
                     type="search"
                     :aria-label="$t('settingsSearch')"
                     :placeholder="$t('settingsSearch')"
-                    @keydown.esc="query = ''"
+                    @keydown.esc="!isComposing($event) && clearSearch()"
                 />
                 <button v-if="query" type="button" :aria-label="$t('monitorInventoryClearSearch')" @click="clearSearch">
                     <font-awesome-icon icon="times" />
@@ -71,6 +71,7 @@
 
 <script>
 import SettingsPanel from "../components/settings/SettingsPanel.vue";
+import { isComposing } from "../util-frontend";
 
 const groups = {
     settingsPreferences: [ "general", "appearance", "users", "security" ],
@@ -277,6 +278,7 @@ export default {
     },
 
     methods: {
+        isComposing,
         /**
          * Clear the filter without moving focus out of the search box.
          * @returns {void}

@@ -263,7 +263,7 @@
                         <router-link to="/settings/ai">{{ $t("aiSettingsLink") }}</router-link>
                     </div>
 
-                    <div class="gizmo-inline-action">
+                    <form class="gizmo-inline-action" @submit.prevent="generateTheme">
                         <input
                             id="theme-prompt"
                             v-model="prompt"
@@ -271,17 +271,15 @@
                             class="gizmo-native-control"
                             :placeholder="$t('generateThemePlaceholder')"
                             :disabled="generating"
-                            @keyup.enter="generateTheme"
                         />
                         <button
-                            type="button"
+                            type="submit"
                             class="gizmo-native-button gizmo-native-button--primary"
                             :disabled="generating || !prompt.trim()"
-                            @click="generateTheme"
                         >
                             {{ generating ? $t("Generating...") : $t("Generate") }}
                         </button>
-                    </div>
+                    </form>
 
                     <!-- Silence during a retry reads as a hang, so say which attempt this is. -->
                     <div v-if="generating && generateAttempt > 1" class="gizmo-field-help" role="status">

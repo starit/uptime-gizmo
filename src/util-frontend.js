@@ -4,6 +4,15 @@ import { localeDirection, currentLocale } from "./i18n";
 import { POSITION } from "vue-toastification";
 
 /**
+ * Some IMEs signal the final candidate key with 229 after compositionend.
+ * @param {KeyboardEvent} event Key that might otherwise trigger a shortcut
+ * @returns {boolean} Whether to leave the key to the input method
+ */
+export function isComposing(event) {
+    return event.isComposing || event.keyCode === 229;
+}
+
+/**
  * Returns the offset from UTC in hours for the current locale.
  * @param {string} timeZone Timezone to get offset for
  * @returns {number} The offset from UTC in hours.

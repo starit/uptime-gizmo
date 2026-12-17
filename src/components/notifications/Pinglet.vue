@@ -10,7 +10,7 @@
             type="url"
             class="gizmo-native-control"
             required
-            autocomplete="false"
+            autocomplete="off"
             placeholder="https://app.pinglet.co.uk/your-namespace/alerts"
         />
         <div class="gizmo-field-help">

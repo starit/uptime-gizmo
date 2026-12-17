@@ -5,6 +5,7 @@
             <span class="test-danger">*</span>
         </label>
         <HiddenInput
+            id="halopsa-webhook-url"
             v-model="$parent.notification.halowebhookurl"
             :maxlength="500"
             placeholder="https://your-instance.halopsa.com/api/v1/webhook"

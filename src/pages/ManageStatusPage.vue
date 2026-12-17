@@ -19,7 +19,7 @@
                     type="search"
                     :placeholder="$t('Search...')"
                     class="gizmo-native-control"
-                    @keydown.esc="query = ''"
+                    @keydown.esc="!isComposing($event) && (query = '')"
                 />
                 <span class="gizmo-field-help" role="status">{{ filteredPages.length }} / {{ pages.length }}</span>
             </div>
@@ -76,7 +76,7 @@ import { REQUEST_TIMEOUT_MS } from "../socket-requests.ts";
 import Confirm from "../components/Confirm.vue";
 import GizmoEmptyState from "../components/gizmo/GizmoEmptyState.vue";
 import GizmoIconButton from "../components/gizmo/GizmoIconButton.vue";
-import { getResBaseURL } from "../util-frontend";
+import { getResBaseURL, isComposing } from "../util-frontend";
 
 export default {
     components: {
@@ -102,6 +102,7 @@ export default {
         },
     },
     methods: {
+        isComposing,
         /**
          * Get the correct URL for the icon
          * @param {string} icon Path for icon

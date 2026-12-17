@@ -5,7 +5,7 @@
                 {{ $t("milkyHttpAddress") }}
                 <span style="color: red"><sup>*</sup></span>
             </label>
-            <input id="HttpUrl" v-model="$parent.notification.httpAddr" type="text" class="gizmo-native-control" required />
+            <input id="milky-http-addr" v-model="$parent.notification.httpAddr" type="text" class="gizmo-native-control" required />
         </div>
         <div class="tw-mb-3">
             <label for="milky-access-token" class="gizmo-field-label">
@@ -13,9 +13,10 @@
                 <span style="color: red"><sup>*</sup></span>
             </label>
             <input
-                id="HttpUrl"
+                id="milky-access-token"
                 v-model="$parent.notification.accessToken"
                 type="password"
+                autocomplete="off"
                 class="gizmo-native-control"
                 required
             />
@@ -33,11 +34,11 @@
         </div>
 
         <div class="tw-mb-3">
-            <label for="milky-reciever-id" class="gizmo-field-label">
+            <label for="milky-receiver-id" class="gizmo-field-label">
                 {{ $t("milkyUserOrGroupId") }}
                 <span style="color: red"><sup>*</sup></span>
             </label>
-            <input id="secretKey" v-model="$parent.notification.recieverId" type="text" class="gizmo-native-control" required />
+            <input id="milky-receiver-id" v-model="$parent.notification.recieverId" type="text" class="gizmo-native-control" required />
         </div>
 
         <div class="gizmo-field-help">

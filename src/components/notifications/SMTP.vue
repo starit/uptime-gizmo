@@ -81,7 +81,7 @@
                 v-model="$parent.notification.smtpUsername"
                 type="text"
                 class="gizmo-native-control"
-                autocomplete="false"
+                autocomplete="off"
             />
         </div>
 
@@ -103,7 +103,7 @@
                 type="text"
                 class="gizmo-native-control"
                 required
-                autocomplete="false"
+                autocomplete="off"
                 placeholder='"Uptime Gizmo" &lt;example@kuma.pet&gt;'
             />
             <div class="gizmo-field-help"></div>
@@ -116,7 +116,7 @@
                 v-model="$parent.notification.smtpTo"
                 type="text"
                 class="gizmo-native-control"
-                autocomplete="false"
+                autocomplete="off"
                 placeholder="example2@kuma.pet, example3@kuma.pet"
                 :required="!hasRecipient"
             />
@@ -129,7 +129,7 @@
                 v-model="$parent.notification.smtpCC"
                 type="text"
                 class="gizmo-native-control"
-                autocomplete="false"
+                autocomplete="off"
                 :required="!hasRecipient"
             />
         </div>
@@ -141,7 +141,7 @@
                 v-model="$parent.notification.smtpBCC"
                 type="text"
                 class="gizmo-native-control"
-                autocomplete="false"
+                autocomplete="off"
                 :required="!hasRecipient"
             />
         </div>
@@ -220,7 +220,7 @@
                     v-model="$parent.notification.smtpDkimDomain"
                     type="text"
                     class="gizmo-native-control"
-                    autocomplete="false"
+                    autocomplete="off"
                     placeholder="example.com"
                 />
             </div>
@@ -231,7 +231,7 @@
                     v-model="$parent.notification.smtpDkimKeySelector"
                     type="text"
                     class="gizmo-native-control"
-                    autocomplete="false"
+                    autocomplete="off"
                     placeholder="2017"
                 />
             </div>
@@ -243,7 +243,7 @@
                     rows="5"
                     type="text"
                     class="gizmo-native-control"
-                    autocomplete="false"
+                    autocomplete="off"
                     placeholder="-----BEGIN PRIVATE KEY-----"
                 ></textarea>
             </div>
@@ -254,7 +254,7 @@
                     v-model="$parent.notification.smtpDkimHashAlgo"
                     type="text"
                     class="gizmo-native-control"
-                    autocomplete="false"
+                    autocomplete="off"
                     placeholder="sha256"
                 />
             </div>
@@ -265,7 +265,7 @@
                     v-model="$parent.notification.smtpDkimheaderFieldNames"
                     type="text"
                     class="gizmo-native-control"
-                    autocomplete="false"
+                    autocomplete="off"
                     placeholder="message-id:date:from:to"
                 />
             </div>
@@ -276,7 +276,7 @@
                     v-model="$parent.notification.smtpDkimskipFields"
                     type="text"
                     class="gizmo-native-control"
-                    autocomplete="false"
+                    autocomplete="off"
                     placeholder="message-id:date"
                 />
             </div>

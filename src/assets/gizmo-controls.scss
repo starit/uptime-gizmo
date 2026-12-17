@@ -269,6 +269,8 @@
     .gizmo-control--select,
     .gizmo-native-select {
         appearance: none;
+        overflow: hidden;
+        text-overflow: ellipsis;
         padding-inline-end: 2.25rem;
         background-image: linear-gradient(45deg, transparent 50%, var(--color-text-muted) 50%), linear-gradient(135deg, var(--color-text-muted) 50%, transparent 50%);
         background-position: calc(100% - 1rem) 50%, calc(100% - 0.72rem) 50%;

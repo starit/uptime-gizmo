@@ -25,9 +25,9 @@
             <p v-if="showURI && !twoFAStatus" class="gizmo-dialog-break-text">{{ uri }}</p>
 
             <div v-if="!(uri && !twoFAStatus)">
-                <label for="current-password" class="gizmo-field-label">{{ $t("Current Password") }}</label>
+                <label for="two-factor-current-password" class="gizmo-field-label">{{ $t("Current Password") }}</label>
                 <input
-                    id="current-password"
+                    id="two-factor-current-password"
                     v-model="currentPassword"
                     type="password"
                     class="gizmo-native-control"

@@ -7,8 +7,8 @@
         <HiddenInput
             id="heiioncall-apikey"
             v-model="$parent.notification.heiiOnCallApiKey"
-            required="true"
-            autocomplete="false"
+            required
+            autocomplete="off"
         ></HiddenInput>
     </div>
     <div class="tw-mb-3">
@@ -19,8 +19,8 @@
         <HiddenInput
             id="heiioncall-trigger-id"
             v-model="$parent.notification.heiiOnCallTriggerId"
-            required="true"
-            autocomplete="false"
+            required
+            autocomplete="off"
         ></HiddenInput>
     </div>
     <i18n-t tag="p" keypath="wayToGetHeiiOnCallDetails" class="gizmo-field-help tw-mt-3">

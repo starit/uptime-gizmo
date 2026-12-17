@@ -54,6 +54,7 @@ import {
     DialogTitle,
 } from "reka-ui";
 import GizmoIconButton from "./GizmoIconButton.vue";
+import { isComposing } from "../../util-frontend";
 
 type DialogSize = "sm" | "md" | "lg";
 type DialogCloseReason = "backdrop" | "close-button" | "escape" | "programmatic";
@@ -119,7 +120,7 @@ function handleOpenAutoFocus(event: Event) {
  * @returns {void}
  */
 function handleEscapeKeyDown(event: KeyboardEvent) {
-    if (props.closeDisabled || !props.closeOnEscape) {
+    if (isComposing(event) || props.closeDisabled || !props.closeOnEscape) {
         event.preventDefault();
         return;
     }

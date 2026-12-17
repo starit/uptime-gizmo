@@ -10,7 +10,7 @@
             type="url"
             class="gizmo-native-control"
             required
-            autocomplete="false"
+            autocomplete="off"
             placeholder="https://app.flowtriq.com/api/webhooks/..."
         />
     </div>
@@ -21,7 +21,7 @@
         <HiddenInput
             id="flowtriq-api-key"
             v-model="$parent.notification.flowtriqApiKey"
-            autocomplete="false"
+            autocomplete="off"
             :placeholder="$t('Optional')"
         />
         <div class="gizmo-field-help">
