@@ -2196,6 +2196,7 @@ export default {
 
         .inventory-card__body {
             display: grid;
+            container: compact-monitor / inline-size;
             grid-template-columns: minmax(3.5rem, 1fr) minmax(0, max-content);
             align-items: center;
             gap: 0.125rem 0.625rem;
@@ -2253,8 +2254,6 @@ export default {
     }
 
     .inventory-toolbar {
-        display: grid;
-        grid-template-columns: minmax(0, 1fr) auto;
         gap: 0.5rem;
         padding: 0.5rem 0.75rem;
     }
@@ -2276,13 +2275,14 @@ export default {
     }
 
     .search-wrapper {
+        flex-basis: 8rem;
         width: 100%;
         max-width: none;
         min-width: 0;
     }
 
     .filters-group {
-        grid-column: 1 / -1;
+        flex-basis: 100%;
         width: 100%;
         max-width: none;
         min-width: 0;
@@ -2321,6 +2321,13 @@ export default {
             flex-basis: 60%;
             max-width: none;
         }
+    }
+}
+
+/* At large text sizes the uptime reading no longer fits beside the heartbeat. */
+@container compact-monitor (width < 9rem) {
+    .inventory-card__metrics {
+        grid-column: 1 / -1;
     }
 }
 

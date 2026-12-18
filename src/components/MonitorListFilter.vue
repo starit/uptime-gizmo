@@ -155,6 +155,11 @@ export default {
         min-width: 0;
     }
 
+    :deep(.gizmo-tag__text) {
+        white-space: normal;
+        text-align: start;
+    }
+
     &:hover,
     &:focus-visible {
         background: var(--color-surface-hover);

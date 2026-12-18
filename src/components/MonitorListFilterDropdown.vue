@@ -43,10 +43,10 @@ function onOpenChange(open) {
 </script>
 
 <style lang="scss" scoped>
-.filter-dropdown-menu {
+/* Reka portals the content outside this component without its scoped attribute. */
+:global(.gizmo-menu.filter-dropdown-menu) {
     z-index: 1300;
-    overflow-y: auto;
-    max-height: min(22rem, var(--reka-popover-content-available-height));
+    max-height: min(22rem, var(--reka-popover-content-available-height, calc(100dvh - 1rem)));
 }
 
 .filter-label {

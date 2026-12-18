@@ -59,6 +59,51 @@ test.describe("Monitor list rail", () => {
         await expect(page).toHaveURL(/\/list$/);
     });
 
+    test("long filters stay scrollable with one or no matching monitors", async ({ page }) => {
+        await page.goto("./add");
+        await login(page);
+        await page.getByTestId("monitor-type-select").selectOption("push");
+        await page.getByTestId("friendly-name-input").fill("Only monitor");
+        await page.getByTestId("add-tag-button").click();
+        for (let index = 0; index < 12; index++) {
+            await page.getByTestId("tag-name-input").fill("Team " + index);
+            const colors = page.getByTestId("tag-color-select");
+            await colors.click();
+            await colors.getByRole("option", { name: "Blue" }).click();
+            await page.getByRole("button", { name: "Add Another Tag" }).click();
+        }
+        await page.getByTestId("add-tags-final-button").click();
+        await page.getByTestId("save-button").click();
+        await page.waitForURL("/dashboard/*");
+
+        for (const [width, height] of [[1280, 540], [860, 600], [320, 568], [568, 320]]) {
+            await page.setViewportSize({ width, height });
+            await page.goto(width < 768 ? "./list" : "./dashboard");
+            if (width === 860) {
+                await page.locator(".monitor-picker button").click();
+            }
+            await page.getByRole("button", { name: "Filters", exact: true }).click();
+            const menu = page.locator(".filter-dropdown-menu");
+            for (const index of [1, 0]) {
+                await page.locator(".filter-dropdown-status").nth(index).click();
+                const options = menu.getByRole("button");
+                if (index === 1) {
+                    await expect(options).toHaveCount(12);
+                }
+                await expect(menu).toBeInViewport({ ratio: 1 });
+                await options.last().scrollIntoViewIfNeeded();
+                await expect(options.last()).toBeInViewport({ ratio: 1 });
+                await options.last().click();
+                await expect(options.last()).toHaveAttribute("aria-pressed", "true");
+                await expect(menu).toBeInViewport({ ratio: 1 });
+                await options.first().scrollIntoViewIfNeeded();
+                await expect(options.first()).toBeInViewport({ ratio: 1 });
+                await page.keyboard.press("Escape");
+                await expect(menu).toBeHidden();
+            }
+        }
+    });
+
     test("expanded last group members can be scrolled into view", async ({ page }, testInfo) => {
         await page.setViewportSize({ width: 1280, height: 520 });
         await page.goto("./add");

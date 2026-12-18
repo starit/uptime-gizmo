@@ -433,7 +433,7 @@
 
     .gizmo-menu {
         z-index: 1200;
-        min-width: 11rem;
+        min-width: min(11rem, calc(100vw - 1rem));
         max-width: min(22rem, calc(100vw - 1rem));
         max-height: var(--reka-dropdown-menu-content-available-height, calc(100dvh - 1rem));
         overflow-y: auto;
