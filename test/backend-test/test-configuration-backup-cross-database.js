@@ -51,14 +51,55 @@ function mysql(connection) {
 }
 
 /**
- * Initialize the complete current application schema.
+ * Upgrade a populated beta.5 schema before testing configuration transfers.
  * @param {import("knex").Knex} db connection
+ * @param {string} engine identity prefix for this database
  * @returns {Promise<void>} nothing
  */
-async function initialize(db) {
+async function initialize(db, engine) {
     R.setup(db);
     await require("../../db/knex_init_db").createTables();
-    await db.migrate.latest({ directory: path.join(__dirname, "../../db/knex_migrations") });
+    const directory = path.join(__dirname, "../../db/knex_migrations");
+    const lastBeta5 = "2026-08-29-0200-llm-monitor-credential.js";
+    const migrations = fs.readdirSync(directory).filter((name) => name.endsWith(".js") && name <= lastBeta5).sort();
+    assert.equal(migrations.at(-1), lastBeta5);
+    await db.migrate.latest({
+        migrationSource: {
+            getMigrations: async () => migrations,
+            getMigrationName: (name) => name,
+            getMigration: (name) => require(path.join(directory, name)),
+        },
+    });
+    await insertIdentity(db, `${engine}-admin`, `${engine}-password-hash`);
+    const monitor = {
+        id: 1,
+        user_id: 1,
+        name: "升级前 • paused",
+        type: "http",
+        active: 0,
+        external_ref: "upgrade:paused",
+        accepted_statuscodes_json: '["200-299"]',
+        method: "GET",
+        conditions: "[]",
+        url: "https://example.invalid/health",
+        created_date: "2026-09-04 00:00:00",
+    };
+    await db("monitor").insert(monitor);
+    const stored = () => db("monitor").where({ id: monitor.id }).first();
+    const before = await stored();
+    assert.equal(Object.hasOwn(before, "web3_fallback_network_id"), false);
+
+    await db.migrate.latest({ directory });
+    const upgraded = await stored();
+    for (const [column, value] of Object.entries(before)) {
+        assert.deepEqual(upgraded[column], value, `${engine} changed monitor.${column}`);
+    }
+    assert.equal(upgraded.web3_fallback_network_id, null);
+    assert.equal(upgraded.web3_fallback_network_ids, null);
+    const [, repeated] = await db.migrate.latest({ directory });
+    assert.deepEqual(repeated, [], "a second startup must not repeat migrations");
+    assert.deepEqual(await stored(), upgraded);
+    await db("monitor").where({ id: monitor.id }).delete();
 }
 
 /**
@@ -139,9 +180,9 @@ describe("configuration archive across database engines", () => {
                     database: mysqlContainer.getDatabase(),
                 });
 
-                await initialize(source);
-                await initialize(mariadb);
-                await initialize(mysql8);
+                await initialize(source, "source");
+                await initialize(mariadb, "mariadb");
+                await initialize(mysql8, "mysql");
 
                 for (const db of [mariadb, mysql8]) {
                     const actualTables = await mysqlTableNames(db);
@@ -161,7 +202,6 @@ describe("configuration archive across database engines", () => {
                     }
                 }
 
-                await insertIdentity(source, "source-admin", "source-password-hash");
                 await source("setting").insert({
                     key: "serverTimezone",
                     value: '"Asia/Shanghai"',
@@ -312,7 +352,6 @@ describe("configuration archive across database engines", () => {
                     [mariadb, "mariadb"],
                     [mysql8, "mysql"],
                 ]) {
-                    await insertIdentity(db, `${engine}-admin`, `${engine}-password-hash`);
                     await db("setting").insert([
                         { key: "jwtSecret", value: `"${engine}-jwt"`, type: null },
                         { key: "trustProxy", value: "true", type: "general" },

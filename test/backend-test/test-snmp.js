@@ -1,9 +1,24 @@
 const { describe, test } = require("node:test");
 const assert = require("node:assert/strict");
-const { GenericContainer } = require("testcontainers");
+const { GenericContainer, Wait } = require("testcontainers");
 const { SNMPMonitorType } = require("../../server/monitor-types/snmp");
 const { UP } = require("../../src/util");
 const snmp = require("net-snmp");
+
+class SnmpContainer extends GenericContainer {
+    /** Configure a read-only agent and wait until its system OID is available. */
+    constructor() {
+        super("polinux/snmpd");
+        this.withExposedPorts("161/udp");
+        // Docker Desktop can lose UDP replies on dual-stack wildcard mappings.
+        // Keep the test agent local unless the client uses a remote Docker host.
+        const dockerHost = process.env.DOCKER_HOST;
+        if ((!dockerHost || dockerHost.startsWith("unix:")) && !process.env.TESTCONTAINERS_HOST_OVERRIDE) {
+            this.hostConfig.PortBindings["161/udp"][0].HostIp = "127.0.0.1";
+        }
+        this.withWaitStrategy(Wait.forSuccessfulCommand("snmpget -v2c -c public -t 1 -r 0 127.0.0.1 1.3.6.1.2.1.1.1.0"));
+    }
+}
 
 describe("SNMPMonitorType", () => {
     test(
@@ -12,15 +27,12 @@ describe("SNMPMonitorType", () => {
             skip: !!process.env.CI && (process.platform !== "linux" || process.arch !== "x64"),
         },
         async () => {
-            const container = await new GenericContainer("polinux/snmpd").withExposedPorts("161/udp").start();
+            const container = await new SnmpContainer().start();
 
             try {
                 // Get the mapped UDP port
                 const hostPort = container.getMappedPort("161/udp");
-                const hostIp = container.getHost();
-
-                // UDP service small wait to ensure snmpd is ready inside container
-                await new Promise((r) => setTimeout(r, 2000));
+                const hostIp = container.getHost() === "localhost" ? "127.0.0.1" : container.getHost();
 
                 const monitor = {
                     type: "snmp",
