@@ -6,7 +6,9 @@ const { Proxy } = require("../proxy");
 const { assertSafeLlmBaseUrl } = require("../utils/llm-base-url");
 
 const HTTP_TYPES = [ "http", "keyword", "json-query" ];
-const TCP_TYPES = [ "port", "smtp", "mqtt" ];
+const { tcpTarget } = require("./v1-monitor-target");
+const { Resolver } = require("node:dns/promises");
+const { DNS_RESOLVE_TYPES } = require("../monitor-types/dns");
 const TIMEOUT = 5000;
 
 /**
@@ -85,6 +87,16 @@ function handshake(host, port, signal) {
 }
 
 /**
+ * Push ingestion accepts every HTTP verb, including HEAD. Avoid triggering
+ * a heartbeat even on instances served from a subpath.
+ * @param {URL} target parsed HTTP destination
+ * @returns {boolean} whether an HTTP request could reach a push handler
+ */
+function isPushTarget(target) {
+    return /\/api\/push\/[^/]+\/?$/i.test(decodeURIComponent(target.pathname).replace(/\/+/g, "/"));
+}
+
+/**
  * Transport reachability only. Never call monitor.start, send application
  * credentials, follow redirects, or return upstream content or error details.
  * @param {object} bean validated monitor draft
@@ -93,15 +105,37 @@ function handshake(host, port, signal) {
 async function testConnection(bean) {
     const http = HTTP_TYPES.includes(bean.type);
     const web3 = bean.type.startsWith("web3-");
-    if (!http && !web3 && !TCP_TYPES.includes(bean.type)) {
+    const dns = bean.type === "dns";
+    const resolverIP = dns && bean.dns_resolve_server.trim().split(",")[0].trim();
+    if (dns && (!net.isIP(resolverIP) || !DNS_RESOLVE_TYPES.includes(bean.dns_resolve_type))) {
         return null;
     }
     const signal = AbortSignal.timeout(TIMEOUT);
     const start = Date.now();
-    const result = { method: http ? "HEAD" : web3 ? "eth_chainId" : "TCP", connected: false };
+    const result = { method: http ? "HEAD" : web3 ? "eth_chainId" : dns ? "DNS" : "TCP", connected: false };
     try {
-        if (web3) {
+        if (dns) {
+            // Never invoke the scheduled DNS check: it persists the last answer.
+            const resolver = new Resolver({ timeout: TIMEOUT, tries: 1 });
+            const host = net.isIPv6(resolverIP) ? "[" + resolverIP + "]" : resolverIP;
+            resolver.setServers([ host + ":" + bean.port ]);
+            const cancel = () => resolver.cancel();
+            signal.addEventListener("abort", cancel, { once: true });
+            try {
+                if (bean.dns_resolve_type === "PTR") {
+                    await resolver.reverse(bean.hostname);
+                } else {
+                    await resolver.resolve(bean.hostname, bean.dns_resolve_type);
+                }
+                result.scope = "first_resolver";
+            } finally {
+                signal.removeEventListener("abort", cancel);
+            }
+        } else if (web3) {
             const network = await R.findOne("web3_network", "id = ? AND user_id = ?", [ bean.web3_network_id, bean.user_id ]);
+            if (network && isPushTarget(new URL(network.rpc_url))) {
+                return null;
+            }
             if (!network?.active) {
                 return { ...result, reason: "network_unavailable" };
             }
@@ -115,6 +149,9 @@ async function testConnection(bean) {
             }
         } else if (http) {
             const target = new URL(bean.url);
+            if (isPushTarget(target)) {
+                return null;
+            }
             target.username = "";
             target.password = "";
             const httpsAgentOptions = { rejectUnauthorized: !bean.ignore_tls };
@@ -133,8 +170,12 @@ async function testConnection(bean) {
                 agents.httpsAgent?.destroy();
             }
         } else {
-            const host = bean.type === "mqtt" ? bean.hostname.replace(/^(mqtts?|wss?|https?):\/\//, "") : bean.hostname;
-            await handshake(host, bean.port, signal);
+            const target = await tcpTarget(bean);
+            if (!target) {
+                return null;
+            }
+            result.scope = target.scope;
+            await handshake(target.host, target.port, signal);
         }
         result.connected = true;
     } catch {

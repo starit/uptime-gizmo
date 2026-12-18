@@ -372,9 +372,10 @@ Updates restart active monitors and preserve paused ones.
 Check the running instance's OpenAPI paths first. Send a create body to
 `POST /api/v1/monitors/validate` or a patch to
 `POST /api/v1/monitors/{id}/validate`. Neither writes nor calls the target.
-The corresponding `/test` operations make a network request. They verify HTTP
-reachability, TCP connectivity or the primary Web3 chain ID. Inspect
-`data.connected`. A 422 means the transport has no supported probe.
+The corresponding `/test` operations make a network request. They check HTTP
+reachability, TCP connectivity, DNS resolution or the primary Web3 chain ID.
+Inspect `data.connected`, `data.method` and `data.scope`. TCP success only
+confirms an open port. A 422 means the type or endpoint format is unsupported.
 
 To apply shared settings, preview with
 `POST /api/v1/monitors/batch` and a body like

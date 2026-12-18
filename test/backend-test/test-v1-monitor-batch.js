@@ -107,6 +107,10 @@ describe("/api/v1 monitor pause and resume, single and batch", () => {
         const app = express();
         app.use(express.json());
         app.head("/closed", (req, res) => res.destroy());
+        app.all("/api/push/:token", (req, res) => {
+            calls.push([ "push" ]);
+            res.sendStatus(200);
+        });
         app.head("/probe", (req, res) => {
             calls.push([ "probe", req.headers.authorization, req.headers["x-private"] ]);
             res.redirect("/redirected");
@@ -246,6 +250,114 @@ describe("/api/v1 monitor pause and resume, single and batch", () => {
         assert.strictEqual((await call("POST", path + "/test", { name: "manual", type: "manual" })).status, 422);
         assert.strictEqual((await call("POST", path + "/100/test", {})).status, 404);
         assert.deepStrictEqual(calls, [ [ "probe", undefined, undefined ] ]);
+    });
+
+    it("extracts just the database host and standard port without driver configuration", async () => {
+        const { tcpTarget } = require("../../server/routers/v1-monitor-target");
+        for (const [ type, dsn, host, port ] of [
+            [ "redis", "rediss://user:private-value@[::1]/0", "::1", 6379 ],
+            [ "postgres", "postgres://user:private-value@db.test/app?sslmode=require", "db.test", 5432 ],
+            [ "mysql", "mysql://db.test/app", "db.test", 3306 ],
+            [ "mongodb", "mongodb://db.test/app", "db.test", 27017 ],
+            [ "sqlserver", "Data Source=tcp:db.test;Database=example", "db.test", 1433 ],
+        ]) {
+            assert.deepStrictEqual(await tcpTarget({ type, database_connection_string: dsn }), { host, port, scope: "database" });
+        }
+    });
+
+    it("opens exactly one TCP connection per draft without sending any payload", async (t) => {
+        const net = require("node:net");
+        const received = [];
+        const listener = net.createServer((socket) => {
+            const index = received.push(0) - 1;
+            socket.on("data", (chunk) => {
+                received[index] += chunk.length;
+            });
+        });
+        await new Promise((resolve) => listener.listen(0, "127.0.0.1", resolve));
+        t.after(() => listener.listening && listener.close());
+        const address = "127.0.0.1:" + listener.address().port;
+        const db = (scheme) => ({ databaseConnectionString: scheme + "://user:private-value@" + address + "/db" });
+        const inputs = {
+            mysql: db("mysql"),
+            postgres: db("postgresql"),
+            redis: db("rediss"),
+            mongodb: { ...db("mongodb"), databaseQuery: '{"ping":1}' },
+            sqlserver: { databaseConnectionString: "Server=" + address.replace(":", ",") + ";Password=private-value" },
+            oracledb: { databaseConnectionString: address + "/service", basicAuthUser: "user", basicAuthPass: "private-value" },
+            "websocket-upgrade": { url: "wss://" + address + "/ws" },
+            "real-browser": { url: "https://" + address + "/page" },
+            llm: { url: "http://" + address + "/chat", llmModel: "test", llmPrompt: "private-value" },
+            "grpc-keyword": { grpcUrl: address, grpcProtobuf: "private-value", grpcServiceName: "svc", grpcMethod: "test", grpcBody: "{}", keyword: "ok" },
+            "kafka-producer": { kafkaProducerBrokers: [ address, address ], kafkaProducerTopic: "test", kafkaProducerMessage: "private-value" },
+            rabbitmq: { rabbitmqNodes: [ "http://" + address, "http://" + address ], rabbitmqUsername: "user", rabbitmqPassword: "private-value" },
+        };
+        const beforeCount = await R.count("monitor");
+        for (const [ type, input ] of Object.entries(inputs)) {
+            const { status, body } = await call("POST", "/api/v1/monitors/test", { name: "preview", type, ...input });
+            assert.strictEqual(status, 200, type);
+            assert.strictEqual(body.data.connected, true, type);
+            assert.strictEqual(body.data.method, "TCP");
+            assert.doesNotMatch(JSON.stringify(body), /private-value|127\.0\.0\.1/);
+        }
+        await new Promise((resolve) => listener.close(resolve));
+        assert.deepStrictEqual(received, Array(Object.keys(inputs).length).fill(0));
+        assert.strictEqual(await R.count("monitor"), beforeCount);
+        assert.deepStrictEqual(calls, []);
+    });
+
+    it("resolves DNS once without storing or returning the answer", async (t) => {
+        const resolver = require("node:dgram").createSocket("udp4");
+        await new Promise((resolve) => resolver.bind(0, "127.0.0.1", resolve));
+        t.after(() => resolver.close());
+        let queries = 0;
+        resolver.on("message", (request, peer) => {
+            queries++;
+            assert.strictEqual((request.readUInt16BE(2) >> 11) & 15, 0);
+            assert.strictEqual(request.readUInt16BE(4), 1);
+            // Copy the question and answer with a single A record.
+            const end = request.indexOf(0, 12) + 5;
+            const answer = Buffer.concat([ request.subarray(0, end), Buffer.from("c00c000100010000001e0004c0000201", "hex") ]);
+            answer.writeUInt16BE(0x8180, 2);
+            answer.writeUInt16BE(1, 6);
+            answer.writeUInt32BE(0, 8);
+            resolver.send(answer, peer.port, peer.address);
+        });
+        const input = {
+            type: "dns", hostname: "test.invalid", dnsResolveServer: "127.0.0.1", port: resolver.address().port,
+        };
+        const { status, body } = await call("POST", "/api/v1/monitors/58/test", input);
+        assert.strictEqual(status, 200);
+        assert.strictEqual(body.data.method, "DNS");
+        assert.strictEqual(body.data.connected, true);
+        assert.doesNotMatch(JSON.stringify(body), /192\.0\.2\.1|test\.invalid/);
+        assert.strictEqual(queries, 1);
+        const row = await R.load("monitor", 58);
+        assert.strictEqual(row.type, "http");
+        assert.strictEqual(row.dns_last_result, null);
+        assert.deepStrictEqual(calls, []);
+    });
+
+    it("declines unsupported transports and ambiguous endpoints without echoing private data", async () => {
+        for (const [ type, config ] of [
+            [ "push", { pushToken: "x".repeat(32) } ],
+            [ "http", { url: base + "/api/push/private-value?status=up" } ],
+            [ "keyword", { url: base + "/prefix/API/%70ush/private-value/", keyword: "ok" } ],
+            [ "group", {} ],
+            [ "ntp", { hostname: "test.invalid", port: 123 } ],
+            [ "mysql", { databaseConnectionString: "mysql://test/db?socketPath=private-value" } ],
+            [ "postgres", { databaseConnectionString: "postgres://test/db?host=private-value" } ],
+            [ "mongodb", { databaseConnectionString: "mongodb+srv://private-value/db" } ],
+            [ "sqlserver", { databaseConnectionString: "Server=host\\private-value" } ],
+            [ "oracledb", { databaseConnectionString: "private-value", basicAuthUser: "user", basicAuthPass: "private-value" } ],
+            [ "dns", { hostname: "test.invalid", dnsResolveServer: "private-value" } ],
+        ]) {
+            const result = await call("POST", "/api/v1/monitors/test", { name: "test", type, ...config });
+            assert.strictEqual(result.status, 422, type);
+            assert.strictEqual(result.body.error.code, "unsupported_test");
+            assert.doesNotMatch(JSON.stringify(result.body), /private-value/);
+        }
+        assert.deepStrictEqual(calls, []);
     });
 
     it("guards all configuration operations with write permissions", async () => {

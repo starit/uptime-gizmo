@@ -2386,7 +2386,7 @@ function inspectMonitor(connect) {
         }
         const result = await testConnection(bean);
         if (!result) {
-            res.status(422).json({ ok: false, error: { code: "unsupported_test", message: "No transport probe for this monitor type" } });
+            res.status(422).json({ ok: false, error: { code: "unsupported_test", message: "No safe probe for this monitor type or endpoint format" } });
             return;
         }
         res.json({ ok: true, data: result });
@@ -3263,7 +3263,7 @@ function buildOpenAPI() {
     const inspectOperation = (existing, connect) => ({
         summary: (connect ? "Test connectivity for " : "Validate ") + (existing ? "a monitor patch" : "a new monitor"),
         description: connect
-            ? "HEAD for HTTP, keyword and JSON query. TCP for port, SMTP and MQTT. Web3 verifies eth_chainId on the primary network. Five-second limit, no redirects or monitor writes. Any HTTP status proves reachability."
+            ? "HEAD for HTTP, keyword and JSON query. Web3 verifies eth_chainId. DNS queries the first explicit resolver IP. Other supported network types use a TCP handshake without application data. Inspect method and scope. Five-second limit, no redirects or monitor writes."
             : "Validate configuration and references without saving or checking the target. Omit unchanged fields for an existing monitor.",
         security: authed,
         parameters: existing ? [ idParam ] : [],
@@ -3276,6 +3276,7 @@ function buildOpenAPI() {
                     properties: connect ? {
                         connected: { type: "boolean" }, method: { type: "string" }, status: { type: "integer" },
                         durationMs: { type: "integer" }, reason: { type: "string" },
+                        scope: { type: "string", description: "The component tested, such as first_broker, database or remote_browser." },
                     } : { valid: { type: "boolean" }, monitor: monitorRef },
                 }),
             },

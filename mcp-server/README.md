@@ -82,7 +82,7 @@ Offered only when the key may write:
 | `create_monitor` | Begins checking a target; its first result may notify |
 | `update_monitor` | Changes settings and restarts an active monitor |
 | `validate_monitor` | Checks a new monitor or a proposed patch without saving or contacting the target |
-| `test_monitor_connection` | Contacts a target once using HEAD, TCP or Web3 chain ID verification. Inspect `connected` in the result. |
+| `test_monitor_connection` | Tests reachability using TCP, HEAD, DNS or Web3 chain ID verification. Inspect `connected`, `method` and `scope`. |
 | `update_monitors` | Applies shared settings to 1–50 IDs. Set `dryRun: true` to preview. Check each result for failures. |
 | `pause_monitors` | Stops checking 1–50 monitors; an outage while paused goes unreported |
 | `resume_monitors` | Checks 1–50 monitors again at once; one that is down starts alerting |

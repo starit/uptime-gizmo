@@ -657,7 +657,7 @@ async function configureMonitorTools() {
             name: operation === "validate" ? "validate_monitor" : "test_monitor_connection",
             description: (operation === "validate"
                 ? "Validate a monitor configuration without contacting the target."
-                : "Send a single HEAD, open a TCP connection or verify the primary Web3 chain ID. Inspect connected, not just ok. This does not run application checks.") +
+                : "Test reachability using TCP, HEAD, a DNS lookup or Web3 chain ID. Inspect connected, method and scope. A TCP handshake does not verify authentication or run application checks.") +
                 " Supply a new configuration with name and type, or an id and optional changes. Nothing is saved.",
             inputSchema: { type: "object", properties: { id, ...create } },
             run: ({ id: monitorId, ...body }) => {

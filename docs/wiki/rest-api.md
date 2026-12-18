@@ -347,9 +347,33 @@ when the API returns HTTP 200. A failed connection includes a short `reason`.
 | Types | What the test verifies |
 | --- | --- |
 | `http`, `keyword`, `json-query` | HEAD through the configured proxy if present. Any HTTP response counts as reachable. Inspect `data.status`. No redirects, application authentication, custom headers, body or content assertions. |
-| `port`, `smtp`, `mqtt` | TCP handshake only. No TLS negotiation, login, mail or message exchange. |
+| `port`, `smtp`, `mqtt`, `websocket-upgrade`, `grpc-keyword` | TCP handshake with the configured target. Use `host:port` or `dns:///host:port` for gRPC. |
+| `mysql`, `postgres`, `mongodb`, `redis` | TCP to a single host in a connection URL. Supported schemes are `mysql`, `postgres`, `postgresql`, `mongodb`, `redis` and `rediss`. |
+| `sqlserver`, `oracledb` | TCP to a SQL Server string beginning with `Server=host,port` or `Data Source=host,port`, or Oracle `host:port/service`. Named instances and aliases are unsupported. |
+| `rabbitmq`, `kafka-producer` | TCP to the first configured management URL or broker only. |
+| `llm` | TCP to the model endpoint. No API key, prompt or inference request is sent. |
+| `real-browser` | TCP to the remote browser service when configured, otherwise to the page host. No browser launch or page navigation. |
+| `docker` | TCP to the daemon of an owned TCP host. No socket files or container API calls. |
+| `dns` | One read-only lookup through the first configured resolver, which must be an explicit IP. The answer is neither stored nor returned. |
 | `web3-balance`, `web3-rpc`, `web3-contract` | The primary endpoint answers `eth_chainId` with the expected chain. No contract call or failover. |
-| Other types | HTTP 422 with `unsupported_test`. Use validation to check the configuration. |
+| Other types or unsupported endpoint formats | HTTP 422 with `unsupported_test`. Use validation to check the configuration. |
+
+The 23 supported types use `data.method` to identify the probe. Where present,
+`data.scope` names the component tested. TCP probes send zero application bytes.
+They cannot verify TLS, authentication, queries, cluster health or delivery.
+Multi-host database URLs, SRV discovery and socket overrides are unsupported.
+HTTP and Web3 probes decline known `/api/push/{token}` paths because even a
+HEAD request can record a heartbeat. Any network probe can appear in access
+logs. Use `/validate` when you need to avoid network traffic.
+
+These types remain validation-only for connection tests.
+
+- `group`, `manual` and `push` have no outbound check to perform.
+- `pm2`, `system-service`, `ping` and `tailscale-ping` rely on local services,
+  command execution or special network privileges.
+- `globalping` submits a measurement to an external service.
+- `ntp`, `snmp`, `radius`, `sip-options`, `steam` and `gamedig` require protocol
+  traffic or external lookups. Opening a UDP socket alone cannot prove reachability.
 
 ### Shared settings
 

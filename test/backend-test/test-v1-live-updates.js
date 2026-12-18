@@ -142,6 +142,19 @@ describe("/api/v1 writes notify open browsers", () => {
             assert.strictEqual(result.body.data[key], id);
             assert.strictEqual((await call("DELETE", item)).status, 409);
             const monitorPath = "/api/v1/monitors/" + result.body.data.id;
+            if (resource === "docker-hosts" || resource === "remote-browsers") {
+                const docker = resource === "docker-hosts";
+                if (docker) {
+                    assert.strictEqual((await call("POST", monitorPath + "/test", {})).status, 422);
+                }
+                const endpoint = base + "/private-value";
+                const settings = docker ? { dockerType: "tcp", dockerDaemon: endpoint } : { url: endpoint.replace("http:", "ws:") };
+                assert.strictEqual((await call("PATCH", item, settings)).status, 200);
+                const test = await call("POST", monitorPath + "/test", {});
+                assert.strictEqual(test.body.data.connected, true);
+                assert.strictEqual(test.body.data.scope, docker ? "docker_daemon" : "remote_browser");
+                assert.doesNotMatch(JSON.stringify(test.body), /private-value/);
+            }
             if (resource === "web3-networks") {
                 const test = await call("POST", monitorPath + "/test", {});
                 assert.strictEqual(test.body.data.connected, true);
