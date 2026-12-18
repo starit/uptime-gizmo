@@ -6,14 +6,19 @@
         :close-label="t('Close')"
         @update:open="setOpen"
     >
+        <template #title>
+            <font-awesome-icon v-if="confirmVariant === 'danger'" class="warning-icon" icon="exclamation-triangle" aria-hidden="true" />
+            {{ dialogTitle }}
+        </template>
         <template #description>
+            <strong v-if="subject" class="confirm-subject"><bdi>{{ subject }}</bdi></strong>
             <slot />
         </template>
         <template #footer>
-            <GizmoButton variant="secondary" autofocus @click="no">
+            <GizmoButton class="confirm-action" variant="secondary" autofocus @click="no">
                 {{ noText || t("No") }}
             </GizmoButton>
-            <GizmoButton :variant="confirmVariant" @click="yes">
+            <GizmoButton class="confirm-action" :variant="confirmVariant" @click="yes">
                 {{ yesText || t("Yes") }}
             </GizmoButton>
         </template>
@@ -31,12 +36,14 @@ const props = withDefaults(
     defineProps<{
         btnStyle?: string;
         noText?: string | null;
+        subject?: string;
         title?: string | null;
         yesText?: string | null;
     }>(),
     {
         btnStyle: "btn-primary",
         noText: null,
+        subject: "",
         title: null,
         yesText: null,
     },
@@ -98,3 +105,19 @@ function no() {
 
 defineExpose({ hide, show });
 </script>
+
+<style scoped>
+.warning-icon {
+    margin-inline-end: 0.375rem;
+    color: var(--status-down-fg);
+}
+
+.confirm-subject {
+    display: block;
+    margin-block-end: 0.5rem;
+    font-size: var(--text-name);
+    font-weight: var(--weight-semibold);
+}
+
+.confirm-action { min-width: min(5rem, 100%); }
+</style>

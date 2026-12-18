@@ -444,7 +444,8 @@ export default {
          * @returns {void}
          */
         login(username, password, token, callback) {
-            socket.emit(
+            this.emitWithTimeout(
+                REQUEST_TIMEOUT_MS,
                 "login",
                 {
                     username,
@@ -452,10 +453,6 @@ export default {
                     token,
                 },
                 (res) => {
-                    if (res.tokenRequired) {
-                        callback(res);
-                    }
-
                     if (res.ok) {
                         this.storage().token = res.token;
                         this.socket.token = res.token;
@@ -477,10 +474,12 @@ export default {
          * @returns {void}
          */
         loginByToken(token) {
-            socket.emit("loginByToken", token, (res) => {
+            this.emitWithTimeout(REQUEST_TIMEOUT_MS, "loginByToken", token, (res) => {
                 this.allowLoginDialog = true;
 
-                if (!res.ok) {
+                if (res.noReply) {
+                    this.toastError("accessNoReply");
+                } else if (!res.ok) {
                     this.logout();
                 } else {
                     this.loggedIn = true;

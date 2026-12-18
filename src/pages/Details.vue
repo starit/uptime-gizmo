@@ -337,15 +337,24 @@
                 </template>
             </MonitorEvents>
 
-            <Confirm ref="confirmPause" :yes-text="$t('Yes')" :no-text="$t('No')" @yes="pauseMonitor">
+            <Confirm
+                ref="confirmPause"
+                :title="$t('confirmPauseMonitor')"
+                :subject="monitor.name"
+                :yes-text="$t('Pause')"
+                :no-text="$t('Cancel')"
+                @yes="pauseMonitor"
+            >
                 {{ $t("pauseMonitorMsg") }}
             </Confirm>
 
             <Confirm
                 ref="confirmDelete"
                 btn-style="btn-danger"
-                :yes-text="$t('Yes')"
-                :no-text="$t('No')"
+                :title="$t('confirmDeleteMonitor')"
+                :subject="monitor.name"
+                :yes-text="$t('Delete')"
+                :no-text="$t('Cancel')"
                 @yes="deleteMonitor"
             >
                 <div v-if="monitor && monitor.type === 'group'">
@@ -370,8 +379,10 @@
             <Confirm
                 ref="confirmClearEvents"
                 btn-style="btn-danger"
-                :yes-text="$t('Yes')"
-                :no-text="$t('No')"
+                :title="$t('confirmClearEvents')"
+                :subject="monitor.name"
+                :yes-text="$t('Clear')"
+                :no-text="$t('Cancel')"
                 @yes="clearEvents"
             >
                 {{ $t("clearEventsMsg") }}
@@ -380,8 +391,10 @@
             <Confirm
                 ref="confirmClearHeartbeats"
                 btn-style="btn-danger"
-                :yes-text="$t('Yes')"
-                :no-text="$t('No')"
+                :title="$t('confirmClearHeartbeats')"
+                :subject="monitor.name"
+                :yes-text="$t('Clear')"
+                :no-text="$t('Cancel')"
                 @yes="clearHeartbeats"
             >
                 {{ $t("clearHeartbeatsMsg") }}

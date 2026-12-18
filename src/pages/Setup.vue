@@ -1,170 +1,156 @@
 <template>
-    <main class="onboarding-shell" data-cy="setup-form">
-        <div class="onboarding-card">
-            <form @submit.prevent="submit">
-                <div class="onboarding-brand">
-                    <BrandLogo />
-                </div>
-
-                <p class="onboarding-card-prompt">
-                    {{ $t("Create your admin account") }}
-                </p>
-
-                <div class="gizmo-floating-field">
-                    <select id="language" v-model="$root.language" class="gizmo-native-control gizmo-native-select">
-                        <option v-for="(lang, i) in $i18n.availableLocales" :key="`Lang${i}`" :value="lang">
-                            {{ $i18n.messages[lang].languageName }}
-                        </option>
-                    </select>
-                    <label for="language" class="gizmo-field-label">{{ $t("Language") }}</label>
-                </div>
-
-                <div class="gizmo-floating-field tw-mt-3">
-                    <input
-                        id="floatingInput"
-                        v-model="username"
-                        type="text"
-                        autocomplete="username"
-                        autocapitalize="none"
-                        autocorrect="off"
-                        :spellcheck="false"
-                        class="gizmo-native-control"
-                        :placeholder="$t('Username')"
-                        required
-                        data-cy="username-input"
-                    />
-                    <label for="floatingInput">{{ $t("Username") }}</label>
-                </div>
-
-                <div class="gizmo-floating-field tw-mt-3">
-                    <input
-                        id="floatingPassword"
-                        v-model="password"
-                        type="password"
-                        autocomplete="new-password"
-                        class="gizmo-native-control"
-                        :placeholder="$t('Password')"
-                        required
-                        data-cy="password-input"
-                    />
-                    <label for="floatingPassword">{{ $t("Password") }}</label>
-                </div>
-
-                <div class="gizmo-floating-field tw-mt-3">
-                    <input
-                        id="repeat"
-                        v-model="repeatPassword"
-                        type="password"
-                        autocomplete="new-password"
-                        class="gizmo-native-control"
-                        :placeholder="$t('Repeat Password')"
-                        required
-                        data-cy="password-repeat-input"
-                    />
-                    <label for="repeat">{{ $t("Repeat Password") }}</label>
-                </div>
-
-                <button
-                    class="tw-w-full gizmo-native-button gizmo-native-button--primary tw-mt-3"
-                    type="submit"
+    <AccessPanel :title="$t('Create your admin account')" data-cy="setup-form">
+        <div v-if="checking" role="status">{{ $t("Loading...") }}</div>
+        <GizmoAlert v-else-if="checkFailed" tone="danger">
+            {{ $t("accessNoReply") }}
+            <template #actions>
+                <GizmoButton variant="secondary" @click="checkSetup">{{ $t("accessRetry") }}</GizmoButton>
+            </template>
+        </GizmoAlert>
+        <form v-else class="gizmo-form-stack" aria-labelledby="access-title" @submit.prevent="submit">
+            <GizmoField for-id="floatingInput" :label="$t('Username')">
+                <GizmoInput
+                    id="floatingInput"
+                    v-model="username"
+                    type="text"
+                    autocomplete="username"
+                    autocapitalize="none"
+                    autocorrect="off"
+                    :spellcheck="false"
                     :disabled="processing"
-                    data-cy="submit-setup-form"
-                >
-                    {{ $t("Create") }}
-                </button>
-            </form>
-        </div>
-    </main>
+                    required
+                    data-cy="username-input"
+                />
+            </GizmoField>
+            <GizmoField
+                v-slot="{ describedby, invalid }"
+                for-id="floatingPassword"
+                :label="$t('Password')"
+                :error="weakPassword ? $t('passwordTooWeak') : ''"
+            >
+                <HiddenInput
+                    id="floatingPassword"
+                    v-model="password"
+                    autocomplete="new-password"
+                    :maxlength="null"
+                    :disabled="processing"
+                    :aria-invalid="invalid || undefined"
+                    :aria-describedby="describedby"
+                    required
+                    data-cy="password-input"
+                />
+            </GizmoField>
+            <GizmoField
+                v-slot="{ describedby, invalid }"
+                for-id="repeat"
+                :label="$t('Repeat Password')"
+                :error="mismatch ? $t('PasswordsDoNotMatch') : ''"
+            >
+                <HiddenInput
+                    id="repeat"
+                    v-model="repeatPassword"
+                    autocomplete="new-password"
+                    :maxlength="null"
+                    :disabled="processing"
+                    :aria-invalid="invalid || undefined"
+                    :aria-describedby="describedby"
+                    required
+                    data-cy="password-repeat-input"
+                />
+            </GizmoField>
+            <GizmoAlert v-if="error" tone="danger">{{ error }}</GizmoAlert>
+            <GizmoAlert v-else-if="!$root.socket.connected" role="status">{{ $t("Reconnecting...") }}</GizmoAlert>
+            <GizmoButton type="submit" :loading="processing" :disabled="!$root.socket.connected" data-cy="submit-setup-form">
+                {{ $t("Create") }}
+            </GizmoButton>
+        </form>
+    </AccessPanel>
 </template>
 
 <script>
-import BrandLogo from "../components/BrandLogo.vue";
+import AccessPanel from "../components/AccessPanel.vue";
+import HiddenInput from "../components/HiddenInput.vue";
+import GizmoAlert from "../components/gizmo/GizmoAlert.vue";
+import GizmoButton from "../components/gizmo/GizmoButton.vue";
+import GizmoField from "../components/gizmo/GizmoField.vue";
+import GizmoInput from "../components/gizmo/GizmoInput.vue";
+import { REQUEST_TIMEOUT_MS } from "../socket-requests.ts";
 
 export default {
-    components: {
-        BrandLogo,
-    },
+    components: { AccessPanel, HiddenInput, GizmoAlert, GizmoButton, GizmoField, GizmoInput },
     data() {
         return {
+            checking: true,
+            checkFailed: false,
             processing: false,
             username: "",
             password: "",
             repeatPassword: "",
+            mismatch: false,
+            weakPassword: false,
+            error: "",
         };
     },
-    watch: {},
+    watch: {
+        password() {
+            this.weakPassword = false;
+            this.mismatch = false;
+        },
+        repeatPassword() {
+            this.mismatch = false;
+        },
+    },
     mounted() {
-        // TODO: Check if it is a database setup
-
-        this.$root.getSocket().emit("needSetup", (needSetup) => {
-            if (!needSetup) {
-                this.$router.push("/");
-            }
-        });
+        this.checkSetup();
     },
     methods: {
-        /**
-         * Submit form data for processing
-         * @returns {void}
-         */
+        checkSetup() {
+            this.checking = true;
+            this.$root.emitWithTimeout(REQUEST_TIMEOUT_MS, "needSetup", (needed) => {
+                if (needed === false) {
+                    this.$router.replace("/");
+                    return;
+                }
+                this.checkFailed = needed !== true;
+                this.checking = false;
+            });
+        },
         submit() {
-            this.processing = true;
-
+            if (this.processing || !this.$root.socket.connected) {
+                return;
+            }
+            this.error = "";
             if (this.password !== this.repeatPassword) {
-                this.$root.toastError("PasswordsDoNotMatch");
-                this.processing = false;
+                this.mismatch = true;
+                this.$el.querySelector("#repeat").focus();
                 return;
             }
 
-            this.$root.getSocket().emit("setup", this.username, this.password, (res) => {
-                this.processing = false;
-                this.$root.toastRes(res);
-
-                if (res.ok) {
-                    this.processing = true;
-
-                    this.$root.login(this.username, this.password, "", () => {
-                        this.processing = false;
-                        this.$router.push("/");
-                    });
+            this.processing = true;
+            this.$root.emitWithTimeout(REQUEST_TIMEOUT_MS, "setup", this.username, this.password, (res) => {
+                if (!res.ok) {
+                    this.processing = false;
+                    if (res.noReply) {
+                        // The server may have saved the account before the connection dropped.
+                        this.error = this.$t("accessNoReply");
+                        this.checkSetup();
+                    } else if (res.msg === "passwordTooWeak") {
+                        this.weakPassword = true;
+                        this.$nextTick(() => this.$el.querySelector("#floatingPassword").focus());
+                    } else {
+                        this.error = res.msgi18n ? this.$root.applyTranslation(res.msg) : res.msg;
+                    }
+                    return;
                 }
+                this.$root.toastRes(res);
+                this.$root.login(this.username, this.password, "", (login) => {
+                    if (!login.ok) {
+                        this.$root.toastError("accessLoginAgain");
+                    }
+                    this.$router.replace(login.ok ? "/" : "/dashboard");
+                });
             });
         },
     },
 };
 </script>
-
-<style lang="scss" scoped>
-.onboarding-shell {
-    display: flex;
-    align-items: flex-start;
-    justify-content: center;
-    min-height: 100vh;
-    padding: clamp(2rem, 8vh, 7rem) 1rem;
-    background: var(--color-bg);
-}
-
-.onboarding-card {
-    width: 100%;
-    max-width: 30rem;
-    padding: clamp(1.5rem, 4vw, 2.75rem);
-    background: var(--color-surface);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-lg);
-    text-align: center;
-}
-
-.onboarding-brand :deep(img) {
-    margin-inline: auto;
-    width: min(100%, 16rem);
-    height: auto;
-    border-radius: var(--radius-sm);
-}
-
-.onboarding-card-prompt {
-    margin: 2rem 0 1rem;
-    color: var(--color-text);
-    font-size: 1.0625rem;
-    font-weight: var(--weight-semibold);
-}
-</style>

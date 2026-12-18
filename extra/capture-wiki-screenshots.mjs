@@ -129,10 +129,10 @@ try {
     const page = await context.newPage();
 
     await page.goto(`${base}/dashboard`);
-    await page.getByPlaceholder("Username").waitFor({ timeout: 20_000 });
-    await page.getByPlaceholder("Username").fill("admin");
-    await page.getByPlaceholder("Password", { exact: true }).fill("admin123");
-    await page.getByPlaceholder("Repeat Password").fill("admin123");
+    await page.getByLabel("Username", { exact: true }).waitFor({ timeout: 20_000 });
+    await page.getByLabel("Username", { exact: true }).fill("admin");
+    await page.getByLabel("Password", { exact: true }).fill("admin123");
+    await page.getByLabel("Repeat Password", { exact: true }).fill("admin123");
     await page.getByRole("button", { name: "Create" }).click();
     await page.getByRole("link", { name: "Add New Monitor" }).first().waitFor({ timeout: 20_000 });
 

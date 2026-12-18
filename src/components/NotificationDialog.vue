@@ -113,8 +113,10 @@
     <Confirm
         ref="confirmDelete"
         btn-style="btn-danger"
-        :yes-text="$t('Yes')"
-        :no-text="$t('No')"
+        :title="$t('confirmDeleteNotification')"
+        :subject="$root.notificationList.find(item => item.id === id)?.name"
+        :yes-text="$t('Delete')"
+        :no-text="$t('Cancel')"
         @yes="deleteNotification"
     >
         {{ $t("deleteNotificationMsg") }}

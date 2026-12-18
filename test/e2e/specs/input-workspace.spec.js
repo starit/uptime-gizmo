@@ -33,6 +33,30 @@ test.describe("Text input", () => {
         await restoreSqliteSnapshot();
     });
 
+    test("sign-in keeps the account editable after a rejected submission", async ({ page }) => {
+        await page.setViewportSize({ width: 320, height: 568 });
+        await page.goto("./dashboard");
+        const user = page.getByLabel("Username", { exact: true });
+        const password = page.getByLabel("Password", { exact: true });
+        await user.fill("test-" + "W".repeat(100));
+        await password.fill("not-a-valid-login");
+        const toggle = page.getByRole("button", { name: "Reveal" });
+        await toggle.press("Enter");
+        await expect(password).toHaveAttribute("type", "text");
+        await expect(password).toHaveAttribute("spellcheck", "false");
+        const hide = page.getByRole("button", { name: "Hide value" });
+        await expect(hide).toBeFocused();
+        await hide.press("Space");
+        await expect(password).toHaveAttribute("type", "password");
+        await password.press("Enter");
+        await expect(password).toHaveAttribute("aria-invalid", "true");
+        await expect(user).toHaveAccessibleDescription("Incorrect username or password.");
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+        await user.clear();
+        await expect(page.locator("#login-error")).toBeHidden();
+        await login(page);
+    });
+
     test("shared controls wait for composition and preserve edits in the middle of text", async ({ page }) => {
         await page.goto("./settings/appearance");
         await login(page);

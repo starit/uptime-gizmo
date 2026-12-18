@@ -22,8 +22,8 @@ export async function screenshot(testInfo, page) {
  * @returns {Promise<void>}
  */
 export async function login(page) {
-    await page.getByPlaceholder("Username").fill("admin");
-    await page.getByPlaceholder("Password", { exact: true }).fill("admin123");
+    await page.getByLabel("Username", { exact: true }).fill("admin");
+    await page.getByLabel("Password", { exact: true }).fill("admin123");
     await page.getByLabel("Remember me").check();
     await page.getByRole("button", { name: "Log in" }).click();
     // Settings and phone layouts do not have a persistent monitor rail.

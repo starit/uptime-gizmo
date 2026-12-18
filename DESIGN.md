@@ -183,6 +183,12 @@ Density does not excuse inaccessible UI: keyboard focus, labels, contrast, error
 - Use the shared rem scale for page titles (20–24px at the default root size), panel headings (18px), names (15/22px), messages and controls (14/20px), help text (14/21px) and metadata (13/19px). Use 16px input text on phones. Let multi-line labels grow above their fields.
 - Align names, messages, form text and longer descriptions to the reading edge. Match the name columns in issues and events. Align numeric columns and their headers to the end. Center compact metric pairs, icon buttons and short greetings as a unit. Preserve the same reading order when rows stack.
 
+### Sign-in and first use
+
+- Keep the wordmark, language selector and a single task heading together. Use persistent field labels and keep password visibility controls beside their inputs. Describe errors at the affected fields.
+- Explain each database choice before selection. Show only the connection fields that apply and preserve the draft while checking setup progress.
+- Name the affected item and the action in confirmation dialogs. Focus the safe action first. At large text sizes, let the entire dialog scroll if its header and footer would crowd out the message.
+
 ### Private workspace
 
 - Use a sticky 4rem header with a surface background. Below 768px use a 3.5rem header and reserve space for the bottom navigation and safe area. Keep the same surface, border, interaction, and status tokens in both themes. Use the subtle surface behind panels in light mode and the page background in dark mode.

@@ -1,193 +1,107 @@
 <template>
-    <main v-if="show" class="onboarding-shell">
-        <form class="onboarding-card" @submit.prevent="submit">
-            <div class="onboarding-brand">
-                <BrandLogo />
-            </div>
-
-            <div v-if="info.runningSetup" class="tw-mt-5">
-                <div class="gizmo-native-alert gizmo-native-alert--success tw-mx-3 tw-px-4" role="alert">
-                    <div class="tw-flex tw-items-center">
-                        <strong>{{ $t("settingUpDatabaseMSG") }}</strong>
-                        <div class="tw-ms-3 tw-pt-1">
-                            <div class="gizmo-spinner-inline" role="status" aria-hidden="true"></div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <template v-if="!info.runningSetup">
-                <div class="gizmo-floating-field tw-mt-4">
-                    <select id="language" v-model="$root.language" class="gizmo-native-control gizmo-native-select">
-                        <option v-for="(lang, i) in $i18n.availableLocales" :key="`Lang${i}`" :value="lang">
-                            {{ $i18n.messages[lang].languageName }}
-                        </option>
-                    </select>
-                    <label for="language" class="gizmo-field-label">{{ $t("Language") }}</label>
-                </div>
-
-                <p class="onboarding-card-prompt">
-                    {{ $t("setupDatabaseChooseDatabase") }}
-                </p>
-
-                <div class="database-options" role="group" :aria-label="$t('Basic radio toggle button group')">
-                    <template v-if="info.isEnabledEmbeddedMariaDB">
-                        <input
-                            id="btnradio3"
-                            v-model="dbConfig.type"
-                            type="radio"
-                            class="gizmo-choice-input"
-                            autocomplete="off"
-                            value="embedded-mariadb"
-                        />
-
-                        <label class="gizmo-native-button gizmo-native-button--outline" for="btnradio3">Embedded MariaDB</label>
-                    </template>
-
-                    <input
-                        id="btnradio2"
-                        v-model="dbConfig.type"
-                        type="radio"
-                        class="gizmo-choice-input"
-                        autocomplete="off"
-                        value="mariadb"
-                    />
-                    <label class="gizmo-native-button gizmo-native-button--outline" for="btnradio2">MariaDB/MySQL</label>
-
-                    <input
-                        id="btnradio1"
-                        v-model="dbConfig.type"
-                        type="radio"
-                        class="gizmo-choice-input"
-                        autocomplete="off"
-                        value="sqlite"
-                    />
-                    <label class="gizmo-native-button gizmo-native-button--outline" for="btnradio1">SQLite</label>
-                </div>
-
-                <div v-if="dbConfig.type === 'embedded-mariadb'" class="gizmo-field-help tw-mt-3 tw-text-start">
-                    {{ $t("setupDatabaseEmbeddedMariaDB") }}
-                </div>
-
-                <div v-if="dbConfig.type === 'mariadb'" class="gizmo-field-help tw-mt-3 tw-text-start">
-                    {{ $t("setupDatabaseMariaDB") }}
-                </div>
-
-                <div v-if="dbConfig.type === 'sqlite'" class="gizmo-field-help tw-mt-3 tw-text-start">
-                    {{ $t("setupDatabaseSQLite") }}
-                </div>
-
-                <template v-if="dbConfig.type === 'mariadb'">
-                    <div v-if="!isProvidedMariaDBSocket" class="gizmo-floating-field tw-mt-3">
-                        <input
-                            id="db-hostname"
-                            v-model="dbConfig.hostname"
-                            type="text"
-                            class="gizmo-native-control"
-                            required
-                        />
-                        <label for="db-hostname">{{ $t("Hostname") }}</label>
-                    </div>
-
-                    <div v-if="!isProvidedMariaDBSocket" class="gizmo-floating-field tw-mt-3">
-                        <input id="db-port" v-model="dbConfig.port" type="text" class="gizmo-native-control" required />
-                        <label for="db-port">{{ $t("Port") }}</label>
-                    </div>
-
-                    <div v-if="isProvidedMariaDBSocket" class="tw-mt-1 tw-text-start">
-                        <i18n-t keypath="mariadbSocketPathDetectedHelptext" tag="div" class="gizmo-field-help">
-                            <code>UPTIME_GIZMO_DB_SOCKET</code>
-                        </i18n-t>
-                    </div>
-
-                    <hr v-if="isProvidedMariaDBSocket" class="tw-mt-3 tw-mb-2" />
-
-                    <div class="gizmo-floating-field tw-mt-3">
-                        <input
-                            id="db-username"
-                            v-model="dbConfig.username"
-                            type="text"
-                            class="gizmo-native-control"
-                            required
-                        />
-                        <label for="db-username">{{ $t("Username") }}</label>
-                    </div>
-
-                    <div class="gizmo-floating-field tw-mt-3">
-                        <input
-                            id="db-password"
-                            v-model="dbConfig.password"
-                            type="password"
-                            class="gizmo-native-control"
-                            required
-                        />
-                        <label for="db-password">{{ $t("Password") }}</label>
-                    </div>
-
-                    <div class="gizmo-floating-field tw-mt-3">
-                        <input id="db-name" v-model="dbConfig.dbName" type="text" class="gizmo-native-control" required />
-                        <label for="db-name">{{ $t("dbName") }}</label>
-                    </div>
-
-                    <div class="tw-mt-3 tw-text-start">
-                        <div class="gizmo-native-check gizmo-native-switch tw-ps-0" style="height: auto; display: block; padding: 0">
-                            <div class="tw-flex tw-items-center">
-                                <input
-                                    id="sslCheck"
-                                    v-model="dbConfig.ssl"
-                                    type="checkbox"
-                                    role="switch"
-                                    class="gizmo-native-check__input tw-ms-0 tw-me-2"
-                                    style="float: none"
-                                />
-                                <label class="gizmo-native-check__label tw-font-bold" for="sslCheck">
-                                    {{ $t("enableSSL") }}
-                                    <span class="tw-font-normal tw-text-content-muted" style="font-size: 0.9em">
-                                        ({{ $t("Optional") }})
-                                    </span>
-                                </label>
-                            </div>
-                            <div class="gizmo-field-help tw-mt-1">
-                                {{ $t("mariadbUseSSLHelptext") }}
-                            </div>
-                        </div>
-                    </div>
-
-                    <div v-if="dbConfig.ssl" class="gizmo-floating-field tw-mt-3">
-                        <textarea
-                            id="caInput"
-                            v-model="dbConfig.ca"
-                            class="gizmo-native-control"
-                            placeholder="-----BEGIN CERTIFICATE-----"
-                            style="height: 120px"
-                        ></textarea>
-                        <label for="caInput">{{ $t("mariadbCaCertificateLabel") }}</label>
-                        <div class="gizmo-field-help">{{ $t("mariadbCaCertificateHelptext") }}</div>
-                    </div>
-                </template>
-
-                <button class="gizmo-native-button gizmo-native-button--primary tw-mt-4 tw-w-full" type="submit" :disabled="disabledButton">
-                    {{ $t("Next") }}
-                </button>
+    <AccessPanel :title="$t('setupDatabaseChooseDatabase')" wide>
+        <GizmoAlert v-if="phase === 'failed'" tone="danger">
+            {{ $t("accessDatabaseUnavailable") }}
+            <template #actions>
+                <GizmoButton variant="secondary" @click="checkDatabase()">{{ $t("accessRetry") }}</GizmoButton>
             </template>
+        </GizmoAlert>
+        <div v-else-if="phase !== 'choose'" class="database-progress" role="status">
+            <span class="gizmo-spinner-inline" aria-hidden="true"></span>
+            {{ phase === "checking" ? $t("Loading...") : $t("settingUpDatabaseMSG") }}
+        </div>
+        <form v-else class="gizmo-form-stack" aria-labelledby="access-title" @submit.prevent="submit">
+            <div class="database-options" role="radiogroup" aria-labelledby="access-title">
+                <label v-for="option in options" :key="option.type" class="database-option">
+                    <input
+                        :id="option.id"
+                        v-model="dbConfig.type"
+                        type="radio"
+                        name="database"
+                        :value="option.type"
+                        :aria-labelledby="option.id + '-name'"
+                        :aria-describedby="option.id + '-help'"
+                        @change="error = ''"
+                    />
+                    <span>
+                        <strong :id="option.id + '-name'">{{ option.name }}</strong>
+                        <span :id="option.id + '-help'" class="gizmo-field-help">{{ $t(option.help) }}</span>
+                    </span>
+                </label>
+            </div>
+
+            <template v-if="dbConfig.type === 'mariadb'">
+                <div v-if="!info.isEnabledMariaDBSocket" class="gizmo-dialog-address-row">
+                    <GizmoField for-id="db-hostname" :label="$t('Hostname')">
+                        <GizmoInput id="db-hostname" v-model="dbConfig.hostname" autocapitalize="none" :spellcheck="false" required />
+                    </GizmoField>
+                    <GizmoField for-id="db-port" :label="$t('Port')">
+                        <GizmoInput id="db-port" v-model="dbConfig.port" inputmode="numeric" required />
+                    </GizmoField>
+                </div>
+                <i18n-t v-else keypath="mariadbSocketPathDetectedHelptext" tag="div" class="gizmo-field-help">
+                    <code>UPTIME_GIZMO_DB_SOCKET</code>
+                </i18n-t>
+                <GizmoField for-id="db-name" :label="$t('dbName')">
+                    <GizmoInput id="db-name" v-model="dbConfig.dbName" autocapitalize="none" :spellcheck="false" required />
+                </GizmoField>
+                <GizmoField for-id="db-username" :label="$t('Username')">
+                    <GizmoInput id="db-username" v-model="dbConfig.username" autocapitalize="none" :spellcheck="false" required />
+                </GizmoField>
+                <GizmoField for-id="db-password" :label="$t('Password')">
+                    <HiddenInput id="db-password" v-model="dbConfig.password" autocomplete="off" :maxlength="null" required />
+                </GizmoField>
+                <div>
+                    <GizmoSwitch id="sslCheck" v-model="dbConfig.ssl" aria-describedby="ssl-help">
+                        {{ $t("enableSSL") }}
+                    </GizmoSwitch>
+                    <p id="ssl-help" class="gizmo-field-help">{{ $t("mariadbUseSSLHelptext") }}</p>
+                </div>
+                <GizmoField
+                    v-if="dbConfig.ssl"
+                    v-slot="{ describedby }"
+                    for-id="caInput"
+                    :label="$t('mariadbCaCertificateLabel')"
+                    :help="$t('mariadbCaCertificateHelptext')"
+                >
+                    <textarea
+                        id="caInput"
+                        v-model="dbConfig.ca"
+                        class="gizmo-native-control"
+                        placeholder="-----BEGIN CERTIFICATE-----"
+                        autocapitalize="none"
+                        :spellcheck="false"
+                        :aria-describedby="describedby"
+                        rows="5"
+                    ></textarea>
+                </GizmoField>
+            </template>
+            <GizmoAlert v-if="error" tone="danger">{{ error }}</GizmoAlert>
+            <GizmoButton type="submit" :disabled="!dbConfig.type">{{ $t("Next") }}</GizmoButton>
         </form>
-    </main>
+    </AccessPanel>
 </template>
 
 <script>
 import axios from "axios";
-import { useToast } from "vue-toastification";
-import { sleep } from "../util.ts";
-import BrandLogo from "../components/BrandLogo.vue";
-const toast = useToast();
+import AccessPanel from "../components/AccessPanel.vue";
+import HiddenInput from "../components/HiddenInput.vue";
+import GizmoAlert from "../components/gizmo/GizmoAlert.vue";
+import GizmoButton from "../components/gizmo/GizmoButton.vue";
+import GizmoField from "../components/gizmo/GizmoField.vue";
+import GizmoInput from "../components/gizmo/GizmoInput.vue";
+import GizmoSwitch from "../components/gizmo/GizmoSwitch.vue";
+import { REQUEST_TIMEOUT_MS } from "../socket-requests.ts";
 
 export default {
-    components: {
-        BrandLogo,
-    },
+    components: { AccessPanel, HiddenInput, GizmoAlert, GizmoButton, GizmoField, GizmoInput, GizmoSwitch },
     data() {
         return {
-            show: false,
+            phase: "checking",
+            info: {},
+            error: "",
+            timer: null,
+            controller: new AbortController(),
             dbConfig: {
                 type: undefined,
                 port: 3306,
@@ -198,127 +112,142 @@ export default {
                 ssl: false,
                 ca: "",
             },
-            info: {
-                needSetup: false,
-                runningSetup: false,
-                isEnabledEmbeddedMariaDB: false,
-            },
         };
     },
     computed: {
-        disabledButton() {
-            return this.dbConfig.type === undefined || this.info.runningSetup;
+        options() {
+            const options = [
+                { type: "mariadb", id: "btnradio2", name: "MariaDB/MySQL", help: "setupDatabaseMariaDB" },
+                { type: "sqlite", id: "btnradio1", name: "SQLite", help: "setupDatabaseSQLite" },
+            ];
+            if (this.info.isEnabledEmbeddedMariaDB) {
+                options.unshift({ type: "embedded-mariadb", id: "btnradio3", name: "Embedded MariaDB", help: "setupDatabaseEmbeddedMariaDB" });
+            }
+            return options;
         },
-        isProvidedMariaDBSocket() {
-            return this.info.isEnabledMariaDBSocket;
+        requestOptions() {
+            return { signal: this.controller.signal, timeout: REQUEST_TIMEOUT_MS };
         },
     },
-    async mounted() {
-        let res = await axios.get("/setup-database-info");
-        this.info = res.data;
-
-        if (this.info && this.info.needSetup === false) {
-            location.href = "/setup";
-        } else {
-            this.show = true;
-        }
+    mounted() {
+        this.checkDatabase();
+    },
+    beforeUnmount() {
+        clearTimeout(this.timer);
+        this.controller.abort();
     },
     methods: {
-        async submit() {
-            this.info.runningSetup = true;
-
-            try {
-                await axios.post("/setup-database", {
-                    dbConfig: this.dbConfig,
-                });
-                await sleep(2000);
-                await this.goToMainServerWhenReady();
-            } catch (e) {
-                toast.error(e.response.data);
-            } finally {
-                this.info.runningSetup = false;
+        async checkDatabase(attempt = 0) {
+            if (!attempt) {
+                this.phase = "checking";
             }
-        },
-
-        async goToMainServerWhenReady() {
             try {
-                console.log("Trying...");
-                let res = await axios.get("/setup-database-info");
-                if (res.data && res.data.needSetup === false) {
-                    this.show = false;
+                const { data } = await axios.get("/setup-database-info", this.requestOptions);
+                if (data?.needSetup === false) {
                     location.href = "/setup";
-                } else {
-                    if (res.data) {
-                        this.info = res.data;
-                    }
-                    throw new Error("not ready");
+                    return;
                 }
-            } catch (e) {
-                console.log("Not ready yet");
-                await sleep(2000);
-                await this.goToMainServerWhenReady();
+                if (data?.needSetup !== true) {
+                    this.phase = "failed";
+                    return;
+                }
+                this.info = data;
+                if (!data.runningSetup) {
+                    this.phase = "choose";
+                    return;
+                }
+            } catch {
+                // The setup server closes before the main server starts listening.
+                if (!attempt || this.controller.signal.aborted) {
+                    this.phase = "failed";
+                    return;
+                }
             }
+            this.waitForServer(attempt);
         },
-
-        test() {
-            this.$root.toastError("not implemented");
+        waitForServer(attempt) {
+            if (attempt >= 30) {
+                this.phase = "failed";
+                return;
+            }
+            this.phase = "starting";
+            this.timer = setTimeout(() => this.checkDatabase(attempt + 1), 2000);
+        },
+        async submit() {
+            if (!this.dbConfig.type || this.phase !== "choose") {
+                return;
+            }
+            this.phase = "saving";
+            this.error = "";
+            try {
+                // Switching back to a local database must not submit external credentials.
+                const { type } = this.dbConfig;
+                const dbConfig = type === "mariadb" ? this.dbConfig : { type };
+                await axios.post("/setup-database", { dbConfig }, this.requestOptions);
+                this.waitForServer(0);
+            } catch (error) {
+                if (this.controller.signal.aborted) {
+                    return;
+                }
+                this.error = typeof error.response?.data === "string" ? error.response.data : this.$t("accessDatabaseUnavailable");
+                // Lost acknowledgements should only retry the status check, never the submission.
+                if (!error.response) {
+                    await this.checkDatabase();
+                } else {
+                    this.phase = "choose";
+                }
+            }
         },
     },
 };
 </script>
 
-<style lang="scss" scoped>
-.onboarding-shell {
-    display: flex;
-    align-items: flex-start;
-    justify-content: center;
-    min-height: 100vh;
-    padding: clamp(2rem, 8vh, 7rem) 1rem;
-    background: var(--color-bg);
-}
-
-.onboarding-card {
-    width: min(100%, 34rem);
-    padding: clamp(1.5rem, 4vw, 2.75rem);
-    background: var(--color-surface);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-lg);
-}
-
-.onboarding-brand {
-    display: flex;
-    justify-content: center;
-
-    :deep(img) {
-        width: min(100%, 16rem);
-        height: auto;
-        border-radius: var(--radius-sm);
-    }
-}
-
-.onboarding-card-prompt {
-    margin: 2rem 0 1rem;
-    color: var(--color-text);
-    font-size: 1.0625rem;
-    font-weight: var(--weight-semibold);
-}
-
+<style scoped lang="scss">
 .database-options {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
     gap: 0.625rem;
+}
 
-    label {
-        min-height: 4.25rem;
-        padding: 0.75rem;
-        border-radius: var(--radius-md) !important;
-        font-weight: var(--weight-semibold);
+.database-option {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+    gap: 0.75rem;
+    padding: 0.875rem;
+    font-size: var(--text-name);
+    line-height: var(--line-name);
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-md);
+    cursor: pointer;
+
+    &:has(:checked) {
+        background: var(--color-interactive-subtle);
+        border-color: var(--color-interactive);
+    }
+
+    &:has(:focus-visible) {
+        outline: 2px solid var(--color-focus-ring);
+        outline-offset: 2px;
+    }
+
+    input {
+        width: 1rem;
+        height: 1rem;
+        margin-block-start: 0.1875rem;
+        accent-color: var(--color-interactive);
+    }
+
+    .gizmo-field-help {
+        display: block;
+        margin-block-start: 0.125rem;
     }
 }
 
-@media (max-width: 480px) {
-    .onboarding-card {
-        padding: 1.25rem;
-    }
+.database-progress {
+    display: flex;
+    gap: 0.75rem;
+    align-items: center;
+    color: var(--color-text-muted);
+    font-size: var(--text-ui);
 }
 </style>

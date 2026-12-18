@@ -1,6 +1,6 @@
 <template>
     <div :class="classes" class="app-shell">
-        <div v-if="!$root.socket.connected && !$root.socket.firstConnect" class="lost-connection">
+        <div v-if="!$root.socket.connected && !$root.socket.firstConnect" class="lost-connection" role="alert">
             <div class="lost-connection__inner">
                 {{ $root.connectionErrorMsg }}
                 <div v-if="$root.showReverseProxyGuide">
@@ -12,7 +12,7 @@
             </div>
         </div>
 
-        <header class="app-header" :class="{ 'app-header-mobile': $root.isMobile }">
+        <header v-if="$root.loggedIn" class="app-header" :class="{ 'app-header-mobile': $root.isMobile }">
             <div class="app-identity">
                 <router-link
                     to="/dashboard"
@@ -24,7 +24,7 @@
                 <InstanceBadge v-if="instanceLabel" :label="instanceLabel" :tone="$root.info.instanceLabelTone" />
             </div>
 
-            <nav v-if="$root.loggedIn && !$root.isMobile" class="app-nav" :aria-label="$t('Dashboard')">
+            <nav v-if="!$root.isMobile" class="app-nav" :aria-label="$t('Dashboard')">
                 <router-link to="/dashboard" class="app-nav-link" :class="{ active: onDashboard }" :title="$t('Dashboard')">
                     <font-awesome-icon class="app-nav-icon" icon="tachometer-alt" />
                     <span>{{ $t("Dashboard") }}</span>
@@ -51,7 +51,7 @@
                 <span>{{ $t("New Update") }}</span>
             </a>
 
-            <ul v-if="$root.loggedIn" class="app-tools">
+            <ul class="app-tools">
                 <li class="app-nav-item">
                     <GizmoMenu align="end">
                         <template #trigger>
@@ -140,9 +140,12 @@
             </ul>
         </header>
 
-        <main class="app-main">
-            <router-view v-if="$root.loggedIn" />
-            <Login v-if="!$root.loggedIn && $root.allowLoginDialog" />
+        <main v-if="$root.loggedIn" class="app-main">
+            <router-view />
+        </main>
+        <Login v-else-if="$root.allowLoginDialog" />
+        <main v-else class="access-loading" role="status">
+            {{ $root.socket.firstConnect || $root.socket.connected ? $t("Loading...") : $t("Reconnecting...") }}
         </main>
 
         <!-- Mobile Only -->
@@ -483,15 +486,26 @@ export default {
     }
 }
 
+.access-loading {
+    display: grid;
+    min-height: 100dvh;
+    place-items: center;
+    color: var(--color-text-muted);
+}
+
 .lost-connection {
     padding: 0.75rem 1rem;
     background-color: var(--status-down-bg);
     border-bottom: 1px solid var(--status-down-border);
     color: var(--status-down-fg);
-    position: fixed;
+    overflow-wrap: anywhere;
+    max-height: 25dvh;
+    overflow-y: auto;
     width: 100%;
     z-index: 99999;
 }
+
+.app-workspace .lost-connection { position: fixed; }
 
 // Profile Pic Button with Dropdown
 .dropdown-profile-pic {

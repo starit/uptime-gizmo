@@ -13,13 +13,19 @@
             :required="required"
             :readonly="readonly"
             :disabled="disabled"
+            :aria-invalid="$attrs['aria-invalid']"
+            :aria-describedby="$attrs['aria-describedby']"
+            :data-cy="$attrs['data-cy']"
         />
 
-        <GizmoIconButton v-if="visibility == 'password'" :label="$t('Reveal')" :disabled="disabled" @click="showInput()">
-            <font-awesome-icon icon="eye" />
-        </GizmoIconButton>
-        <GizmoIconButton v-if="visibility == 'text'" :label="$t('Password')" :disabled="disabled" @click="hideInput()">
-            <font-awesome-icon icon="eye-slash" />
+        <GizmoIconButton
+            variant="secondary"
+            :label="visibility === 'password' ? $t('Reveal') : $t('hideValue')"
+            :aria-controls="id"
+            :disabled="disabled"
+            @click="visibility = visibility === 'password' ? 'text' : 'password'"
+        >
+            <font-awesome-icon :icon="visibility === 'password' ? 'eye' : 'eye-slash'" />
         </GizmoIconButton>
     </div>
 </template>
@@ -86,23 +92,6 @@ export default {
             set(value) {
                 this.$emit("update:modelValue", value);
             },
-        },
-    },
-    created() {},
-    methods: {
-        /**
-         * Show users input in plain text
-         * @returns {void}
-         */
-        showInput() {
-            this.visibility = "text";
-        },
-        /**
-         * Censor users input
-         * @returns {void}
-         */
-        hideInput() {
-            this.visibility = "password";
         },
     },
 };

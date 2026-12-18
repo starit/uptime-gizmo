@@ -1,143 +1,138 @@
 <template>
-    <div class="form-container">
-        <div class="form">
-            <!--
-                The one screen everybody sees, and until now the only one with
-                nothing on it but two fields. The mascot is decorative — the
-                heading is the greeting, so the image carries no meaning and is
-                hidden from screen readers.
-            -->
-            <div class="login-greeting">
-                <img
-                    class="login-greeting__mascot"
-                    src="/images/gizmo-mascot-engineer-cutout.webp"
-                    alt=""
-                    width="448"
-                    height="448"
-                    decoding="async"
-                >
-                <p class="login-greeting__slogan">{{ $t("uptimeIsMoney") }}</p>
-            </div>
-
-            <form aria-label="Login Form" class="tw-pt-3" @submit.prevent="submit">
-                <div v-if="!tokenRequired" class="gizmo-floating-field">
-                    <input
+    <AccessPanel :title="$t(tokenRequired ? 'Two Factor Authentication' : 'accessLoginTitle')" home-link>
+        <form aria-labelledby="access-title" class="gizmo-form-stack" @submit.prevent="submit">
+            <template v-if="!tokenRequired">
+                <GizmoField for-id="floatingInput" :label="$t('Username')">
+                    <GizmoInput
                         id="floatingInput"
+                        ref="usernameInput"
                         v-model="username"
                         type="text"
-                        class="gizmo-native-control"
-                        placeholder="Username"
                         autocomplete="username"
                         autocapitalize="none"
                         autocorrect="off"
                         :spellcheck="false"
                         required
+                        :disabled="processing"
+                        :aria-invalid="invalidCredentials || undefined"
+                        :aria-describedby="invalidCredentials ? 'login-error' : undefined"
                     />
-                    <label for="floatingInput">{{ $t("Username") }}</label>
-                </div>
-
-                <div v-if="!tokenRequired" class="gizmo-floating-field tw-mt-3">
-                    <input
+                </GizmoField>
+                <GizmoField for-id="floatingPassword" :label="$t('Password')">
+                    <HiddenInput
                         id="floatingPassword"
                         v-model="password"
-                        type="password"
-                        class="gizmo-native-control"
-                        placeholder="Password"
+                        :maxlength="null"
                         autocomplete="current-password"
                         required
+                        :disabled="processing"
+                        :aria-invalid="invalidCredentials || undefined"
+                        :aria-describedby="invalidCredentials ? 'login-error' : undefined"
                     />
-                    <label for="floatingPassword">{{ $t("Password") }}</label>
-                </div>
-
-                <div v-if="tokenRequired">
-                    <div class="gizmo-floating-field tw-mt-3">
-                        <input
-                            id="otp"
-                            ref="otpInput"
-                            v-model="token"
-                            type="text"
-                            maxlength="6"
-                            class="gizmo-native-control"
-                            placeholder="123456"
-                            autocomplete="one-time-code"
-                            inputmode="numeric"
-                            required
-                        />
-                        <label for="otp">{{ $t("Token") }}</label>
-                    </div>
-                </div>
-
-                <div class="gizmo-native-check tw-mb-3 tw-mt-3">
+                </GizmoField>
+            </template>
+            <template v-else>
+                <p class="otp-help">{{ $t("accessCodeHelp", { username }) }}</p>
+                <GizmoField for-id="otp" :label="$t('accessCode')">
                     <input
-                        id="remember"
-                        v-model="$root.remember"
-                        type="checkbox"
-                        value="remember-me"
-                        class="gizmo-native-check__input"
+                        id="otp"
+                        ref="otpInput"
+                        v-model="token"
+                        class="gizmo-native-control"
+                        type="text"
+                        dir="ltr"
+                        maxlength="6"
+                        pattern="[0-9]{6}"
+                        autocomplete="one-time-code"
+                        inputmode="numeric"
+                        required
+                        :disabled="processing"
+                        :aria-invalid="error === 'authInvalidToken' || undefined"
+                        :aria-describedby="error ? 'login-error' : undefined"
                     />
-
-                    <label class="gizmo-native-check__label" for="remember">
-                        {{ $t("Remember me") }}
-                    </label>
-                </div>
-                <button class="tw-w-full gizmo-native-button gizmo-native-button--primary" type="submit" :disabled="processing">
-                    {{ $t("Login") }}
-                </button>
-
-                <div v-if="res && !res.ok" class="gizmo-native-alert gizmo-native-alert--danger tw-mt-3" role="alert">
-                    {{ $t(res.msg) }}
-                </div>
-            </form>
-        </div>
-    </div>
+                </GizmoField>
+            </template>
+            <GizmoCheckbox id="remember" v-model="$root.remember" :disabled="processing">
+                {{ $t("Remember me") }}
+            </GizmoCheckbox>
+            <GizmoAlert v-if="error" id="login-error" tone="danger">{{ $root.applyTranslation(error) }}</GizmoAlert>
+            <GizmoButton type="submit" :loading="processing" :disabled="!$root.socket.connected">
+                {{ $t(tokenRequired ? "Verify Token" : "Login") }}
+            </GizmoButton>
+            <GizmoButton v-if="tokenRequired" variant="ghost" :disabled="processing" @click="back">
+                {{ $t("accessBack") }}
+            </GizmoButton>
+        </form>
+    </AccessPanel>
 </template>
 
 <script>
+import AccessPanel from "./AccessPanel.vue";
+import HiddenInput from "./HiddenInput.vue";
+import GizmoAlert from "./gizmo/GizmoAlert.vue";
+import GizmoButton from "./gizmo/GizmoButton.vue";
+import GizmoCheckbox from "./gizmo/GizmoCheckbox.vue";
+import GizmoField from "./gizmo/GizmoField.vue";
+import GizmoInput from "./gizmo/GizmoInput.vue";
+
 export default {
+    components: { AccessPanel, HiddenInput, GizmoAlert, GizmoButton, GizmoCheckbox, GizmoField, GizmoInput },
     data() {
         return {
             processing: false,
             username: "",
             password: "",
             token: "",
-            res: null,
+            error: "",
             tokenRequired: false,
         };
     },
-
-    watch: {
-        tokenRequired(newVal) {
-            if (newVal) {
-                this.$nextTick(() => {
-                    this.$refs.otpInput?.focus();
-                });
-            }
+    computed: {
+        invalidCredentials() {
+            return this.error === "authIncorrectCreds";
         },
     },
-
+    watch: {
+        username: "clearError",
+        password: "clearError",
+        token: "clearError",
+    },
     mounted() {
         document.title += " - Login";
     },
-
     unmounted() {
         document.title = document.title.replace(" - Login", "");
     },
-
     methods: {
-        /**
-         * Submit the user details and attempt to log in
-         * @returns {void}
-         */
+        clearError() {
+            this.error = "";
+        },
+        back() {
+            this.tokenRequired = false;
+            this.password = "";
+            this.token = "";
+            this.clearError();
+            this.$nextTick(() => this.$refs.usernameInput?.$el.focus());
+        },
         submit() {
+            if (this.processing || !this.$root.socket.connected) {
+                return;
+            }
+            this.clearError();
             this.processing = true;
-
             this.$root.login(this.username, this.password, this.token, (res) => {
                 this.processing = false;
-
                 if (res.tokenRequired) {
                     this.tokenRequired = true;
-                } else {
-                    this.res = res;
+                    this.$nextTick(() => this.$refs.otpInput?.focus());
+                } else if (!res.ok) {
+                    this.error = res.noReply ? "accessNoReply" : res.msg;
+                    if (this.tokenRequired) {
+                        this.$nextTick(() => {
+                            this.$refs.otpInput?.focus();
+                            this.$refs.otpInput?.select();
+                        });
+                    }
                 }
             });
         },
@@ -145,57 +140,16 @@ export default {
 };
 </script>
 
-<style lang="scss" scoped>
-.form-container {
-    display: flex;
-    align-items: center;
-    padding-top: 2.5rem;
-    padding-bottom: 2.5rem;
+<style scoped>
+.otp-help {
+    margin: 0;
+    color: var(--color-text-muted);
+    font-size: var(--text-ui);
+    line-height: var(--line-ui);
 }
 
-.form {
-    width: 100%;
-    max-width: 20.625rem;
-    padding: 0.9375rem;
-    margin: auto;
-}
-
-.login-greeting {
-    text-align: center;
-    margin-bottom: 0.5rem;
-}
-
-.login-greeting__mascot {
-    /*
-     * Preflight makes images display:block, so the form's text-align does not
-     * reach them and the mascot sat against the left edge while everything else
-     * was centred.
-     */
-    margin-inline: auto;
-    width: clamp(7rem, 30vw, 9.5rem);
-    height: auto;
-
-    /* The cutout carries its own studio shadow; a second one would read as two
-       light sources. */
-    filter: drop-shadow(0 10px 16px rgba(0, 0, 0, 0.16));
-}
-
-.login-greeting__slogan {
-    margin: 0.35rem 0 0;
-    color: var(--color-text);
-    font-size: 1.125rem;
-    font-weight: var(--weight-semibold);
-    text-wrap: balance;
-}
-
-/* On a short window the form matters more than the greeting. */
-@media (max-height: 700px) {
-    .login-greeting__mascot {
-        width: clamp(5rem, 18vw, 6.5rem);
-    }
-
-    .login-greeting__slogan {
-        font-size: 1rem;
-    }
+#otp {
+    letter-spacing: 0.3em;
+    font-variant-numeric: tabular-nums;
 }
 </style>

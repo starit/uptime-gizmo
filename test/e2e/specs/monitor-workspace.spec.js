@@ -130,7 +130,9 @@ test.describe("Monitor workspace", () => {
         const more = page.getByRole("button", { name: "More", exact: true });
         await more.press("Enter");
         await page.getByRole("menuitem", { name: "Delete" }).press("Enter");
-        await page.getByRole("dialog").getByRole("button", { name: "No" }).click();
+        const confirm = page.getByRole("dialog", { name: "Delete monitor" });
+        await expect(confirm).toContainText(checks[0].name);
+        await confirm.getByRole("button", { name: "Cancel" }).click();
         await expectReadable(page.locator(".detail-name"), checks[0].name);
         await more.click();
         await page.getByRole("menuitem", { name: "Clone" }).click();
@@ -178,7 +180,7 @@ test.describe("Monitor workspace", () => {
 
         await page.getByRole("button", { name: "Clear Data" }).click();
         await page.getByRole("menuitem", { name: "Events" }).click();
-        await page.getByRole("dialog").getByRole("button", { name: "Yes" }).click();
+        await page.getByRole("dialog", { name: "Clear events" }).getByRole("button", { name: "Clear", exact: true }).click();
         await expect(page.locator(".event-panel .event-hint")).toHaveText("No important events");
         await expect(summary).not.toContainText("Connection lost");
         await expect(page.getByTestId("monitor-status")).toHaveText("Down");

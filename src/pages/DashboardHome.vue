@@ -113,8 +113,9 @@
     <Confirm
         ref="confirmClearEvents"
         btn-style="btn-danger"
-        :yes-text="$t('Yes')"
-        :no-text="$t('No')"
+        :title="$t('Clear All Events')"
+        :yes-text="$t('Clear')"
+        :no-text="$t('Cancel')"
         @yes="clearAllEvents"
     >
         {{ $t("clearAllEventsMsg") }}

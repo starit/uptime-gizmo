@@ -20,10 +20,10 @@ test.describe("Dialog primitives", () => {
         const trigger = page.getByRole("button", { name: "Clear All Events" });
         await trigger.click();
 
-        const dialog = page.getByRole("dialog", { name: "Confirm" });
+        const dialog = page.getByRole("dialog", { name: "Clear All Events" });
         const closeButton = dialog.getByRole("button", { name: "Close" });
-        const cancelButton = dialog.getByRole("button", { name: "No", exact: true });
-        const confirmButton = dialog.getByRole("button", { name: "Yes", exact: true });
+        const cancelButton = dialog.getByRole("button", { name: "Cancel", exact: true });
+        const confirmButton = dialog.getByRole("button", { name: "Clear", exact: true });
 
         await expect(dialog).toBeVisible();
         await expect(dialog).toHaveAttribute("aria-labelledby", /reka-dialog-title/);
@@ -46,7 +46,11 @@ test.describe("Dialog primitives", () => {
         await expect(dialog).toBeHidden();
         await expect(trigger).toBeFocused();
 
+        await page.setViewportSize({ width: 320, height: 568 });
         await trigger.click();
+        await expect(confirmButton).toBeInViewport({ ratio: 1 });
+        await expect(cancelButton).toBeInViewport({ ratio: 1 });
+        expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
         await cancelButton.click();
         await expect(dialog).toBeHidden();
         await expect(trigger).toBeFocused();
