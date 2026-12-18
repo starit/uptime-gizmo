@@ -20,7 +20,7 @@ import a Kuma database. See the full matrix and procedure in
 
 ## Interface
 
-The interface was rebuilt on a token system (light and dark). These shots are a demo instance with three public HTTP checks.
+The dashboard examples show three HTTP checks with sample data in light and dark themes.
 
 **Login**
 
@@ -32,11 +32,23 @@ The interface was rebuilt on a token system (light and dark). These shots are a 
 
 **Dashboard, light**
 
-<img src="images/dashboard-light.png" alt="Dashboard in light theme: monitor list, quick stats, and recent events." width="760" />
+<img src="images/dashboard-light.png" alt="Dashboard with a searchable monitor sidebar, three checks up, and a recent Checkout API recovery." width="760" />
 
 **Dashboard, dark**
 
 <img src="images/dashboard-dark.png" alt="The same dashboard in dark theme." width="760" />
+
+**Find a monitor**
+
+Select a status count in **Monitor overview** to see the matching monitors.
+For a quick search on the dashboard, open the funnel beside **Search** in
+the sidebar. On tablets, first select **Monitors** above the overview.
+On phones, tap **List → Filters**.
+
+The **Status** and **Tags** menus scroll independently of the results.
+See [Filter from the dashboard](../articles/monitor-inventory.md#filter-from-the-dashboard)
+and [Filter on a phone](../articles/monitor-inventory.md#filter-on-a-phone)
+for examples with only two matching monitors.
 
 **Public status page**
 
