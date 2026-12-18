@@ -1,12 +1,12 @@
 ---
 name: uptime-gizmo-sync
-version: 1.4.0
+version: 1.4.1
 description: Create and update monitors on an Uptime Gizmo instance over its HTTP API, so that a service added during development starts being watched. Use when asked to add monitoring for a new endpoint or service, to change how something is checked, to pause or resume a monitor, or to tag monitors. Covers idempotent create via externalRef, update, pause, resume, tagging, and attaching notification channels; deleting is not supported here and is left to the user.
 ---
 
 # Adding monitoring for what you just built
 
-This is version **1.4.0**. A newer copy, if one exists, is at
+This is version **1.4.1**. A newer copy, if one exists, is at
 [skills/uptime-gizmo-sync/SKILL.md](https://github.com/starit/uptime-gizmo/blob/main/skills/uptime-gizmo-sync/SKILL.md).
 Replace this file with that one before creating monitors: a stale skill omits
 fields the API now accepts, or describes ones it no longer does. See
@@ -237,16 +237,44 @@ address, and must be HTTPS unless the host is localhost.
 These names are the writable properties on `MonitorInput` in
 `GET /api/v1/openapi.json`. A name missing here is not settable over the API.
 
-`name`, `type`, `active`, `description`, `externalRef`, `parent`, `url`,
-`hostname`, `port`, `interval`, `retryInterval`, `resendInterval`, `maxretries`,
-`timeout`, `method`,
-`maxredirects`, `ignoreTls`, `upsideDown`, `keyword`, `invertKeyword`,
-`acceptedStatuscodes`, `dnsResolveType`, `dnsResolveServer`,
-`web3NetworkId`, `web3FallbackNetworkIds`, `web3FallbackNetworkId`, `web3Address`, `web3TokenContract`, `web3TokenDecimals`,
-`web3MinBalance`, `web3MaxBlockAge`, `web3CallTo`, `web3CallData`,
-`web3ValueOffset`, `web3ValueType`, `web3ValueDecimals`, `web3ValueOperator`,
-`web3ValueThreshold`, `web3BlockTag`, `llmCredentialId`, `llmModel`, `llmPrompt`,
-`llmMaxTokens`, `llmMaxLatency`.
+Only send fields relevant to the monitor type. Omit credentials on updates
+unless the user explicitly requests a change.
+
+- Integrations and monitor-specific settings — `proxyId`, `dockerHostId`,
+  `dockerContainer`, `remoteBrowserId`, `screenshotDelay`, `pushToken`,
+  `manualStatus`, `systemServiceName`, `subtype`, `location`, `protocol`.
+- Request and authentication — `headers`, `body`, `httpBodyEncoding`, `authMethod`,
+  `basicAuthUser`, `basicAuthPass`, `bearerToken`, `authDomain`, `authWorkstation`,
+  `oauthClientId`, `oauthClientSecret`, `oauthTokenUrl`, `oauthScopes`,
+  `oauthAudience`, `oauthAuthMethod`, `tlsCa`, `tlsCert`, `tlsKey`.
+- Response and expiry — `cacheBust`, `expiryNotification`, `domainExpiryNotification`,
+  `retryOnlyOnStatusCodeFailure`, `saveResponse`, `saveErrorResponse`, `responseMaxLength`.
+- Network checks — `ipFamily`, `packetSize`, `pingNumeric`, `pingCount`,
+  `pingPerRequestTimeout`, `expectedTlsAlert`, `smtpSecurity`, `wsSubprotocol`,
+  `wsIgnoreSecWebsocketAcceptHeader`.
+- Matching — `jsonPath`, `jsonPathOperator`, `expectedValue`, `conditions`.
+- MQTT — `mqttTopic`, `mqttUsername`, `mqttPassword`, `mqttSuccessMessage`,
+  `mqttCheckType`, `mqttWebsocketPath`.
+- Database — `databaseConnectionString`, `databaseQuery`.
+- gRPC — `grpcUrl`, `grpcProtobuf`, `grpcServiceName`, `grpcMethod`, `grpcBody`, `grpcEnableTls`.
+- RADIUS and SNMP — `radiusUsername`, `radiusPassword`, `radiusSecret`,
+  `radiusCalledStationId`, `radiusCallingStationId`, `snmpVersion`, `snmpOid`, `snmpV3Username`.
+- RabbitMQ and Kafka — `rabbitmqNodes`, `rabbitmqUsername`, `rabbitmqPassword`,
+  `kafkaProducerTopic`, `kafkaProducerBrokers`, `kafkaProducerMessage`,
+  `kafkaProducerSaslOptions`, `kafkaProducerSsl`, `kafkaProducerAllowAutoTopicCreation`.
+- Game servers and NTP — `game`, `gamedigToken`, `gamedigGivenPortOnly`,
+  `ntpStratumThreshold`, `ntpTimeOffsetThreshold`, `ntpRootDispersionThreshold`.
+- General settings — `name`, `type`, `active`, `description`, `externalRef`, `parent`, `url`,
+  `hostname`, `port`, `interval`, `retryInterval`, `resendInterval`, `maxretries`,
+  `timeout`, `method`,
+  `maxredirects`, `ignoreTls`, `upsideDown`, `keyword`, `invertKeyword`,
+  `acceptedStatuscodes`, `dnsResolveType`, `dnsResolveServer`.
+- Web3 — `web3NetworkId`, `web3FallbackNetworkIds`, `web3FallbackNetworkId`, `web3Address`, `web3TokenContract`, `web3TokenDecimals`,
+  `web3MinBalance`, `web3MaxBlockAge`, `web3CallTo`, `web3CallData`,
+  `web3ValueOffset`, `web3ValueType`, `web3ValueDecimals`, `web3ValueOperator`,
+  `web3ValueThreshold`, `web3BlockTag`.
+- LLM — `llmCredentialId`, `llmModel`, `llmPrompt`,
+  `llmMaxTokens`, `llmMaxLatency`.
 
 Anything else in the body is **dropped silently** — the API takes an allow-list. If
 a setting you need is not here, it is not settable over the API yet; say so instead

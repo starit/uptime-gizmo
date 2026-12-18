@@ -12,8 +12,8 @@ it needs to say something concrete.
 
 | Skill | Version | What it does |
 | --- | --- | --- |
-| [uptime-gizmo-status](uptime-gizmo-status/SKILL.md) | 1.2.0 | Reads an instance: what is monitored, what is broken and for how long, what changed, which channels and windows exist. Never writes. |
-| [uptime-gizmo-sync](uptime-gizmo-sync/SKILL.md) | 1.4.0 | Creates and updates monitors idempotently, pauses and resumes them, manages tags, and attaches notification channels. Does not delete. |
+| [uptime-gizmo-status](uptime-gizmo-status/SKILL.md) | 1.2.1 | Reads an instance: what is monitored, what is broken and for how long, what changed, which channels and windows exist. Never writes. |
+| [uptime-gizmo-sync](uptime-gizmo-sync/SKILL.md) | 1.4.1 | Creates and updates monitors idempotently, pauses and resumes them, manages tags, and attaches notification channels. Does not delete. |
 
 ## Installing one
 

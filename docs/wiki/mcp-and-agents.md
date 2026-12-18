@@ -52,8 +52,8 @@ Two skills live in [`skills`](../../skills), each carrying a version in its fron
 
 | Skill | Version | Does |
 | --- | --- | --- |
-| [`uptime-gizmo-status`](https://github.com/starit/uptime-gizmo/blob/main/skills/uptime-gizmo-status/SKILL.md) | 1.2.0 | Read-only: what is down, overall status, and recent changes |
-| [`uptime-gizmo-sync`](https://github.com/starit/uptime-gizmo/blob/main/skills/uptime-gizmo-sync/SKILL.md) | 1.2.0 | Create and update monitors, tags and notification channels. No delete |
+| [`uptime-gizmo-status`](https://github.com/starit/uptime-gizmo/blob/main/skills/uptime-gizmo-status/SKILL.md) | 1.2.1 | Read-only: what is down, overall status, and recent changes |
+| [`uptime-gizmo-sync`](https://github.com/starit/uptime-gizmo/blob/main/skills/uptime-gizmo-sync/SKILL.md) | 1.4.1 | Create and update monitors, tags and notification channels. No delete |
 
 ```bash
 mkdir -p .claude/skills/uptime-gizmo-status
