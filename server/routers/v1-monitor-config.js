@@ -185,23 +185,24 @@ function checkObject(value, name) {
  * @param {object} bean monitor
  * @param {object} changes storage columns
  * @param {object} definitions API field table
+ * @param {boolean} full validate all stored references for previews
  * @returns {Promise<void>}
  */
-async function validateConfig(bean, changes, definitions) {
+async function validateConfig(bean, changes, definitions, full = false) {
     for (const [ column, table ] of [ [ "proxy_id", "proxy" ], [ "docker_host", "docker_host" ], [ "remote_browser", "remote_browser" ] ]) {
-        if (bean[column] != null && (column in changes || "type" in changes)) {
+        if (bean[column] != null && (full || column in changes || "type" in changes)) {
             const owned = await R.findOne(table, "id = ? AND user_id = ?", [ bean[column], bean.user_id ]);
             if (!owned) {
                 throw new Error("No such " + table);
             }
         }
     }
-    if (changes.llm_credential_id && !(await llmCredentialSummaries()).some((item) => item.id === changes.llm_credential_id && item.monitorUsable)) {
+    if ((full || "llm_credential_id" in changes) && bean.llm_credential_id && !(await llmCredentialSummaries()).some((item) => item.id === bean.llm_credential_id && item.monitorUsable)) {
         throw new Error("No usable AI credential with this ID");
     }
     // Existing UI monitors can use older defaults. A metadata-only PATCH
     // must not require re-entering their transport settings.
-    if (Object.keys(changes).every((key) => [ "name", "description", "active", "parent", "interval", "retry_interval", "maxretries", "resend_interval" ].includes(key))) {
+    if (!full && Object.keys(changes).every((key) => [ "name", "description", "active", "parent", "interval", "retry_interval", "maxretries", "resend_interval" ].includes(key))) {
         return;
     }
     if (changes.type && requirements[bean.type] && !bean.timeout) {
@@ -222,7 +223,7 @@ async function validateConfig(bean, changes, definitions) {
         "oauth2-cc": [ "oauthTokenUrl", "oauthClientId", "oauthClientSecret" ],
     };
     const credentials = auth[bean.auth_method] || [];
-    if (changes.type || changes.auth_method || credentials.some((name) => fields[name].column in changes)) {
+    if (full || changes.type || changes.auth_method || credentials.some((name) => fields[name].column in changes)) {
         required.push(...credentials);
     }
     if (bean.auth_method === "oauth2-cc" && !bean.oauth_auth_method) {

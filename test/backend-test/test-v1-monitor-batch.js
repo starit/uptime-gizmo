@@ -76,6 +76,12 @@ describe("/api/v1 monitor pause and resume, single and batch", () => {
         await insertMonitor(OTHER_ACCOUNT_ID, 2);
 
         v1Router.useLifecycle({
+            restartMonitor: async (userID, monitorID) => {
+                calls.push([ "restart", Number(userID), Number(monitorID) ]);
+                if (Number(monitorID) === FAILING_ID) {
+                    throw new Error("private failure");
+                }
+            },
             startMonitor: async (userID, monitorID) => {
                 calls.push([ "start", Number(userID), Number(monitorID) ]);
                 if (Number(monitorID) === FAILING_ID) {
@@ -100,6 +106,15 @@ describe("/api/v1 monitor pause and resume, single and batch", () => {
 
         const app = express();
         app.use(express.json());
+        app.head("/closed", (req, res) => res.destroy());
+        app.head("/probe", (req, res) => {
+            calls.push([ "probe", req.headers.authorization, req.headers["x-private"] ]);
+            res.redirect("/redirected");
+        });
+        app.head("/redirected", (req, res) => {
+            calls.push([ "redirected" ]);
+            res.sendStatus(204);
+        });
         app.use(v1Router);
         await new Promise((resolve) => {
             server = app.listen(0, resolve);
@@ -176,6 +191,106 @@ describe("/api/v1 monitor pause and resume, single and batch", () => {
         });
         return { status: response.status, headers: response.headers, body: await response.json() };
     }
+
+    it("validates create and patch drafts without persisting or contacting targets", async () => {
+        const path = "/api/v1/monitors";
+        const draft = { name: "Draft", type: "http", url: base + "/probe", headers: '{"X-Private":"private-value"}' };
+        const beforeCount = await R.count("monitor");
+        const validation = await call("POST", path + "/validate", draft);
+        assert.strictEqual(validation.status, 200, JSON.stringify(validation.body));
+        assert.strictEqual(validation.body.data.valid, true);
+        assert.strictEqual(validation.body.data.monitor.interval, 60);
+        assert.strictEqual(validation.body.data.monitor.active, true);
+        assert.strictEqual(validation.body.data.monitor.method, "GET");
+        assert.doesNotMatch(JSON.stringify(validation.body), /private-value/);
+        assert.strictEqual(await R.count("monitor"), beforeCount);
+        const preview = await call("POST", path + "/58/validate", { interval: 240 });
+        assert.strictEqual(preview.body.data.monitor.interval, 240);
+        assert.strictEqual((await R.load("monitor", 58)).interval, 60);
+        for (const patch of [ { url: "file:///invalid" }, { interval: "5s" }, { retryInterval: 0 }, { missingField: true },
+            { type: "dns" }, { timeout: -1 }, { maxretries: -2 }, { parent: 1 }, { acceptedStatuscodes: [ "500-200" ] },
+            { type: "mqtt" }, { proxyId: 999 }, { authMethod: "bearer" }, { headers: "{private-value" } ]) {
+            const result = await call("POST", path + "/validate", { ...draft, ...patch });
+            assert.strictEqual(result.status, 400, JSON.stringify(patch));
+            assert.doesNotMatch(JSON.stringify(result.body), /private-value/);
+        }
+        assert.strictEqual((await call("POST", path, { name: "Missing target", type: "http" })).status, 400);
+        assert.strictEqual((await call("PATCH", path + "/58", { url: "" })).status, 400);
+        const dns = await call("POST", path + "/validate", { name: "DNS", type: "dns", hostname: "test.invalid", dnsResolveServer: "127.0.0.1" });
+        assert.strictEqual(dns.body.data.monitor.port, 53);
+        assert.strictEqual(dns.body.data.monitor.dnsResolveType, "A");
+        assert.strictEqual((await call("POST", path + "/100/validate", {})).status, 404);
+        assert.deepStrictEqual(calls, []);
+    });
+
+    it("probes only the transport with no redirects, credentials, saves or check side effects", async () => {
+        const path = "/api/v1/monitors";
+        const http = await call("POST", path + "/58/test", {
+            url: base + "/probe", method: "POST", headers: '{"X-Private":"private-value"}',
+            authMethod: "bearer", bearerToken: "private-value",
+        });
+        assert.strictEqual(http.status, 200, JSON.stringify(http.body));
+        assert.strictEqual(http.body.data.connected, true);
+        assert.strictEqual(http.body.data.status, 302);
+        assert.doesNotMatch(JSON.stringify(http.body), /private-value/);
+        assert.strictEqual((await R.load("monitor", 58)).url, "https://example.com");
+        const tcp = await call("POST", path + "/test", {
+            name: "TCP", type: "port", hostname: "127.0.0.1", port: server.address().port,
+        });
+        assert.strictEqual(tcp.body.data.connected, true);
+        const closed = await call("POST", path + "/58/test", { url: base + "/closed?private-value" });
+        assert.strictEqual(closed.status, 200);
+        assert.strictEqual(closed.body.data.connected, false);
+        assert.strictEqual(closed.body.data.reason, "connection_failed");
+        assert.doesNotMatch(JSON.stringify(closed.body), /private-value/);
+        assert.strictEqual((await call("POST", path + "/test", { name: "manual", type: "manual" })).status, 422);
+        assert.strictEqual((await call("POST", path + "/100/test", {})).status, 404);
+        assert.deepStrictEqual(calls, [ [ "probe", undefined, undefined ] ]);
+    });
+
+    it("guards all configuration operations with write permissions", async () => {
+        for (const suffix of [ "batch", "validate", "test", "1/validate", "1/test" ]) {
+            const result = await call("POST", "/api/v1/monitors/" + suffix, {}, credential(3, READER));
+            assert.strictEqual(result.status, 403);
+        }
+        assert.deepStrictEqual(calls, []);
+    });
+
+    it("preflights a complete batch and keeps paused monitors paused on batch and single writes", async () => {
+        const path = "/api/v1/monitors/batch";
+        const ids = [ 58, 59 ];
+        await setActive([ 59 ], false);
+        const input = { ids, patch: { interval: 120, maxretries: 2 } };
+        for (const patch of [ {}, { interval: "50" }, { interval: 0 }, { type: "manual" }, { parent: 59 }, { active: true }, { interval: 40, typo: 1 } ]) {
+            assert.strictEqual((await call("POST", path, { ids, patch })).status, 400);
+        }
+        assert.strictEqual((await call("POST", path, { ...input, ids: [ 58, 100 ] })).status, 404);
+        const preview = await call("POST", path, { ...input, dryRun: true });
+        assert.strictEqual(preview.body.data.summary.changed, 2);
+        assert.strictEqual(preview.body.data.results[0].monitor.interval, 120);
+        assert.strictEqual((await R.load("monitor", 58)).interval, 60);
+        assert.deepStrictEqual(calls, []);
+        const saved = await call("POST", path, input);
+        assert.strictEqual(saved.body.data.summary.changed, 2);
+        assert.strictEqual((await R.load("monitor", 59)).interval, 120);
+        assert.strictEqual((await call("POST", path, input)).body.data.summary.unchanged, 2);
+        assert.deepStrictEqual(calls, [ [ "restart", 1, 58 ], [ "notify-list", 1 ] ]);
+        calls = [];
+        assert.strictEqual((await call("PATCH", "/api/v1/monitors/59", { interval: 90 })).status, 200);
+        assert.deepStrictEqual(calls, [ [ "notify-monitor", 1, 59 ] ]);
+        assert.deepStrictEqual(await activeFlags(ids), [ true, false ]);
+    });
+
+    it("reports restart failure after a save and continues in input order", async () => {
+        const { body } = await call("POST", "/api/v1/monitors/batch", {
+            ids: [ FAILING_ID, 57 ], patch: { interval: 99 },
+        });
+        assert.deepStrictEqual(body.data.summary, { failed: 1, unchanged: 0, changed: 1 });
+        assert.strictEqual(body.data.results[0].error.code, "restart_failed");
+        assert.strictEqual((await R.load("monitor", FAILING_ID)).interval, 99);
+        assert.strictEqual(body.data.results[1].id, 57);
+        assert.doesNotMatch(JSON.stringify(body), /private failure/);
+    });
 
     it("pauses every monitor named, reporting each in the order sent", async () => {
         await setActive([ 1, 2, 3 ], true);

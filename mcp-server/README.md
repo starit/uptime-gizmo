@@ -80,7 +80,10 @@ Offered only when the key may write:
 | Tool | Side effects |
 | --- | --- |
 | `create_monitor` | Begins checking a target; its first result may notify |
-| `update_monitor` | Restarts the monitor; may change whether it alerts |
+| `update_monitor` | Changes settings and restarts an active monitor |
+| `validate_monitor` | Checks a new monitor or a proposed patch without saving or contacting the target |
+| `test_monitor_connection` | Contacts a target once using HEAD, TCP or Web3 chain ID verification. Inspect `connected` in the result. |
+| `update_monitors` | Applies shared settings to 1–50 IDs. Set `dryRun: true` to preview. Check each result for failures. |
 | `pause_monitors` | Stops checking 1–50 monitors; an outage while paused goes unreported |
 | `resume_monitors` | Checks 1–50 monitors again at once; one that is down starts alerting |
 | `create_maintenance` | Silences its monitors while active; a `manual` window does so at once |
@@ -89,11 +92,17 @@ Offered only when the key may write:
 | `resume_maintenance` | Silences its monitors again whenever the window applies |
 | `delete_maintenance` | Its monitors alert normally again; the schedule is lost |
 
-`create_monitor` accepts the same types as `POST /api/v1/monitors`. The list is
-the `enum` on `MonitorInput.type` in `/api/v1/openapi.json`; repeating it here
-would drift. Each web3 type is an EVM JSON-RPC check and needs a `web3NetworkId` from `list_web3_networks`;
-the chain and its RPC endpoint are configured by a human in settings, because
-the endpoint URL usually carries an API key. Solana and other non-EVM chains are not offered.
+With a writable key, the server discovers monitor fields and types from
+`/api/v1/openapi.json` at startup. This includes all 37 types on a current
+instance. If discovery is unavailable it falls back to the original ten types
+and omits the new operations. Restart after upgrading an instance.
+
+For validation and connection tests, supply a new configuration or an `id`
+with optional changes. Use `list_proxies`, `list_docker_hosts`,
+`list_remote_browsers` and `list_web3_networks` to obtain IDs.
+Keep secrets out of prompts and logs. Prefer references to saved integrations.
+See the [REST guide](../docs/wiki/rest-api.md#validate-and-test-before-saving)
+for the supported connection tests and their limits.
 
 `web3-contract` reads one value out of a contract and compares it against a
 threshold. **The calldata is sent verbatim** — nothing here encodes it from an

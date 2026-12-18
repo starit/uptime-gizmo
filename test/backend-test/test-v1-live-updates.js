@@ -142,6 +142,12 @@ describe("/api/v1 writes notify open browsers", () => {
             assert.strictEqual(result.body.data[key], id);
             assert.strictEqual((await call("DELETE", item)).status, 409);
             const monitorPath = "/api/v1/monitors/" + result.body.data.id;
+            if (resource === "web3-networks") {
+                const test = await call("POST", monitorPath + "/test", {});
+                assert.strictEqual(test.body.data.connected, true);
+                assert.strictEqual(test.body.data.method, "eth_chainId");
+                assert.doesNotMatch(JSON.stringify(test.body), /private-value/);
+            }
             assert.strictEqual((await call("PATCH", monitorPath, { [key]: id + 1000 })).status, 400);
             assert.strictEqual((await call("DELETE", monitorPath)).status, 200);
             assert.strictEqual((await call("DELETE", item)).status, 200);

@@ -77,7 +77,7 @@ Everything in this section works today. Planned work is in the
   Code). Current copies:
   [`uptime-gizmo-status` 1.2.0](https://github.com/starit/uptime-gizmo/blob/main/skills/uptime-gizmo-status/SKILL.md)
   (reads an instance) and
-  [`uptime-gizmo-sync` 1.3.0](https://github.com/starit/uptime-gizmo/blob/main/skills/uptime-gizmo-sync/SKILL.md)
+  [`uptime-gizmo-sync` 1.4.0](https://github.com/starit/uptime-gizmo/blob/main/skills/uptime-gizmo-sync/SKILL.md)
   (creates and updates monitors). Re-fetch from those URLs to update a copy.
   Neither needs a checkout of this repository.
 

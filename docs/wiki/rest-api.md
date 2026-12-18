@@ -82,7 +82,7 @@ Guessing a key and using a valid one consume separate in-memory limits:
 | Limit | Counted against | Spent when | Default |
 | --- | --- | --- | --- |
 | Failed authentication | Source address | A key is rejected | 20 per minute |
-| Authenticated throughput | API key | Any authenticated request; each id in a batch pause or resume | 60 per minute |
+| Authenticated throughput | API key | Any authenticated request; each id in a batch configuration preview, update, pause or resume | 60 per minute |
 
 A valid key does not spend the failed-authentication bucket. One valid key also
 cannot spend another key's throughput. Both limits are per server process.
@@ -221,7 +221,12 @@ Writable monitor routes are:
 | Method and path | Behaviour |
 | --- | --- |
 | `POST /api/v1/monitors` | Create and, when active, begin checking |
-| `PATCH /api/v1/monitors/{id}` | Partial update and restart |
+| `PATCH /api/v1/monitors/{id}` | Partial update. Paused monitors stay paused unless explicitly enabled. |
+| `POST /api/v1/monitors/validate` | Validate a new monitor without saving |
+| `POST /api/v1/monitors/{id}/validate` | Validate a saved monitor with optional changes |
+| `POST /api/v1/monitors/test` | Test connectivity for a new configuration |
+| `POST /api/v1/monitors/{id}/test` | Test connectivity for a saved monitor with optional changes |
+| `POST /api/v1/monitors/batch` | Preview or apply shared settings to 1–50 monitors |
 | `POST /api/v1/monitors/{id}/pause` | Idempotently stop checking |
 | `POST /api/v1/monitors/{id}/resume` | Idempotently resume checking |
 | `POST /api/v1/monitors/pause` | Idempotently stop checking up to 50 monitors |
@@ -287,7 +292,10 @@ curl -sS -u "api:$UPTIME_GIZMO_API_KEY" \
 ```
 
 `name` and `type` are required on create. Defaults supply 60-second check and
-retry intervals when omitted. The complete writable field list, type-specific
+retry intervals when omitted. DNS monitors require a hostname and
+`dnsResolveServer`. The record type defaults to A and the port to 53.
+A new HTTP monitor needs a valid HTTP or HTTPS URL. A keyword monitor
+also needs a keyword. The complete writable field list, type-specific
 enums, and request schema are in `MonitorInput`; use that schema instead of
 copying a field list into a client.
 
@@ -316,6 +324,52 @@ and `-`.
 
 This makes a retry safe, but it does not reconcile fields automatically. If a
 replayed monitor needs to match a changed desired state, follow with `PATCH`.
+
+### Validate and test before saving
+
+All five preview, test and batch operations require a writable key. For a new
+monitor, send a create body. For an existing monitor, send a partial update
+or `{}` to use the stored settings. Validation checks the merged configuration,
+including target fields and integration references. These operations reject
+unknown fields. A successful validation returns `data.valid` and a redacted
+preview. It does not check target availability or reserve an `externalRef`.
+
+```bash
+curl -sS -u "api:$UPTIME_GIZMO_API_KEY" -H 'Content-Type: application/json' \
+  -d '{"name":"Checkout","type":"http","url":"https://checkout.example.com/health"}' \
+  "$UPTIME_GIZMO_URL/api/v1/monitors/validate"
+```
+
+Connection tests contact the target with a five-second deadline. They do not
+save a monitor, record heartbeats or send alerts. Check `data.connected` even
+when the API returns HTTP 200. A failed connection includes a short `reason`.
+
+| Types | What the test verifies |
+| --- | --- |
+| `http`, `keyword`, `json-query` | HEAD through the configured proxy if present. Any HTTP response counts as reachable. Inspect `data.status`. No redirects, application authentication, custom headers, body or content assertions. |
+| `port`, `smtp`, `mqtt` | TCP handshake only. No TLS negotiation, login, mail or message exchange. |
+| `web3-balance`, `web3-rpc`, `web3-contract` | The primary endpoint answers `eth_chainId` with the expected chain. No contract call or failover. |
+| Other types | HTTP 422 with `unsupported_test`. Use validation to check the configuration. |
+
+### Shared settings
+
+```bash
+curl -sS -u "api:$UPTIME_GIZMO_API_KEY" -H 'Content-Type: application/json' \
+  -d '{"ids":[12,15],"patch":{"interval":120,"maxretries":2},"dryRun":true}' \
+  "$UPTIME_GIZMO_URL/api/v1/monitors/batch"
+```
+
+Review `data.results` in request order. Repeat with `dryRun: false` to apply
+the changes. Omitting `dryRun` also applies them. The live `MonitorBatchPatch`
+schema lists allowed settings, including schedules, retries, group, proxy,
+HTTP status ranges and response capture. Use individual updates for secrets,
+targets and type changes, and pause/resume for execution state.
+
+Every ID must be distinct and owned. An ownership, allowance or validation
+failure leaves the entire batch untouched. After validation, each monitor is
+saved independently. Only changed active monitors restart. Check
+`data.summary.failed` and per-item errors. A `restart_failed` item has already
+been saved, while a `save_failed` item has not. Earlier successes remain in place.
 
 ### Groups, pause, and delete
 
@@ -516,7 +570,7 @@ Run with `--help` for all options.
 - Importing or exporting configuration; use the administrator UI described
   above.
 - Sending a notification-channel test.
-- Bulk writes and destructive history cleanup.
+- Bulk creation, bulk deletion and destructive history cleanup.
 
 Those operations remain in the UI. See the [Roadmap](../../ROADMAP.md) for
 planned work; a plan is not an implemented endpoint.

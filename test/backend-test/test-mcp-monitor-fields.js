@@ -86,7 +86,7 @@ describe("MCP monitor fields agree with the REST allow-list", () => {
         );
     });
 
-    it("retains every MCP create_monitor type and accepts them in REST", () => {
+    it("keeps the offline MCP fallback compatible with the original REST types", () => {
         const start = source.indexOf("const CREATE_MONITOR_TYPES = [");
         assert.notStrictEqual(start, -1, "CREATE_MONITOR_TYPES is no longer in the MCP server");
         const body = source.slice(start).split("];")[0];

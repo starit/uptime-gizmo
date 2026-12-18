@@ -17,6 +17,7 @@ const { assertWeb3NetworkSelection } = require("../monitor-types/web3-network");
 const { getFallbackIDs, normalizeFallbackIDs, setFallbackIDs } = require("../modules/web3-fallback");
 
 const monitorConfig = require("./v1-monitor-config");
+const { checkDraft, testConnection } = require("./v1-monitor-check");
 const integrations = require("./v1-integrations");
 const { Proxy } = require("../proxy");
 const router = express.Router();
@@ -167,7 +168,7 @@ const MONITOR_FIELDS = {
     // Which group this monitor sits under. Validated separately: the allow-list
     // coerces a value but cannot check that the group exists, belongs to the
     // caller, and is not a descendant of the monitor being moved.
-    parent: { column: "parent", type: "int", writable: true },
+    parent: { column: "parent", type: "int", writable: true, nullable: true },
     url: { column: "url", type: "string", writable: true },
     hostname: { column: "hostname", type: "string", writable: true },
     port: { column: "port", type: "int", writable: true },
@@ -264,6 +265,7 @@ function validFieldValue(field, value) {
     }
     switch (field.type) {
         case "int": return Number.isSafeInteger(value);
+        case "number": return Number.isFinite(value);
         case "bool": return typeof value === "boolean";
         case "jsonArray":
             if (!Array.isArray(value)) {
@@ -279,6 +281,12 @@ function validFieldValue(field, value) {
 
 // The database defaults retry_interval to zero, below the engine minimum.
 const CREATE_DEFAULTS = {
+    active: true,
+    method: "GET",
+    accepted_statuscodes_json: '["200-299"]',
+    maxredirects: 10,
+    maxretries: 0,
+    resend_interval: 0,
     interval: 60,
     retry_interval: 60,
 };
@@ -2238,8 +2246,8 @@ async function assertParentAllowed(parent, userID, monitorID) {
     }
 
     const group = await R.findOne("monitor", " id = ? AND user_id = ? ", [ parent, userID ]);
-    if (!group) {
-        throw new Error("parent must be a monitor you own");
+    if (!group || group.type !== "group") {
+        throw new Error("parent must be a group you own");
     }
 
     if (monitorID != null) {
@@ -2266,6 +2274,130 @@ function badRequest(res, e) {
     });
 }
 
+/**
+ * Merge a create or patch into a detached RedBean model. No storage or
+ * lifecycle calls are made until the caller commits the validated model.
+ * @param {object} bean new or loaded monitor
+ * @param {object} columns parsed fields
+ * @param {boolean} full check all references even on an unchanged draft
+ * @returns {Promise<void>}
+ */
+async function prepareMonitor(bean, columns, full = false) {
+    const creating = !bean.id;
+    if (!creating) {
+        monitorConfig.checkDestination(bean, columns);
+    }
+    for (const [ column, value ] of Object.entries(columns)) {
+        bean[column] = value;
+    }
+    if (bean.type === "dns" && (creating || full || "type" in columns)) {
+        bean.port ??= 53;
+        bean.dns_resolve_type ??= "A";
+    }
+    await monitorConfig.validateConfig(bean, columns, MONITOR_FIELDS, full);
+    if (full || creating || "parent" in columns) {
+        await assertParentAllowed(bean.parent, bean.user_id, bean.id || null);
+    }
+    if (full || creating || "web3_network_id" in columns || "web3_fallback_network_id" in columns || "web3_fallback_network_ids" in columns) {
+        await assertWeb3NetworkSelection(bean.web3_network_id, getFallbackIDs(bean), bean.user_id);
+    }
+    bean.validate();
+    if (full || creating || [ "type", "url", "port", "hostname", "web3_network_id", "llm_credential_id" ].some((key) => key in columns)) {
+        checkDraft(bean);
+    }
+}
+
+/**
+ * @param {number} userID estate owner
+ * @returns {object} draft with the same defaults as a new monitor
+ */
+function newMonitor(userID) {
+    const bean = R.dispense("monitor");
+    for (const [ column, value ] of Object.entries(CREATE_DEFAULTS)) {
+        bean[column] = value;
+    }
+    bean.user_id = userID;
+    return bean;
+}
+
+/**
+ * Restarting a paused monitor would implicitly enable it.
+ * @param {object} bean stored monitor
+ * @param {boolean} wasActive previous state
+ * @returns {Promise<void>}
+ */
+async function refreshMonitor(bean, wasActive) {
+    if (bean.active) {
+        await lifecycle.restartMonitor(bean.user_id, bean.id);
+    } else if (wasActive) {
+        await lifecycle.pauseMonitor(bean.user_id, bean.id);
+    }
+}
+
+/**
+ * Strict input for new operations. Reject typos before they can produce
+ * misleading successful previews. Existing create and PATCH keep coercion.
+ * @param {object} body request configuration
+ * @param {boolean} partial whether a saved monitor supplies defaults
+ * @param {object} fields permitted fields
+ * @returns {object} parsed columns
+ * @throws {Error} for unknown fields or invalid values
+ */
+function draftColumns(body, partial, fields = MONITOR_FIELDS) {
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+        throw new Error("Expected a configuration object");
+    }
+    for (const [ name, value ] of Object.entries(body)) {
+        const field = fields[name];
+        if (!Object.hasOwn(fields, name) || !field.writable || (partial && field.createOnly)) {
+            throw new Error("Unknown or read-only configuration field");
+        }
+        if (name !== "web3FallbackNetworkIds" && !validFieldValue(field, value)) {
+            throw new Error("Invalid " + name);
+        }
+    }
+    if (partial && fields === MONITOR_FIELDS && !Object.keys(body).length) {
+        return {};
+    }
+    return monitorFromAPI(body, partial);
+}
+
+/**
+ * @param {boolean} connect make a bounded connection after validation
+ * @returns {Function} express handler for new or existing drafts
+ */
+function inspectMonitor(connect) {
+    return async (req, res) => {
+        const existing = req.params.id !== undefined;
+        const bean = existing ? await ownedMonitor(req, res) : newMonitor(req.principal?.estateID ?? null);
+        if (!bean) {
+            return;
+        }
+        try {
+            const columns = draftColumns(req.body, existing);
+            await prepareMonitor(bean, columns, true);
+        } catch (error) {
+            badRequest(res, error);
+            return;
+        }
+        if (!connect) {
+            res.json({ ok: true, data: { valid: true, monitor: monitorToAPI(bean) } });
+            return;
+        }
+        const result = await testConnection(bean);
+        if (!result) {
+            res.status(422).json({ ok: false, error: { code: "unsupported_test", message: "No transport probe for this monitor type" } });
+            return;
+        }
+        res.json({ ok: true, data: result });
+    };
+}
+
+router.post("/api/v1/monitors/validate", apiAuth, requireWrite, route(inspectMonitor(false)));
+router.post("/api/v1/monitors/:id/validate", apiAuth, requireWrite, route(inspectMonitor(false)));
+router.post("/api/v1/monitors/test", apiAuth, requireWrite, route(inspectMonitor(true)));
+router.post("/api/v1/monitors/:id/test", apiAuth, requireWrite, route(inspectMonitor(true)));
+
 router.post(
     "/api/v1/monitors",
     apiAuth,
@@ -2291,34 +2423,9 @@ router.post(
             }
         }
 
-        const bean = R.dispense("monitor");
-        // Column defaults first, so an explicit value always wins.
-        for (const [ column, value ] of Object.entries(CREATE_DEFAULTS)) {
-            bean[column] = value;
-        }
-        for (const [ column, value ] of Object.entries(columns)) {
-            bean[column] = value;
-        }
-        // Ownership comes from the authenticated principal, never the body.
-        bean.user_id = userID;
-
+        const bean = newMonitor(userID);
         try {
-            await monitorConfig.validateConfig(bean, columns, MONITOR_FIELDS);
-            await assertParentAllowed(bean.parent, bean.user_id, null);
-            await assertWeb3NetworkSelection(
-                bean.web3_network_id,
-                getFallbackIDs(bean),
-                bean.user_id
-            );
-        } catch (e) {
-            badRequest(res, e);
-            return;
-        }
-
-        try {
-            // The same domain rules the socket path enforces. Duplicating them
-            // here would let the two drift.
-            bean.validate();
+            await prepareMonitor(bean, columns);
         } catch (e) {
             badRequest(res, e);
             return;
@@ -2384,31 +2491,9 @@ router.patch(
             return;
         }
 
-        let columns;
+        const wasActive = Boolean(bean.active);
         try {
-            columns = monitorFromAPI(req.body, true);
-        } catch (e) {
-            badRequest(res, e);
-            return;
-        }
-
-        try {
-            monitorConfig.checkDestination(bean, columns);
-            for (const [ column, value ] of Object.entries(columns)) {
-                bean[column] = value;
-            }
-            await monitorConfig.validateConfig(bean, columns, MONITOR_FIELDS);
-            if ("parent" in columns) {
-                await assertParentAllowed(bean.parent, bean.user_id, bean.id);
-            }
-            if ("web3_network_id" in columns || "web3_fallback_network_id" in columns || "web3_fallback_network_ids" in columns) {
-                await assertWeb3NetworkSelection(
-                    bean.web3_network_id,
-                    getFallbackIDs(bean),
-                    bean.user_id
-                );
-            }
-            bean.validate();
+            await prepareMonitor(bean, monitorFromAPI(req.body, true));
         } catch (e) {
             badRequest(res, e);
             return;
@@ -2416,8 +2501,7 @@ router.patch(
 
         await R.store(bean);
 
-        // Restart so the change takes effect rather than waiting for a redeploy.
-        await lifecycle.restartMonitor(bean.user_id, bean.id);
+        await refreshMonitor(bean, wasActive);
         await lifecycle.notifyMonitorChanged(bean.user_id, bean.id);
 
         const saved = await R.findOne("monitor", " id = ? ", [ bean.id ]);
@@ -2542,6 +2626,136 @@ router.delete(
 const MONITOR_BATCH_MAX = 50;
 
 /**
+ * Check every id and charge the key before any lifecycle or storage changes.
+ * @param {object} req express request
+ * @param {object} res express response
+ * @returns {Promise<number[]|undefined>} ordered ids or an already-sent error
+ */
+async function authorizeBatch(req, res) {
+    let ids;
+    try {
+        ids = parseIdList(req.body?.ids, "ids", MONITOR_BATCH_MAX);
+        if (ids.length === 0) {
+            throw new Error("ids must name at least one monitor");
+        }
+    } catch (e) {
+        badRequest(res, e);
+        return;
+    }
+
+    const userID = req.principal?.estateID ?? null;
+
+    // Ownership first: an id that is not the caller's should be a 404,
+    // whatever the allowance says, and should cost nothing.
+    const placeholders = ids.map(() => "?").join(", ");
+    const owned = new Set(
+        (
+            await R.getAll(`SELECT id FROM monitor WHERE user_id = ? AND id IN (${placeholders})`, [
+                userID,
+                ...ids,
+            ])
+        ).map((row) => Number(row.id))
+    );
+    const unknown = ids.filter((id) => !owned.has(id));
+    if (unknown.length > 0) {
+        res.status(404).json({
+            ok: false,
+            error: { code: "not_found", message: `No such monitor: ${unknown.join(", ")}`, ids: unknown },
+        });
+        return;
+    }
+
+    // The gate charged this request one unit; the other items cost one each.
+    const charge = await chargeApiThroughput(req, ids.length - 1);
+    if (charge === "exceeds_allowance") {
+        badRequest(res, new Error("ids holds more monitors than this key may act on in a minute; send fewer"));
+        return;
+    }
+    if (charge === "exhausted") {
+        res.status(429)
+            .set("Retry-After", "60")
+            .json({
+                ok: false,
+                error: { code: "rate_limited", message: "Too frequently, try again later." },
+            });
+        return;
+    }
+    return ids;
+}
+
+// Keep identity, credentials, type changes and execution state out of a shared patch.
+const BATCH_FIELDS = Object.fromEntries([
+    "interval", "retryInterval", "resendInterval", "maxretries", "timeout", "parent", "description",
+    "proxyId", "ignoreTls", "upsideDown", "maxredirects", "acceptedStatuscodes", "expiryNotification",
+    "domainExpiryNotification", "retryOnlyOnStatusCodeFailure", "cacheBust", "saveResponse", "saveErrorResponse",
+    "responseMaxLength",
+].map((name) => [ name, MONITOR_FIELDS[name] ]));
+
+router.post("/api/v1/monitors/batch", apiAuth, requireWrite, route(async (req, res) => {
+    const ids = await authorizeBatch(req, res);
+    if (!ids) {
+        return;
+    }
+    const owner = req.principal?.estateID ?? null;
+    const { patch, dryRun = false } = req.body;
+    let changes;
+    try {
+        if (typeof dryRun !== "boolean" || Object.keys(req.body).some((key) => ![ "ids", "patch", "dryRun" ].includes(key))) {
+            throw new Error("Expected ids, patch and optional boolean dryRun");
+        }
+        changes = draftColumns(patch, true, BATCH_FIELDS);
+    } catch (error) {
+        badRequest(res, error);
+        return;
+    }
+
+    const drafts = [];
+    for (const id of ids) {
+        const bean = await R.findOne("monitor", "id = ? AND user_id = ?", [ id, owner ]);
+        if (!bean) {
+            res.status(404).json({ ok: false, error: { code: "not_found", message: "No such monitor", ids: [ id ] } });
+            return;
+        }
+        const changed = Object.entries(changes).some(([ key, value ]) =>
+            typeof value === "boolean" ? Boolean(bean[key]) !== value : bean[key] !== value
+        );
+        try {
+            await prepareMonitor(bean, changes, true);
+        } catch (error) {
+            badRequest(res, new Error("Monitor " + id + ": " + error.message));
+            return;
+        }
+        drafts.push({ id, bean, changed });
+    }
+
+    const results = [];
+    let saved = false;
+    for (const { id, bean, changed } of drafts) {
+        let stored = false;
+        try {
+            if (changed && !dryRun) {
+                await R.store(bean);
+                stored = true;
+                saved = true;
+                await refreshMonitor(bean, Boolean(bean.active));
+            }
+            results.push({ id, ok: true, changed, monitor: monitorToAPI(bean) });
+        } catch {
+            const error = stored
+                ? { code: "restart_failed", message: "Configuration saved but restart failed" }
+                : { code: "save_failed", message: "Configuration could not be saved" };
+            results.push({ id, ok: false, changed: stored, error });
+        }
+    }
+    if (saved) {
+        await lifecycle.notifyMonitorListChanged(owner);
+    }
+    const failed = results.filter((result) => !result.ok).length;
+    const changed = results.filter((result) => result.ok && result.changed).length;
+    res.json({ ok: true, data: { dryRun, results, summary: { changed, unchanged: ids.length - changed - failed, failed } } });
+}));
+
+/**
  * Move monitors the caller owns into one active state.
  *
  * Does nothing at all when any id is not one of the caller's monitors, and
@@ -2650,55 +2864,11 @@ function setMonitorActiveRoute(active) {
  */
 function setMonitorsActiveRoute(active) {
     return async (req, res) => {
-        let ids;
-        try {
-            ids = parseIdList(req.body?.ids, "ids", MONITOR_BATCH_MAX);
-            if (ids.length === 0) {
-                throw new Error("ids must name at least one monitor");
-            }
-        } catch (e) {
-            badRequest(res, e);
+        const ids = await authorizeBatch(req, res);
+        if (!ids) {
             return;
         }
-
         const userID = req.principal?.estateID ?? null;
-
-        // Ownership first: an id that is not the caller's should be a 404,
-        // whatever the allowance says, and should cost nothing.
-        const placeholders = ids.map(() => "?").join(", ");
-        const owned = new Set(
-            (
-                await R.getAll(`SELECT id FROM monitor WHERE user_id = ? AND id IN (${placeholders})`, [
-                    userID,
-                    ...ids,
-                ])
-            ).map((row) => Number(row.id))
-        );
-        const unknown = ids.filter((id) => !owned.has(id));
-        if (unknown.length > 0) {
-            res.status(404).json({
-                ok: false,
-                error: { code: "not_found", message: `No such monitor: ${unknown.join(", ")}`, ids: unknown },
-            });
-            return;
-        }
-
-        // The gate charged this request one unit; the other items cost one each.
-        const charge = await chargeApiThroughput(req, ids.length - 1);
-        if (charge === "exceeds_allowance") {
-            badRequest(res, new Error("ids holds more monitors than this key may act on in a minute; send fewer"));
-            return;
-        }
-        if (charge === "exhausted") {
-            res.status(429)
-                .set("Retry-After", "60")
-                .json({
-                    ok: false,
-                    error: { code: "rate_limited", message: "Too frequently, try again later." },
-                });
-            return;
-        }
-
         const { missing, results } = await setMonitorsActive(userID, ids, active);
         if (missing.length > 0) {
             // Deleted since the ownership check above.
@@ -3090,6 +3260,30 @@ function buildOpenAPI() {
     });
     const monitorRef = { $ref: "#/components/schemas/Monitor" };
     const batchResultRef = { $ref: "#/components/schemas/MonitorBatchResult" };
+    const inspectOperation = (existing, connect) => ({
+        summary: (connect ? "Test connectivity for " : "Validate ") + (existing ? "a monitor patch" : "a new monitor"),
+        description: connect
+            ? "HEAD for HTTP, keyword and JSON query. TCP for port, SMTP and MQTT. Web3 verifies eth_chainId on the primary network. Five-second limit, no redirects or monitor writes. Any HTTP status proves reachability."
+            : "Validate configuration and references without saving or checking the target. Omit unchanged fields for an existing monitor.",
+        security: authed,
+        parameters: existing ? [ idParam ] : [],
+        requestBody: requestBody(existing ? { type: "object", properties: updateProperties } : { $ref: "#/components/schemas/MonitorInput" }),
+        responses: {
+            200: {
+                description: connect ? "Inspect connected for the outcome" : "Valid configuration",
+                content: envelope({
+                    type: "object",
+                    properties: connect ? {
+                        connected: { type: "boolean" }, method: { type: "string" }, status: { type: "integer" },
+                        durationMs: { type: "integer" }, reason: { type: "string" },
+                    } : { valid: { type: "boolean" }, monitor: monitorRef },
+                }),
+            },
+            400: { description: "Invalid configuration" },
+            ...(existing ? { 404: { description: "No such monitor" } } : {}),
+            ...(connect ? { 422: { description: "No safe probe for this type" } } : {}),
+        },
+    });
     const notificationInputProperties = {
         name: { type: "string" },
         type: {
@@ -3216,6 +3410,7 @@ function buildOpenAPI() {
                 Tag: { type: "object", properties: schemaFor(TAG_FIELDS).read },
                 TagInput: { type: "object", ...schemaFor(TAG_FIELDS).write },
                 TagPatch: { type: "object", properties: schemaFor(TAG_FIELDS).write.properties },
+                MonitorBatchPatch: { type: "object", properties: schemaFor(BATCH_FIELDS).write.properties },
                 MonitorBatchInput: {
                     type: "object",
                     required: [ "ids" ],
@@ -3232,6 +3427,7 @@ function buildOpenAPI() {
                 MonitorBatchResult: {
                     type: "object",
                     properties: {
+                        dryRun: { type: "boolean", description: "Present for shared configuration patches." },
                         results: {
                             type: "array",
                             description: "One entry per id, in the order sent.",
@@ -3365,6 +3561,31 @@ function buildOpenAPI() {
                         200: { description: "Heartbeats" },
                         400: { description: "Unacceptable limit" },
                         404: { description: "No such monitor" },
+                    },
+                },
+            },
+            "/api/v1/monitors/validate": { post: inspectOperation(false, false) },
+            "/api/v1/monitors/{id}/validate": { post: inspectOperation(true, false) },
+            "/api/v1/monitors/test": { post: inspectOperation(false, true) },
+            "/api/v1/monitors/{id}/test": { post: inspectOperation(true, true) },
+            "/api/v1/monitors/batch": {
+                post: {
+                    summary: "Apply or preview shared settings on up to 50 monitors",
+                    description: "Validate the whole batch before writing. Each id costs one request. Set dryRun to preview. Actual saves and restarts are reported independently and are not rolled back.",
+                    security: authed,
+                    requestBody: requestBody({
+                        type: "object", required: [ "ids", "patch" ],
+                        properties: {
+                            ids: { type: "array", items: { type: "integer" }, uniqueItems: true, maxItems: MONITOR_BATCH_MAX },
+                            patch: { $ref: "#/components/schemas/MonitorBatchPatch" },
+                            dryRun: { type: "boolean", default: false },
+                        },
+                    }),
+                    responses: {
+                        200: { description: "Results in input order", content: envelope(batchResultRef) },
+                        400: { description: "Invalid batch" },
+                        404: { description: "Unknown monitor ids" },
+                        429: { description: "Key allowance exceeded" },
                     },
                 },
             },

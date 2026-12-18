@@ -1,12 +1,12 @@
 ---
 name: uptime-gizmo-sync
-version: 1.3.0
+version: 1.4.0
 description: Create and update monitors on an Uptime Gizmo instance over its HTTP API, so that a service added during development starts being watched. Use when asked to add monitoring for a new endpoint or service, to change how something is checked, to pause or resume a monitor, or to tag monitors. Covers idempotent create via externalRef, update, pause, resume, tagging, and attaching notification channels; deleting is not supported here and is left to the user.
 ---
 
 # Adding monitoring for what you just built
 
-This is version **1.3.0**. A newer copy, if one exists, is at
+This is version **1.4.0**. A newer copy, if one exists, is at
 [skills/uptime-gizmo-sync/SKILL.md](https://github.com/starit/uptime-gizmo/blob/main/skills/uptime-gizmo-sync/SKILL.md).
 Replace this file with that one before creating monitors: a stale skill omits
 fields the API now accepts, or describes ones it no longer does. See
@@ -136,7 +136,7 @@ somebody. Create it paused and resume when the service is live.
 | `keyword` | `url`, `keyword` | Also fails if the body lacks the keyword; `invertKeyword` flips that |
 | `ping` | `hostname` | ICMP |
 | `port` | `hostname`, `port` | TCP connect |
-| `dns` | `hostname` | With `dnsResolveType`, `dnsResolveServer` |
+| `dns` | `hostname`, `dnsResolveServer` | Defaults to `dnsResolveType` A and port 53 |
 | `group` | — | A container; children point at it with `parent` |
 | `web3-balance` | `web3NetworkId`, `web3Address` | Native balance, or an ERC-20 with `web3TokenContract` |
 | `web3-rpc` | `web3NetworkId` | Down when the newest block stops being recent |
@@ -365,8 +365,23 @@ curl -s -u "api:$KEY" -X PATCH -H 'Content-Type: application/json' \
   -d '{"interval":120}' "$URL/api/v1/monitors/137"
 ```
 
-Partial: only the fields you send change. The monitor restarts so the change takes
-effect immediately.
+Updates restart active monitors and preserve paused ones.
+
+### Preview and test
+
+Check the running instance's OpenAPI paths first. Send a create body to
+`POST /api/v1/monitors/validate` or a patch to
+`POST /api/v1/monitors/{id}/validate`. Neither writes nor calls the target.
+The corresponding `/test` operations make a network request. They verify HTTP
+reachability, TCP connectivity or the primary Web3 chain ID. Inspect
+`data.connected`. A 422 means the transport has no supported probe.
+
+To apply shared settings, preview with
+`POST /api/v1/monitors/batch` and a body like
+`{"ids":[137,138],"patch":{"interval":120},"dryRun":true}`.
+Use up to 50 distinct IDs. Set `dryRun` to false to apply. Check
+`data.summary.failed` and individual results before retrying. A restart
+failure can occur after the configuration has been saved.
 
 ## Pausing and resuming
 

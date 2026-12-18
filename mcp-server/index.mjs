@@ -350,11 +350,8 @@ const LLM_PROPERTIES = {
 };
 
 /*
- * Types this package can create. The REST API is the authority
- * (`API_MONITOR_TYPES` in server/routers/v1-router.js, published as the
- * OpenAPI enum on MonitorInput.type). This copy exists because the MCP server
- * is a separate package and cannot import that file; test-mcp-monitor-fields
- * asserts they are the same array.
+ * Fallback for instances without a discoverable OpenAPI document. Current
+ * servers supply the create, patch and batch schemas at startup.
  */
 const CREATE_MONITOR_TYPES = [
     "http",
@@ -616,6 +613,86 @@ async function keyCanWrite() {
 }
 
 const canWrite = await keyCanWrite();
+/**
+ * Convert nullable OpenAPI properties to JSON Schema for MCP clients.
+ * @param {object} properties field definitions from the instance
+ * @returns {object} MCP field definitions
+ */
+function monitorProperties(properties) {
+    return Object.fromEntries(Object.entries(properties).map(([ name, { nullable, ...schema } ]) => {
+        if (nullable && (!schema.enum || schema.enum.includes(null))) {
+            schema.type = [ schema.type, "null" ];
+        }
+        return [ name, schema ];
+    }));
+}
+
+/**
+ * Use the contract of the connected instance. Older instances keep their
+ * original tools and never advertise operations they cannot run.
+ * @returns {Promise<void>}
+ */
+async function configureMonitorTools() {
+    const response = await fetch(BASE_URL + "/api/v1/openapi.json", { signal: AbortSignal.timeout(5000) });
+    if (!response.ok) {
+        return;
+    }
+    const { paths, components } = await response.json();
+    const schemas = components.schemas;
+    const create = monitorProperties(schemas.MonitorInput.properties);
+    const patch = monitorProperties(paths["/api/v1/monitors/{id}"].patch.requestBody.content["application/json"].schema.properties);
+    const id = { type: "integer", minimum: 1 };
+    const createTool = WRITE_TOOLS.find((tool) => tool.name === "create_monitor");
+    createTool.inputSchema.properties = create;
+    createTool.description = createTool.description.replace(CREATE_MONITOR_TYPES.join(", "), create.type.enum.join(", "));
+    const updateTool = WRITE_TOOLS.find((tool) => tool.name === "update_monitor");
+    updateTool.inputSchema.properties = { id, ...patch };
+    updateTool.description = "Apply a partial monitor configuration. Active monitors restart. Omit write-only fields to retain existing values.";
+
+    for (const operation of [ "validate", "test" ]) {
+        if (!paths["/api/v1/monitors/" + operation]?.post || !paths["/api/v1/monitors/{id}/" + operation]?.post) {
+            continue;
+        }
+        WRITE_TOOLS.push({
+            name: operation === "validate" ? "validate_monitor" : "test_monitor_connection",
+            description: (operation === "validate"
+                ? "Validate a monitor configuration without contacting the target."
+                : "Send a single HEAD, open a TCP connection or verify the primary Web3 chain ID. Inspect connected, not just ok. This does not run application checks.") +
+                " Supply a new configuration with name and type, or an id and optional changes. Nothing is saved.",
+            inputSchema: { type: "object", properties: { id, ...create } },
+            run: ({ id: monitorId, ...body }) => {
+                if (monitorId !== undefined && (!Number.isSafeInteger(monitorId) || monitorId < 1)) {
+                    throw new Error("Invalid monitor id");
+                }
+                const path = monitorId === undefined ? "/api/v1/monitors" : "/api/v1/monitors/" + monitorId;
+                return api(path + "/" + operation, { method: "POST", body });
+            },
+        });
+    }
+    const batch = paths["/api/v1/monitors/batch"]?.post;
+    if (batch && schemas.MonitorBatchPatch) {
+        WRITE_TOOLS.push({
+            name: "update_monitors",
+            description: "Apply a shared patch to 1–50 monitors. Use dryRun true to preview. Active monitors restart on changes. Inspect per-monitor failures.",
+            inputSchema: {
+                type: "object", required: [ "ids", "patch" ],
+                properties: {
+                    ...batch.requestBody.content["application/json"].schema.properties,
+                    patch: { type: "object", properties: monitorProperties(schemas.MonitorBatchPatch.properties) },
+                },
+            },
+            run: (body) => api("/api/v1/monitors/batch", { method: "POST", body }),
+        });
+    }
+}
+
+if (canWrite) {
+    try {
+        await configureMonitorTools();
+    } catch {
+        process.stderr.write("Monitor schema unavailable. Using the built-in monitor fields.\\n");
+    }
+}
 const tools = canWrite ? [ ...READ_TOOLS, ...WRITE_TOOLS ] : READ_TOOLS;
 
 process.stderr.write(
