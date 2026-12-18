@@ -17,6 +17,12 @@ application's HTML.
 
 ## Authentication and permissions
 
+Management endpoints require a valid API key. A web login password cannot
+substitute for a key. If authentication is disabled in Settings, API keys
+are disabled too and management requests return `401`. Enable authentication
+before creating a key. The OpenAPI document stays public. These rules apply
+to `/api/v1` only. The metrics endpoint keeps its existing access settings.
+
 Create a key in **Settings → API Keys**. New keys are **read-only** unless you
 turn that off. Send the key as the HTTP Basic password; the username is ignored:
 
@@ -43,8 +49,8 @@ curl -sS -u "api:$UPTIME_GIZMO_API_KEY" \
 | Response | Meaning |
 | --- | --- |
 | `400` | A query or body was rejected; read `error.message` |
-| `401` | Missing, expired, inactive, or wrong key, or its account is disabled |
-| `403` | The key is read-only and the request would change something |
+| `401` | Missing, expired, inactive, or wrong key, disabled account, or API keys disabled |
+| `403` | The key is read-only for a write operation or the instance disallows the integration |
 | `404` | The route or an accessible resource does not exist |
 | `429` | The source or key exceeded its rate limit; honour `Retry-After` when present |
 
@@ -273,7 +279,11 @@ object string and `body` as text matching `httpBodyEncoding`. Passwords,
 tokens, headers, request bodies, TLS material, database connection strings
 and queries are write-only. Omit these on ordinary patches. When changing
 the destination, clear or resubmit the relevant private fields. Monitor
-URLs and hostnames are readable, so keep secrets out of them.
+URLs and hostnames are generally readable. Keep secrets out of them.
+Monitor responses return `url: null` for embedded login credentials, Push
+targets and common credential parameters such as `token`, `api_key` and
+`signature`. Custom URL paths and parameter names can still reveal secrets.
+Omit `url` on PATCH to keep the stored target.
 
 Use a least-privilege database account. Checks execute the supplied query.
 Create monitors with `active: false` to review settings before running checks.
@@ -324,6 +334,16 @@ and `-`.
 
 This makes a retry safe, but it does not reconcile fields automatically. If a
 replayed monitor needs to match a changed desired state, follow with `PATCH`.
+
+### Public-only deployments
+
+With `UPTIME_GIZMO_CLOUD_PUBLIC_TARGETS=true`, outbound monitor writes,
+resumes and tests are limited to direct public HTTP GET or HEAD targets
+on allowed ports. Proxies and OAuth client-credential flows are excluded.
+HTTP tests check resolved addresses when opening the connection. In this
+mode, proxy, Docker host, remote browser and Web3 network configurations
+can be listed and removed but cannot be created or edited through v1.
+Existing self-hosted installations without this flag retain private targets.
 
 ### Validate and test before saving
 
@@ -459,8 +479,10 @@ notification channels over the API.
 | `DELETE /api/v1/monitors/{monitorId}/notifications/{notificationId}` | Detach only this monitor |
 
 Create takes `name`, `type`, optional booleans `active` and `isDefault`, and a
-provider-specific `config` object. Provider names come from the running server;
-do not hard-code a copied list. When `notification-providers` includes `fields`,
+provider-specific `config` object. Put channel controls only at the top level.
+Use the monitor attachment endpoints for links. `config.applyExisting` is
+rejected. Provider names come from the running server, so
+avoid hard-coding a copied list. When `notification-providers` includes `fields`,
 each field has enough metadata for a client to render the known form.
 
 For example, discover the webhook fields first, then create it:

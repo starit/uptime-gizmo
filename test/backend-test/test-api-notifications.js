@@ -34,6 +34,13 @@ describe("parseNotificationBody()", () => {
         );
     });
 
+    test("keeps channel controls out of provider config and resolves only registered providers", () => {
+        for (const key of [ "applyExisting", "type", "active", "isDefault", "name", "__proto__", "constructor", "prototype" ]) {
+            assert.throws(() => parseNotificationBody({ config: { [key]: true } }, true), /provider settings/);
+        }
+        assert.throws(() => parseNotificationBody({ name: "test", type: "constructor" }, false), /must name a provider/);
+    });
+
     test("requires a name and a type when creating", () => {
         assert.throws(() => parseNotificationBody({ type: "slack" }, false), /name is required/);
         assert.throws(() => parseNotificationBody({ name: "x" }, false), /type must name a provider/);

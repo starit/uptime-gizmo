@@ -1,7 +1,7 @@
 const { describe, it } = require("node:test");
 const assert = require("node:assert");
 const router = require("../../server/routers/v1-router");
-const { apiAuth, requireWrite } = require("../../server/auth");
+const { v1ApiAuth: apiAuth, requireWrite } = require("../../server/auth");
 
 /**
  * Inspect actual Express registrations, including routes built from tables.

@@ -4,7 +4,7 @@ const Monitor = require("../model/monitor");
 const Maintenance = require("../model/maintenance");
 const dayjs = require("dayjs");
 const apicache = require("../modules/apicache");
-const { apiAuth, requireWrite, chargeApiThroughput } = require("../auth");
+const { v1ApiAuth: apiAuth, requireWrite, chargeApiThroughput } = require("../auth");
 const { UptimeCalculator } = require("../uptime-calculator");
 const { log } = require("../../src/util");
 const { VALUE_TYPES, VALUE_OPERATORS, BLOCK_TAGS, rpcHostFromUrl } = require("../modules/web3-rpc");
@@ -17,10 +17,27 @@ const { assertWeb3NetworkSelection } = require("../monitor-types/web3-network");
 const { getFallbackIDs, normalizeFallbackIDs, setFallbackIDs } = require("../modules/web3-fallback");
 
 const monitorConfig = require("./v1-monitor-config");
-const { checkDraft, testConnection } = require("./v1-monitor-check");
+const { checkDraft, testConnection, isPushTarget, assertCloudMonitor } = require("./v1-monitor-check");
 const integrations = require("./v1-integrations");
 const { Proxy } = require("../proxy");
 const router = express.Router();
+
+// Express skips the router itself on parser errors. Mount this immediately
+// before it so malformed JSON never returns parser excerpts or stack traces.
+router.bodyError = (error, req, res, next) => {
+    if (![ 400, 413, 415 ].includes(error.status) || !error.type) {
+        next(error);
+        return;
+    }
+    const message = {
+        400: "Invalid request body",
+        413: "Request body is too large",
+        415: "Unsupported request encoding",
+    }[error.status];
+    res.set("Cache-Control", "no-store").status(error.status).json({
+        ok: false, error: { code: "invalid_request", message },
+    });
+};
 
 /*
  * startMonitor and restartMonitor live in server.js, which requires this
@@ -96,8 +113,13 @@ router.useLifecycle = function (hooks) {
  */
 function route(handler) {
     return (req, res) => {
-        Promise.resolve(handler(req, res)).catch((e) => {
-            log.error("api", `Unhandled error in ${req.method} ${req.path}: ${e.message}`);
+        if (Object.values(req.params).some((value) => !/^[1-9]\d*$/.test(value) || !Number.isSafeInteger(Number(value)))) {
+            badRequest(res, new Error("Resource IDs must be positive integers"));
+            return;
+        }
+        Promise.resolve(handler(req, res)).catch(() => {
+            // Driver errors can contain the entire write, including credentials.
+            log.error("api", `Unhandled error in ${req.method} ${req.route.path}`);
             res.status(500).json({
                 ok: false,
                 error: { code: "internal_error", message: "Unexpected error" },
@@ -169,7 +191,7 @@ const MONITOR_FIELDS = {
     // coerces a value but cannot check that the group exists, belongs to the
     // caller, and is not a descendant of the monitor being moved.
     parent: { column: "parent", type: "int", writable: true, nullable: true },
-    url: { column: "url", type: "string", writable: true },
+    url: { column: "url", type: "string", writable: true, description: "Credential-bearing target URLs may be withheld as null on read. Omit url on PATCH to retain it." },
     hostname: { column: "hostname", type: "string", writable: true },
     port: { column: "port", type: "int", writable: true },
     interval: { column: "interval", type: "int", writable: true },
@@ -301,14 +323,20 @@ const CREATE_DEFAULTS = {
  */
 function coerce(value, type, name) {
     if (type === "int" || type === "number") {
-        const parsed = type === "int" ? Number.parseInt(value, 10) : Number.parseFloat(value);
-        if (!Number.isFinite(parsed)) {
+        // Keep accepting decimal strings from existing form clients, but
+        // never interpret a prefix or a one-element array as a resource ID.
+        const decimal = typeof value === "string" && /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(value.trim());
+        const parsed = typeof value === "number" || decimal ? Number(value) : NaN;
+        if (!Number.isFinite(parsed) || (type === "int" && !Number.isSafeInteger(parsed))) {
             throw new Error(`${name} must be a number`);
         }
         return parsed;
     }
 
     if (type === "bool") {
+        if (![ true, false, 1, 0, "true", "false", "1", "0" ].includes(value)) {
+            throw new Error(`${name} must be a boolean`);
+        }
         return value === true || value === 1 || value === "true" || value === "1";
     }
 
@@ -321,6 +349,9 @@ function coerce(value, type, name) {
 
     if (value === null) {
         return null;
+    }
+    if (typeof value === "object") {
+        throw new Error(`${name} must be a string`);
     }
     return String(value);
 }
@@ -378,6 +409,32 @@ function projectWith(fields, bean) {
 const projectMonitor = makeProjection(MONITOR_FIELDS);
 
 /**
+ * Keep normal target URLs byte-for-byte intact. Withhold the entire value
+ * for known credentials, so a redacted placeholder cannot become a target.
+ * @param {string|null} value stored URL
+ * @returns {string|null} safe display value
+ */
+function visibleMonitorUrl(value) {
+    if (!value) {
+        return value;
+    }
+    try {
+        const target = new URL(value);
+        if (target.username || target.password || isPushTarget(target)) {
+            return null;
+        }
+        for (const key of target.searchParams.keys()) {
+            if (/^(?:access_?token|id_?token|token|api[_-]?key|key|auth|authorization|password|secret|sig|signature|x-amz-signature|x-goog-signature)$/i.test(key)) {
+                return null;
+            }
+        }
+        return value;
+    } catch {
+        return null;
+    }
+}
+
+/**
  * Project a monitor while keeping rows written by the beta.5 single-fallback
  * format readable through the ordered fallback field.
  * @param {object} bean database bean
@@ -385,6 +442,7 @@ const projectMonitor = makeProjection(MONITOR_FIELDS);
  */
 function monitorToAPI(bean) {
     const out = projectMonitor(bean);
+    out.url = visibleMonitorUrl(out.url);
     out.web3FallbackNetworkIds = getFallbackIDs(bean);
     return out;
 }
@@ -402,7 +460,7 @@ function monitorToAPI(bean) {
  * @throws {Error} when a supplied value is unusable or a required one is missing
  */
 function parseWith(fields, body, partial) {
-    if (!body || typeof body !== "object") {
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
         throw new Error("A JSON object body is required");
     }
 
@@ -412,10 +470,10 @@ function parseWith(fields, body, partial) {
         if (!field.writable) {
             continue;
         }
-        if (partial && field.createOnly && name in body) {
+        if (partial && field.createOnly && Object.hasOwn(body, name)) {
             throw new Error(`${name} cannot be changed after creation`);
         }
-        if (!(name in body)) {
+        if (!Object.hasOwn(body, name)) {
             if (!partial && field.required) {
                 throw new Error(`${name} is required`);
             }
@@ -1389,7 +1447,7 @@ function parseNotificationBody(body, partial) {
         }
     }
     if (!partial || type !== undefined) {
-        if (typeof type !== "string" || !Notification.providerList[type]) {
+        if (typeof type !== "string" || !Object.hasOwn(Notification.providerList, type)) {
             throw new Error(
                 `type must name a provider this server has; see GET /api/v1/notification-providers`
             );
@@ -1397,6 +1455,10 @@ function parseNotificationBody(body, partial) {
     }
     if (config !== undefined && (typeof config !== "object" || config === null || Array.isArray(config))) {
         throw new Error("config must be an object");
+    }
+    const reserved = [ "applyExisting", "type", "name", "active", "isDefault", "__proto__", "constructor", "prototype" ];
+    if (config && reserved.some((key) => Object.hasOwn(config, key))) {
+        throw new Error("config must contain only provider settings");
     }
     for (const [ field, value ] of [ [ "isDefault", isDefault ], [ "active", active ] ]) {
         if (value !== undefined && typeof value !== "boolean") {
@@ -1476,7 +1538,7 @@ router.patch(
         }
 
         const bean = await Notification.save(
-            { ...stored, ...patch },
+            { ...stored, ...patch, applyExisting: false },
             existing.id,
             req.principal?.estateID ?? null
         );
@@ -2294,6 +2356,10 @@ async function prepareMonitor(bean, columns, full = false) {
         bean.port ??= 53;
         bean.dns_resolve_type ??= "A";
     }
+    // A blocked monitor can still be paused or deleted.
+    if (full || creating || columns.active !== false || Object.keys(columns).length > 1) {
+        assertCloudMonitor(bean);
+    }
     await monitorConfig.validateConfig(bean, columns, MONITOR_FIELDS, full);
     if (full || creating || "parent" in columns) {
         await assertParentAllowed(bean.parent, bean.user_id, bean.id || null);
@@ -2770,31 +2836,32 @@ router.post("/api/v1/monitors/batch", apiAuth, requireWrite, route(async (req, r
 async function setMonitorsActive(userID, ids, active) {
     const placeholders = ids.map(() => "?").join(", ");
     const rows = await R.getAll(
-        `SELECT id, active FROM monitor WHERE user_id = ? AND id IN (${placeholders})`,
+        `SELECT id, active, type, url, method, auth_method, proxy_id FROM monitor WHERE user_id = ? AND id IN (${placeholders})`,
         [ userID, ...ids ]
     );
-    const wasActive = new Map(rows.map((row) => [ Number(row.id), Boolean(row.active) ]));
+    const savedRows = new Map(rows.map((row) => [ Number(row.id), row ]));
 
-    const missing = ids.filter((id) => !wasActive.has(id));
+    const missing = ids.filter((id) => !savedRows.has(id));
     if (missing.length > 0) {
         return { missing, results: [] };
     }
 
     const outcomes = [];
     for (const id of ids) {
-        if (wasActive.get(id) === active) {
+        if (Boolean(savedRows.get(id).active) === active) {
             outcomes.push({ id, changed: false });
             continue;
         }
         try {
             if (active) {
+                assertCloudMonitor(savedRows.get(id));
                 await lifecycle.startMonitor(userID, id);
             } else {
                 await lifecycle.pauseMonitor(userID, id);
             }
             outcomes.push({ id, changed: true });
         } catch (e) {
-            log.error("api", `Could not ${active ? "resume" : "pause"} monitor ${id}: ${e.message}`);
+            log.error("api", `Could not ${active ? "resume" : "pause"} monitor ${id}`);
             outcomes.push({ id, changed: false, error: e });
         }
     }
@@ -2818,7 +2885,7 @@ async function setMonitorsActive(userID, ids, active) {
                 id,
                 ok: false,
                 changed: false,
-                error: { code: "action_failed", message: error.message },
+                error: { code: "action_failed", message: active ? "Could not resume monitor" : "Could not pause monitor" },
                 monitor: saved.has(id) ? monitorToAPI(saved.get(id)) : null,
             };
         }

@@ -235,6 +235,16 @@ describe("v1 monitor field table", () => {
         assert.ok(lookup);
     });
 
+    it("retains decimal strings and boolean form values without accepting ambiguous inputs", () => {
+        assert.deepStrictEqual(monitorFromAPI({ interval: "60", timeout: "2.5", active: "0" }, true),
+            { interval: 60, timeout: 2.5, active: false });
+        for (const body of [ { parent: "3oops" }, { parent: [ 3 ] }, { parent: 3.2 }, { parent: 1e20 },
+            { interval: "60s" }, { timeout: "2.5ms" }, { active: "flase" }, { name: {} } ]) {
+            assert.throws(() => monitorFromAPI(body, true), /must be/);
+        }
+        assert.deepStrictEqual(monitorFromAPI(Object.assign(Object.create({ active: true }), { interval: 30 }), true), { interval: 30 });
+    });
+
     it("refuses a value it cannot coerce", () => {
         assert.throws(() => monitorFromAPI({ name: "x", type: "http", interval: "soon" }, false), /interval must be a number/);
         assert.throws(() => monitorFromAPI({ name: "x", type: "http", acceptedStatuscodes: "200" }, false), /must be an array/);

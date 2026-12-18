@@ -1,6 +1,8 @@
 const { R } = require("redbean-node");
 const net = require("node:net");
 const https = require("node:https");
+const httpModule = require("node:http");
+const { cloudPublicTargetPolicyEnabled, assertPublicTargetShape, applyCloudPublicTargetPolicy } = require("../cloud-target-policy");
 const axios = require("axios");
 const { Proxy } = require("../proxy");
 const { assertSafeLlmBaseUrl } = require("../utils/llm-base-url");
@@ -10,6 +12,24 @@ const { tcpTarget } = require("./v1-monitor-target");
 const { Resolver } = require("node:dns/promises");
 const { DNS_RESOLVE_TYPES } = require("../monitor-types/dns");
 const TIMEOUT = 5000;
+
+/**
+ * Apply the existing public HTTP policy only on opted-in shared instances.
+ * Passive monitors never initiate a network check.
+ * @param {object} bean merged or saved monitor
+ * @returns {void}
+ * @throws {Error} when the monitor would bypass the public HTTP policy
+ */
+function assertCloudMonitor(bean) {
+    if (!cloudPublicTargetPolicyEnabled() || [ "group", "manual", "push" ].includes(bean.type)) {
+        return;
+    }
+    if (!HTTP_TYPES.includes(bean.type) || bean.proxy_id || bean.auth_method === "oauth2-cc" ||
+        ![ "GET", "HEAD" ].includes(bean.method)) {
+        throw new Error("This instance only allows direct public HTTP GET or HEAD monitors");
+    }
+    assertPublicTargetShape(bean.url);
+}
 
 /**
  * Validate a complete draft, including older transports for which the
@@ -159,11 +179,17 @@ async function testConnection(bean) {
             if (bean.proxy_id && !proxy?.active) {
                 return { ...result, reason: "proxy_unavailable" };
             }
-            const agents = proxy ? Proxy.createAgents(proxy, { httpsAgentOptions }) : { httpsAgent: new https.Agent(httpsAgentOptions) };
+            const agents = proxy ? Proxy.createAgents(proxy, { httpsAgentOptions }) : {
+                httpAgent: new httpModule.Agent(),
+                httpsAgent: new https.Agent(httpsAgentOptions),
+            };
             try {
-                const response = await axios.head(target.href, {
-                    ...agents, signal, proxy: false, maxRedirects: 0, validateStatus: () => true,
-                });
+                const options = {
+                    ...agents, url: target.href, signal, proxy: false, maxRedirects: 0, validateStatus: () => true,
+                };
+                // Validate DNS at connection time, including every address returned.
+                applyCloudPublicTargetPolicy(options, bean);
+                const response = await axios.head(target.href, options);
                 result.status = response.status;
             } finally {
                 agents.httpAgent?.destroy();
@@ -184,4 +210,4 @@ async function testConnection(bean) {
     return { ...result, durationMs: Date.now() - start };
 }
 
-module.exports = { checkDraft, testConnection };
+module.exports = { checkDraft, testConnection, isPushTarget, assertCloudMonitor };

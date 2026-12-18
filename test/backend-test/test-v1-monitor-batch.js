@@ -466,6 +466,7 @@ describe("/api/v1 monitor pause and resume, single and batch", () => {
         assert.strictEqual(failed.ok, false);
         assert.strictEqual(failed.changed, false);
         assert.strictEqual(failed.error.code, "action_failed");
+        assert.doesNotMatch(JSON.stringify(body), /could not stop/i);
         assert.strictEqual(failed.monitor.active, true, "the monitor that failed should be reported as it is");
         assert.deepStrictEqual(body.data.summary, { changed: 2, unchanged: 0, failed: 1 });
         assert.deepStrictEqual(await activeFlags([ 6, FAILING_ID, 12 ]), [ false, true, false ]);

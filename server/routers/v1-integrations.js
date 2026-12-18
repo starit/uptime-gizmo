@@ -1,4 +1,5 @@
 const { R } = require("redbean-node");
+const { cloudPublicTargetPolicyEnabled } = require("../cloud-target-policy");
 const { getChainId } = require("../modules/web3-rpc");
 const { getFallbackIDs } = require("../modules/web3-fallback");
 
@@ -118,6 +119,11 @@ function register(configs, helpers) {
                 await R.trash(bean);
                 await notify(table, owner);
                 return res.json({ ok: true, data: { deleted: [ id ] } });
+            }
+            if (cloudPublicTargetPolicyEnabled()) {
+                return res.status(403).json({
+                    ok: false, error: { code: "target_policy", message: "This instance only allows direct public HTTP targets" },
+                });
             }
             if (create) {
                 bean.user_id = owner;

@@ -424,6 +424,7 @@ let needSetup = false;
     app.use(apiRouter);
 
     const v1Router = require("./routers/v1-router");
+    app.use("/api/v1", v1Router.bodyError);
     app.use(
         v1Router.useLifecycle({
             startMonitor,

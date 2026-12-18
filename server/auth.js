@@ -46,10 +46,15 @@ exports.login = async function (username, password) {
  * and what the key permits. An expired, inactive or unknown key resolves to
  * null, which is the only "not authorised" answer.
  * @param {string} key API key to verify
+ * @param {boolean} strict require the management key format and valid expiration
  * @returns {Promise<object|null>} the api_key record, or null
  */
-async function resolveAPIKey(key) {
+async function resolveAPIKey(key, strict = false) {
     if (typeof key !== "string") {
+        return null;
+    }
+
+    if (strict && !/^uk[1-9]\d{0,14}_[A-Za-z0-9_-]{1,72}$/.test(key)) {
         return null;
     }
 
@@ -65,6 +70,10 @@ async function resolveAPIKey(key) {
 
     let current = dayjs();
     let expiry = dayjs(hash.expires);
+    // A null expiration deliberately means the key does not expire.
+    if (strict && hash.expires != null && (!expiry.isValid() || !expiry.isAfter(current))) {
+        return null;
+    }
     if (expiry.diff(current) < 0 || !hash.active) {
         return null;
     }
@@ -112,61 +121,72 @@ async function estateOwnerID(fallback) {
 }
 
 /**
- * Custom authorizer for express-basic-auth
- * @param {express.Request} req Request the principal is attached to
- * @param {string} username Username to login with
- * @param {string} password Password to login with
- * @param {authCallback} callback Callback to handle login result
- * @returns {void}
+ * Bind the key's own permissions and the shared estate it can access.
+ * @param {express.Request} req request receiving the principal
+ * @param {string} password API key
+ * @param {boolean} strict enforce the management key format
+ * @returns {Promise<boolean>} whether authentication succeeded
  */
-function apiAuthorizer(req, username, password, callback) {
-    /*
-     * Bound how fast a key can be guessed, not how fast a valid one can be
-     * used. A token is spent below only when an attempt fails, so a client
-     * holding a real key never draws this bucket down however hard it polls,
-     * and one source guessing cannot exhaust the allowance of the rest.
-     */
+async function authenticateKey(req, password, strict = false) {
     const source = authSource(req);
-    apiAuthFailureRateLimiter.hasAllowance(source).then((allowed) => {
-        if (allowed) {
-            resolveAPIKey(password).then(async (apiKey) => {
-                const valid = apiKey !== null;
-                if (!valid) {
-                    await apiAuthFailureRateLimiter.removeTokens(source, 1);
-                    log.warn("api-auth", "Failed API auth attempt: invalid API Key");
-                } else {
-                    // express-basic-auth invokes the authorizer as a plain
-                    // function, so the request is only reachable through a
-                    // closure. apiAuth builds this middleware per request, so
-                    // capturing req here cannot leak across requests.
-                    /*
-                     * Two identities, named apart on purpose.
-                     *
-                     * accountID is whose key this is. estateID is what the
-                     * instance's resources hang off, which every session in the
-                     * browser also adopts — so a key belonging to someone who is
-                     * not the owner still sees the estate its owner can see, and
-                     * the API agrees with the interface instead of reporting an
-                     * empty instance.
-                     *
-                     * Calling both of them userID is what let a room name mean
-                     * two things at once elsewhere in this change.
-                     */
-                    req.principal = {
-                        accountID: apiKey.user_id,
-                        estateID: await estateOwnerID(apiKey.user_id),
-                        apiKeyID: apiKey.id,
-                        readOnly: Boolean(apiKey.read_only),
-                    };
-                }
-                callback(null, valid);
-            });
-        } else {
-            log.warn("api-auth", "Failed API auth attempt: too many failed attempts from this source");
-            callback(null, false);
-        }
-    });
+    if (!(await apiAuthFailureRateLimiter.hasAllowance(source))) {
+        log.warn("api-auth", "Failed API auth attempt: too many failed attempts from this source");
+        return false;
+    }
+    const apiKey = await resolveAPIKey(password, strict);
+    if (!apiKey) {
+        await apiAuthFailureRateLimiter.removeTokens(source, 1);
+        log.warn("api-auth", "Failed API auth attempt: invalid API Key");
+        return false;
+    }
+    const estateID = await estateOwnerID(apiKey.user_id);
+    if (strict && (!Number.isSafeInteger(estateID) || estateID <= 0)) {
+        return false;
+    }
+    req.principal = {
+        accountID: apiKey.user_id,
+        estateID: estateID,
+        apiKeyID: apiKey.id,
+        readOnly: strict ? ![ 0, false ].includes(apiKey.read_only) : Boolean(apiKey.read_only),
+    };
+    return true;
 }
+
+/**
+ * Management routes require an enabled API key. A web
+ * password cannot supply key permissions or a per-key throughput bucket.
+ * @param {express.Request} req request
+ * @param {express.Response} res response
+ * @param {express.NextFunction} next next handler
+ * @returns {Promise<void>}
+ */
+exports.v1ApiAuth = async function (req, res, next) {
+    res.set("Cache-Control", "no-store");
+    const unauthorized = { ok: false, error: { code: "unauthorized", message: "A valid API key is required" } };
+    const unavailable = () => res.status(503).json({
+        ok: false, error: { code: "unavailable", message: "Authentication temporarily unavailable" },
+    });
+    try {
+        if (await Settings.get("disableAuth") || !(await Settings.get("apiKeysEnabled"))) {
+            res.status(401).json(unauthorized);
+            return;
+        }
+        const middleware = basicAuth({
+            challenge: true,
+            unauthorizedResponse: unauthorized,
+            authorizeAsync: true,
+            authorizer: (username, password, callback) => {
+                authenticateKey(req, password, true).then((valid) => callback(null, valid), unavailable);
+            },
+        });
+        middleware(req, res, () => {
+            delete req.auth;
+            apiThroughputGate(req, res, next).catch(unavailable);
+        });
+    } catch {
+        unavailable();
+    }
+};
 
 /**
  * Which bucket a request's failed authentication attempts count against.
@@ -311,7 +331,9 @@ exports.apiAuth = async function (req, res, next) {
         let middleware;
         if (usingAPIKeys) {
             middleware = basicAuth({
-                authorizer: (username, password, cb) => apiAuthorizer(req, username, password, cb),
+                authorizer: (username, password, cb) => {
+                    authenticateKey(req, password).then((valid) => cb(null, valid), () => cb(null, false));
+                },
                 authorizeAsync: true,
                 challenge: true,
             });
@@ -344,7 +366,7 @@ exports.apiAuth = async function (req, res, next) {
  * @returns {void}
  */
 exports.requireWrite = function (req, res, next) {
-    if (req.principal?.readOnly) {
+    if (req.principal?.readOnly !== false) {
         res.status(403).json({
             ok: false,
             msg: "This API key is read-only.",
