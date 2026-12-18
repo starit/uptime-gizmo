@@ -436,6 +436,12 @@ let needSetup = false;
             notifyMonitorDeleted: (userID, monitorID) => server.sendDeleteMonitorFromList({ userID }, monitorID),
             notifyMonitorListChanged: (userID) => server.sendMonitorList({ userID }),
             notifyNotificationsChanged: (userID) => sendNotificationList({ userID }),
+            notifyIntegrationChanged: (table, userID) => ({
+                proxy: sendProxyList,
+                docker_host: sendDockerHostList,
+                remote_browser: sendRemoteBrowserList,
+                web3_network: sendWeb3NetworkList,
+            })[table]({ userID }),
             liveMaintenance: (maintenanceID) => server.getMaintenance(maintenanceID),
             scheduleMaintenance: async (bean) => {
                 const previous = server.maintenanceList[bean.id];

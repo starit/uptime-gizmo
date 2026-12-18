@@ -16,6 +16,9 @@ const { validateTagColor } = require("../../src/tag-color");
 const { assertWeb3NetworkSelection } = require("../monitor-types/web3-network");
 const { getFallbackIDs, normalizeFallbackIDs, setFallbackIDs } = require("../modules/web3-fallback");
 
+const monitorConfig = require("./v1-monitor-config");
+const integrations = require("./v1-integrations");
+const { Proxy } = require("../proxy");
 const router = express.Router();
 
 /*
@@ -42,6 +45,7 @@ let lifecycle = {
     // Resends the notification channel list, as the socket handlers do after
     // adding, editing or deleting a channel.
     notifyNotificationsChanged: async () => {},
+    notifyIntegrationChanged: async () => {},
     /*
      * Maintenance windows run as cron jobs on beans held in the server's
      * maintenanceList, and that in-memory bean is what a monitor asks when it
@@ -119,24 +123,9 @@ function boundedLimit(value, fallback, max) {
 /*
  * One definition of the monitor contract, used for both directions.
  *
- * The monitor table has 114 columns, a dozen of which hold secrets. A single
- * table means a field cannot be readable but not writable by accident, or
- * writable but invisible, and adding one is a single deliberate edit rather
- * than two edits that can disagree.
- *
- * `column` is the database name; the key is the API name. `secret` fields are
- * never returned, whatever else they allow.
- *
- * Writable types live in API_MONITOR_TYPES, which is also the OpenAPI enum.
- * Web3 value type, operator and block tag are VALUE_TYPES, VALUE_OPERATORS and
- * BLOCK_TAGS from web3-rpc.js, and dnsResolveType is DNS_RESOLVE_TYPES from
- * dns.js — the same lists the check engine enforces.
- * Copies (the MCP tool schema, the sync skill, the edit form) are asserted
- * against these lists rather than maintained alongside them. The exotic
- * transports (grpc, kafka, radius, snmp, mqtt) are deliberately absent rather
- * than half-supported: an invented name, or a type the UI can create but this
- * API cannot configure, is refused rather than stored as a monitor that then
- * fails every check with "Unknown Monitor Type".
+ * The field table drives parsing, safe response projection and OpenAPI.
+ * A secret may be writable but must never be projected. Additional types
+ * and their required fields live together in v1-monitor-config.
  */
 const API_MONITOR_TYPES = [
     "http",
@@ -149,9 +138,11 @@ const API_MONITOR_TYPES = [
     "web3-rpc",
     "web3-contract",
     "llm",
+    ...Object.keys(monitorConfig.requirements),
 ];
 
 const MONITOR_FIELDS = {
+    ...monitorConfig.fields,
     id: { column: "id", type: "int" },
     name: { column: "name", type: "string", writable: true, required: true },
     type: { column: "type", type: "string", writable: true, required: true, enum: API_MONITOR_TYPES },
@@ -243,11 +234,8 @@ const MONITOR_FIELDS = {
      * `url`, `timeout` and `keyword`/`invertKeyword` above, which mean the same
      * thing here as they do for an HTTP keyword monitor.
      *
-     * llmApiKey is marked secret rather than omitted, for the reason the
-     * notification fields are: an omitted column is one a later edit can add
-     * back with nothing to object. It is not writable either — accepting a
-     * credential through this API is a decision this project has not taken, and
-     * every other credential-bearing resource is entered by a human.
+     * llmApiKey remains excluded from reads and writes. Shared AI credentials
+     * are managed separately in Settings.
      *
      * llmCredentialId is how a monitor created here reaches an endpoint that
      * does need a key: it names one already saved in Settings → AI, and the key
@@ -263,11 +251,33 @@ const MONITOR_FIELDS = {
     createdDate: { column: "created_date", type: "string" },
 };
 
-/*
- * The column default for retry_interval is 0, which Monitor.validate() rejects
- * because it is below MIN_INTERVAL_SECOND. A create that omitted it would fail
- * on a rule the caller never saw, so the API supplies a working value.
+/**
+ * Enforce the declared input shape for new fields. Legacy fields retain
+ * their existing string and numeric coercions.
+ * @param {object} field field definition
+ * @param {unknown} value JSON input
+ * @returns {boolean} whether the value has the declared shape
  */
+function validFieldValue(field, value) {
+    if (value === null) {
+        return field.nullable || (field.type === "string" && !field.required);
+    }
+    switch (field.type) {
+        case "int": return Number.isSafeInteger(value);
+        case "bool": return typeof value === "boolean";
+        case "jsonArray":
+            if (!Array.isArray(value)) {
+                return false;
+            }
+            if (field.items?.type === "object") {
+                return value.every((item) => item && typeof item === "object" && !Array.isArray(item));
+            }
+            return value.length > 0 && value.every((item) => typeof item === "string" && item.trim());
+        default: return typeof value === "string";
+    }
+}
+
+// The database defaults retry_interval to zero, below the engine minimum.
 const CREATE_DEFAULTS = {
     interval: 60,
     retry_interval: 60,
@@ -403,6 +413,9 @@ function parseWith(fields, body, partial) {
             }
             continue;
         }
+        if (field.strict && !validFieldValue(field, body[name])) {
+            throw new Error("Invalid " + name);
+        }
         const coerced = body[name] === null && field.nullable
             ? null
             : coerce(body[name], field.type, name);
@@ -523,33 +536,33 @@ const NOTIFICATION_FIELDS = {
 
 const PROXY_FIELDS = {
     id: { column: "id", type: "int" },
-    protocol: { column: "protocol", type: "string" },
-    host: { column: "host", type: "string" },
-    port: { column: "port", type: "int" },
-    active: { column: "active", type: "bool" },
-    auth: { column: "auth", type: "bool" },
+    protocol: { column: "protocol", type: "string", writable: true, strict: true, required: true, enum: Proxy.SUPPORTED_PROXY_PROTOCOLS },
+    host: { column: "host", type: "string", writable: true, strict: true, required: true },
+    port: { column: "port", type: "int", writable: true, strict: true, required: true },
+    active: { column: "active", type: "bool", writable: true, strict: true },
+    auth: { column: "auth", type: "bool", writable: true, strict: true },
     // The username is returned, the password is not: the password is the secret
     // half of the pair. The settings UI already receives both over the socket,
     // so withholding the username here bought nothing.
-    username: { column: "username", type: "string" },
-    password: { column: "password", type: "string", secret: true },
+    username: { column: "username", type: "string", writable: true, strict: true },
+    password: { column: "password", type: "string", secret: true, writable: true, strict: true },
 };
 
 const DOCKER_HOST_FIELDS = {
     id: { column: "id", type: "int" },
-    name: { column: "name", type: "string" },
-    dockerType: { column: "docker_type", type: "string" },
-    dockerDaemon: { column: "docker_daemon", type: "string", secret: true },
+    name: { column: "name", type: "string", writable: true, strict: true, required: true },
+    dockerType: { column: "docker_type", type: "string", writable: true, strict: true, required: true, enum: [ "socket", "tcp" ] },
+    dockerDaemon: { column: "docker_daemon", type: "string", secret: true, writable: true, strict: true, required: true },
 };
 
 const REMOTE_BROWSER_FIELDS = {
     id: { column: "id", type: "int" },
-    name: { column: "name", type: "string" },
-    url: { column: "url", type: "string", secret: true },
+    name: { column: "name", type: "string", writable: true, strict: true, required: true },
+    url: { column: "url", type: "string", secret: true, writable: true, strict: true, required: true },
 };
 
 /*
- * Web3 networks. Read-only, and the RPC URL never leaves the server: a hosted
+ * Web3 networks. The RPC URL never leaves the server: a hosted
  * endpoint carries its API key in the URL, so it is the same shape of secret as
  * remote_browser.url above.
  *
@@ -561,12 +574,24 @@ const REMOTE_BROWSER_FIELDS = {
  */
 const WEB3_NETWORK_FIELDS = {
     id: { column: "id", type: "int" },
-    name: { column: "name", type: "string" },
+    name: { column: "name", type: "string", writable: true, strict: true, required: true },
     chainId: { column: "chain_id", type: "string" },
     rpcHost: { derive: (bean) => rpcHostFromUrl(bean.rpc_url) || null, type: "string" },
-    active: { column: "active", type: "bool" },
-    rpcUrl: { column: "rpc_url", type: "string", secret: true },
+    active: { column: "active", type: "bool", writable: true, strict: true },
+    rpcUrl: { column: "rpc_url", type: "string", secret: true, writable: true, strict: true, required: true },
 };
+
+const integrationConfigs = [
+    { path: "/api/v1/proxies", table: "proxy", column: "proxy_id", label: "proxy", fields: PROXY_FIELDS, defaults: { active: true, auth: false } },
+    { path: "/api/v1/docker-hosts", table: "docker_host", column: "docker_host", label: "Docker host", fields: DOCKER_HOST_FIELDS, defaults: {} },
+    { path: "/api/v1/remote-browsers", table: "remote_browser", column: "remote_browser", label: "remote browser", fields: REMOTE_BROWSER_FIELDS, defaults: {} },
+    { path: "/api/v1/web3-networks", table: "web3_network", column: "web3_network_id", label: "Web3 network", fields: WEB3_NETWORK_FIELDS, defaults: { active: true } },
+];
+
+integrations.register(integrationConfigs, {
+    router, apiAuth, requireWrite, route, parseWith, projectWith, badRequest,
+    notify: (table, owner) => lifecycle.notifyIntegrationChanged(table, owner),
+});
 
 const tagToAPI = makeProjection(TAG_FIELDS);
 const notificationToAPI = makeProjection(NOTIFICATION_FIELDS);
@@ -2278,6 +2303,7 @@ router.post(
         bean.user_id = userID;
 
         try {
+            await monitorConfig.validateConfig(bean, columns, MONITOR_FIELDS);
             await assertParentAllowed(bean.parent, bean.user_id, null);
             await assertWeb3NetworkSelection(
                 bean.web3_network_id,
@@ -2366,11 +2392,12 @@ router.patch(
             return;
         }
 
-        for (const [ column, value ] of Object.entries(columns)) {
-            bean[column] = value;
-        }
-
         try {
+            monitorConfig.checkDestination(bean, columns);
+            for (const [ column, value ] of Object.entries(columns)) {
+                bean[column] = value;
+            }
+            await monitorConfig.validateConfig(bean, columns, MONITOR_FIELDS);
             if ("parent" in columns) {
                 await assertParentAllowed(bean.parent, bean.user_id, bean.id);
             }
@@ -2992,6 +3019,9 @@ function fieldSchema(field) {
     if (field.description) {
         schema.description = field.description;
     }
+    if (field.secret) {
+        schema.description = "Write only. Omit on PATCH to retain the stored value.";
+    }
     return schema;
 }
 
@@ -3006,10 +3036,9 @@ function schemaFor(fields) {
     const required = [];
 
     for (const [ name, field ] of Object.entries(fields)) {
-        if (field.secret) {
-            continue;
+        if (!field.secret) {
+            read[name] = fieldSchema(field);
         }
-        read[name] = fieldSchema(field);
         if (field.writable) {
             write[name] = fieldSchema(field);
             if (field.required) {
@@ -3032,10 +3061,9 @@ function buildOpenAPI() {
     const required = [];
 
     for (const [ name, field ] of Object.entries(MONITOR_FIELDS)) {
-        if (field.secret) {
-            continue;
+        if (!field.secret) {
+            monitorProperties[name] = fieldSchema(field);
         }
-        monitorProperties[name] = fieldSchema(field);
         if (field.writable) {
             writableProperties[name] = fieldSchema(field);
             if (!field.createOnly) {
@@ -3170,7 +3198,7 @@ function buildOpenAPI() {
         },
     };
 
-    return {
+    const document = {
         openapi: "3.1.0",
         info: {
             title: "Uptime Gizmo API",
@@ -3735,6 +3763,8 @@ function buildOpenAPI() {
             },
         },
     };
+    integrations.describeResources(integrationConfigs, document.paths, { schemaFor, envelope, requestBody, idParam, authed });
+    return document;
 }
 
 router.get("/api/v1/openapi.json", (req, res) => {

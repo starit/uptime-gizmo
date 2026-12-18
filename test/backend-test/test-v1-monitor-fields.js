@@ -248,14 +248,21 @@ describe("v1 monitor field table", () => {
 
     it("refuses a type this API cannot create", () => {
         assert.throws(() => monitorFromAPI({ name: "x", type: "not-a-type" }, false), /type must be one of/);
-        // Exists in the UI; its fields are not in the table, so creating it here
-        // would store a hollow monitor.
-        assert.throws(() => monitorFromAPI({ name: "x", type: "mqtt" }, false), /type must be one of/);
-        assert.throws(() => monitorFromAPI({ type: "json-query" }, true), /type must be one of/);
+        assert.throws(() => monitorFromAPI({ type: "unknown-type" }, true), /type must be one of/);
     });
 
     it("does not require type on a patch that leaves it alone", () => {
         assert.doesNotThrow(() => monitorFromAPI({ name: "renamed" }, true));
+    });
+
+    it("advertises write-only monitor fields only in request schemas", () => {
+        const schemas = buildOpenAPI().components.schemas;
+        for (const [ name, field ] of Object.entries(MONITOR_FIELDS)) {
+            if (field.secret) {
+                assert.ok(!(name in schemas.Monitor.properties));
+                assert.strictEqual(name in schemas.MonitorInput.properties, Boolean(field.writable));
+            }
+        }
     });
 
     it("publishes the type allow-list on the OpenAPI schema", () => {

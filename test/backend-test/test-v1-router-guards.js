@@ -1,61 +1,20 @@
 const { describe, it } = require("node:test");
 const assert = require("node:assert");
-const path = require("path");
-
-/*
- * Structural check on the /api/v1 router.
- *
- * The permission model only holds if every mutating route carries requireWrite.
- * Checking that by reading the file is unusual, but the alternative — a test per
- * route — is exactly the thing that gets forgotten when a route is added, which
- * is the failure this is meant to catch. A missing guard produces no error and
- * no warning; it just silently lets a read-only key write.
- *
- * This runs without a database or a server, so it cannot be skipped by a broken
- * environment the way the container-backed tests are.
- */
-
-const routerPath = path.join(__dirname, "..", "..", "server", "routers", "v1-router.js");
+const router = require("../../server/routers/v1-router");
+const { apiAuth, requireWrite } = require("../../server/auth");
 
 /**
- * Collect every route registration in the v1 router.
- * @returns {Array<object>} one entry per router.<method>(...) call
+ * Inspect actual Express registrations, including routes built from tables.
+ * @returns {object[]} all operations with their middleware in execution order
  */
 function collectRoutes() {
-    const source = require("fs").readFileSync(routerPath, "utf8");
-    const routes = [];
-
-    /*
-     * Find every registration, whatever style it is written in, by locating the
-     * call and then walking to its closing bracket. An earlier version matched
-     * only the multi-line form and a compact route slipped past all four
-     * assertions — a matcher that silently skips routes is worse than none.
-     */
-    const start = /router\.(get|post|patch|put|delete)\(\s*"([^"]+)"/g;
-
-    for (const match of source.matchAll(start)) {
-        let depth = 0;
-        let end = match.index;
-        for (let i = match.index; i < source.length; i++) {
-            if (source[i] === "(") {
-                depth++;
-            } else if (source[i] === ")") {
-                depth--;
-                if (depth === 0) {
-                    end = i;
-                    break;
-                }
-            }
-        }
-
-        routes.push({
-            method: match[1],
-            path: match[2],
-            body: source.slice(match.index, end),
-        });
-    }
-
-    return routes;
+    return router.stack.filter((layer) => layer.route).flatMap(({ route }) =>
+        Object.keys(route.methods).map((method) => ({
+            method,
+            path: route.path,
+            handlers: route.stack.filter((layer) => !layer.method || layer.method === method).map((layer) => layer.handle),
+        }))
+    );
 }
 
 /*
@@ -75,7 +34,7 @@ describe("v1 router guards", () => {
     it("puts every route behind apiAuth", () => {
         const unguarded = routes
             .filter((route) => !INTENTIONALLY_PUBLIC.includes(route.path))
-            .filter((route) => !route.body.includes("apiAuth"))
+            .filter((route) => !route.handlers.slice(0, -1).includes(apiAuth))
             .map((route) => `${route.method.toUpperCase()} ${route.path}`);
 
         assert.deepStrictEqual(unguarded, [], "these routes are reachable without authentication");
@@ -84,7 +43,7 @@ describe("v1 router guards", () => {
     it("puts every mutating route behind requireWrite", () => {
         const mutating = routes.filter((route) => route.method !== "get");
         const unguarded = mutating
-            .filter((route) => !route.body.includes("requireWrite"))
+            .filter((route) => !route.handlers.slice(0, -1).includes(requireWrite))
             .map((route) => `${route.method.toUpperCase()} ${route.path}`);
 
         assert.deepStrictEqual(unguarded, [], "a read-only key could call these");
@@ -100,8 +59,7 @@ describe("v1 router guards", () => {
 
     it("wraps every async handler so a rejection cannot escape", () => {
         const unwrapped = routes
-            .filter((route) => route.body.includes("async"))
-            .filter((route) => !route.body.includes("route(async"))
+            .filter((route) => route.handlers.at(-1).constructor.name === "AsyncFunction")
             .map((route) => `${route.method.toUpperCase()} ${route.path}`);
 
         assert.deepStrictEqual(unwrapped, [], "an unhandled rejection here would take the process down");

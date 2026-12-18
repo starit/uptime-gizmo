@@ -6,6 +6,8 @@ areas of planned work and may change as the project develops.
 
 ## Done
 
+- Management of all 37 monitor types, proxies, Docker hosts, remote browsers
+  and Web3 networks through `/api/v1`.
 - The interface is built with Tailwind CSS; Bootstrap is gone.
 - Multiple people can sign in with their own passwords. Everyone manages the
   whole instance — see [the plan](docs/plans/multi-user.md) for what that does
@@ -41,9 +43,6 @@ areas of planned work and may change as the project develops.
 ## Short-term
 
 - Finish the write side of the HTTP API: status-page incidents.
-- Proxies and integrations over the API. Notification channels answered the
-  question of how a credential is accepted — the settings go in and never come
-  back out — and the same answer should carry to these.
 
 ## Long-term
 

@@ -86,7 +86,7 @@ describe("MCP monitor fields agree with the REST allow-list", () => {
         );
     });
 
-    it("create_monitor types are exactly the types the API accepts", () => {
+    it("retains every MCP create_monitor type and accepts them in REST", () => {
         const start = source.indexOf("const CREATE_MONITOR_TYPES = [");
         assert.notStrictEqual(start, -1, "CREATE_MONITOR_TYPES is no longer in the MCP server");
         const body = source.slice(start).split("];")[0];
@@ -94,8 +94,12 @@ describe("MCP monitor fields agree with the REST allow-list", () => {
 
         assert.deepStrictEqual(
             offered,
-            internals.API_MONITOR_TYPES,
-            "MCP and the REST API have drifted on which types can be created"
+            [ "http", "keyword", "ping", "port", "dns", "group", "web3-balance", "web3-rpc", "web3-contract", "llm" ],
+            "Review MCP field support before exposing additional REST transports"
+        );
+        assert.deepStrictEqual(
+            offered.filter((type) => !internals.API_MONITOR_TYPES.includes(type)), [],
+            "MCP offers an unsupported monitor type"
         );
     });
 

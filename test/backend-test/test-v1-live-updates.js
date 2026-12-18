@@ -1,3 +1,6 @@
+// This isolated suite exercises all transports with the same test key.
+process.env.UPTIME_GIZMO_API_RATE_LIMIT_PER_MINUTE = "150";
+
 const { describe, it, before, after, beforeEach } = require("node:test");
 const assert = require("node:assert");
 const express = require("express");
@@ -59,6 +62,9 @@ describe("/api/v1 writes notify open browsers", () => {
             notifyMonitorChanged: async (userID, monitorID) => {
                 calls.push([ "monitor", Number(userID), Number(monitorID) ]);
             },
+            notifyIntegrationChanged: async (table, userID) => {
+                calls.push([ table, Number(userID) ]);
+            },
             notifyNotificationsChanged: async (userID) => {
                 calls.push([ "notifications", Number(userID) ]);
             },
@@ -66,6 +72,7 @@ describe("/api/v1 writes notify open browsers", () => {
 
         const app = express();
         app.use(express.json());
+        app.post("/mock-rpc", (req, res) => res.json({ id: req.body.id, jsonrpc: "2.0", result: "0x1" }));
         app.use(v1Router);
         await new Promise((resolve) => {
             server = app.listen(0, resolve);
@@ -101,6 +108,139 @@ describe("/api/v1 writes notify open browsers", () => {
         });
         return { status: response.status, body: await response.json() };
     }
+
+    it("manages integrations and protects monitor references and credentials", async () => {
+        const configs = [
+            [ "proxies", "proxy", { protocol: "http", host: "proxy.test", port: 8080, auth: true, username: "test", password: "private-value" },
+                { active: false }, { type: "http", url: "https://example.test" }, "proxyId" ],
+            [ "docker-hosts", "docker_host", { name: "Docker", dockerType: "socket", dockerDaemon: "/private-value" },
+                { name: "Updated" }, { type: "docker", dockerContainer: "app" }, "dockerHostId" ],
+            [ "remote-browsers", "remote_browser", { name: "Browser", url: "wss://example.test/private-value" },
+                { name: "Updated" }, { type: "real-browser", url: "https://example.test" }, "remoteBrowserId" ],
+            [ "web3-networks", "web3_network", { name: "Test", rpcUrl: base + "/mock-rpc?private-value" },
+                { name: "Updated" }, { type: "web3-rpc" }, "web3NetworkId" ],
+        ];
+        for (const [ resource, table, input, patch, monitor, key ] of configs) {
+            const path = "/api/v1/" + resource;
+            const created = await call("POST", path, input);
+            assert.strictEqual(created.status, 201, JSON.stringify(created.body));
+            assert.deepStrictEqual(calls.at(-1), [ table, 1 ]);
+            const id = created.body.data.id;
+            const item = path + "/" + id;
+            const edited = await call("PATCH", item, patch);
+            assert.strictEqual(edited.status, 200);
+            const read = await call("GET", item);
+            assert.deepStrictEqual(read.body, edited.body);
+            assert.doesNotMatch(JSON.stringify([ created, edited, read, await call("GET", path) ]), /private-value/);
+            if (resource === "proxies") {
+                assert.strictEqual(read.body.data.active, false);
+                assert.strictEqual((await R.load(table, id)).password, input.password);
+                assert.strictEqual((await call("PATCH", item, { host: "changed.test" })).status, 400);
+            }
+            const result = await call("POST", "/api/v1/monitors", { name: resource, active: false, ...monitor, [key]: id });
+            assert.strictEqual(result.status, 201, JSON.stringify(result.body));
+            assert.strictEqual(result.body.data[key], id);
+            assert.strictEqual((await call("DELETE", item)).status, 409);
+            const monitorPath = "/api/v1/monitors/" + result.body.data.id;
+            assert.strictEqual((await call("PATCH", monitorPath, { [key]: id + 1000 })).status, 400);
+            assert.strictEqual((await call("DELETE", monitorPath)).status, 200);
+            assert.strictEqual((await call("DELETE", item)).status, 200);
+            assert.strictEqual((await call("GET", item)).status, 404);
+        }
+    });
+
+    it("rejects cross-estate references, invalid fields and read-only writes", async () => {
+        await R.exec("INSERT INTO proxy (id, user_id, protocol, host, port, auth) VALUES (99, 2, 'https', 'test', 443, 0)");
+        assert.strictEqual((await call("GET", "/api/v1/proxies/99")).status, 404);
+        assert.strictEqual((await call("PATCH", "/api/v1/proxies/99", { active: false })).status, 404);
+        assert.strictEqual((await call("PATCH", "/api/v1/monitors/1", { proxyId: 99 })).status, 400);
+        assert.strictEqual((await call("PATCH", "/api/v1/monitors/1", { proxyId: "1bad" })).status, 400);
+        assert.strictEqual((await call("POST", "/api/v1/proxies", { protocol: "ftp", host: "test", port: 22 })).status, 400);
+        await R.exec("UPDATE api_key SET read_only = 1 WHERE id = 1");
+        try {
+            assert.strictEqual((await call("POST", "/api/v1/docker-hosts", {})).status, 403);
+        } finally {
+            await R.exec("UPDATE api_key SET read_only = 0 WHERE id = 1");
+        }
+        assert.deepStrictEqual(calls, []);
+    });
+
+    it("keeps monitor secrets through partial updates and omits them from responses and errors", async () => {
+        const input = {
+            name: "Broker", type: "mqtt", hostname: "broker.test", port: 1883, active: false,
+            mqttTopic: "health", mqttPassword: "private-value", mqttSuccessMessage: "OK",
+        };
+        const created = await call("POST", "/api/v1/monitors", input);
+        assert.strictEqual(created.status, 201);
+        const path = "/api/v1/monitors/" + created.body.data.id;
+        const edited = await call("PATCH", path, { mqttTopic: "health/status" });
+        assert.strictEqual(edited.body.data.mqttTopic, "health/status");
+        const row = await R.load("monitor", created.body.data.id);
+        assert.strictEqual(row.mqtt_password, input.mqttPassword);
+        assert.strictEqual((await call("PATCH", path, { hostname: "new.test" })).status, 400);
+        const invalid = await call("PATCH", path, { headers: "{private-value" });
+        assert.strictEqual(invalid.status, 400);
+        assert.strictEqual((await call("PATCH", path, { mqttTopic: "" })).status, 400);
+        assert.doesNotMatch(JSON.stringify([ created, edited, invalid, await call("GET", path) ]), /private-value/);
+    });
+
+    it("stores each additional transport with the engine column names and JSON encodings", async () => {
+        const host = { hostname: "test.invalid", port: 123 };
+        const database = { databaseConnectionString: "private-value" };
+        const inputs = {
+            "json-query": { url: "https://example.test", jsonPath: "status", expectedValue: "ok", headers: JSON.stringify({ Authorization: "private-value" }) },
+            "websocket-upgrade": { url: "wss://example.test" },
+            "tailscale-ping": { hostname: "test" },
+            "sip-options": host,
+            smtp: { ...host, smtpSecurity: "secure" },
+            ntp: host,
+            steam: host,
+            gamedig: { ...host, game: "minecraft" },
+            push: { pushToken: require("node:crypto").randomBytes(16).toString("hex") },
+            manual: { manualStatus: 0 },
+            pm2: { systemServiceName: "app" },
+            "system-service": { systemServiceName: "app.service" },
+            globalping: { ...host, subtype: "ping", location: "EU", protocol: "ICMP" },
+            rabbitmq: { rabbitmqNodes: [ "https://example.test" ], rabbitmqUsername: "user", rabbitmqPassword: "private-value" },
+            "kafka-producer": { kafkaProducerTopic: "test", kafkaProducerMessage: "private-value", kafkaProducerBrokers: [ "localhost:9092" ] },
+            "grpc-keyword": { grpcUrl: "test:443", grpcProtobuf: "private-value", grpcServiceName: "test", grpcMethod: "check", grpcBody: "{}", keyword: "ok" },
+            snmp: { ...host, snmpVersion: "3", snmpOid: "1.3.6.1", snmpV3Username: "private-value", jsonPath: "$", expectedValue: "1" },
+            radius: { ...host, radiusUsername: "user", radiusPassword: "private-value", radiusSecret: "private-value" },
+            mysql: database,
+            postgres: database,
+            sqlserver: database,
+            oracledb: { ...database, basicAuthUser: "user", basicAuthPass: "private-value" },
+            redis: database,
+            mongodb: { ...database, databaseQuery: '{"ping":1}' },
+        };
+        for (const [ type, input ] of Object.entries(inputs)) {
+            const result = await call("POST", "/api/v1/monitors", { type, name: type, active: false, ...input });
+            assert.strictEqual(result.status, 201, type + JSON.stringify(result.body.error));
+            assert.doesNotMatch(JSON.stringify(result.body), /private-value/);
+            const row = await R.load("monitor", result.body.data.id);
+            for (const [ key, value ] of Object.entries(input)) {
+                const field = v1Router.internals.MONITOR_FIELDS[key];
+                assert.strictEqual(row[field.column], Array.isArray(value) ? JSON.stringify(value) : value, key);
+                if (field.secret) {
+                    assert.ok(!(key in result.body.data));
+                }
+            }
+        }
+    });
+
+    it("validates private HTTP settings without exposing them and handles UI defaults", async () => {
+        const path = "/api/v1/monitors/1";
+        await R.exec("UPDATE monitor SET kafka_producer_sasl_options = ? WHERE id = 1", [ JSON.stringify({ mechanism: "None" }) ]);
+        const input = { url: "https://new.example.test", authMethod: "bearer" };
+        assert.strictEqual((await call("PATCH", path, input)).status, 400);
+        const updated = await call("PATCH", path, { ...input, bearerToken: "private-value", headers: "{}", body: "{}" });
+        assert.strictEqual(updated.status, 200);
+        assert.strictEqual(updated.body.data.authMethod, "bearer");
+        assert.strictEqual((await R.load("monitor", 1)).bearer_token, "private-value");
+        const invalid = await call("PATCH", path, { body: "{private-value" });
+        assert.strictEqual(invalid.status, 400);
+        assert.doesNotMatch(JSON.stringify([ updated, invalid, await call("GET", path) ]), /private-value/);
+    });
 
     it("resends the channel list after creating, editing and deleting a channel", async () => {
         const created = await call("POST", "/api/v1/notifications", {

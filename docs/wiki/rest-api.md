@@ -195,6 +195,25 @@ Credential-bearing resources deliberately return only safe projections. A
 readable API key cannot recover notification config, proxy passwords, Docker
 daemon addresses, browser endpoints, Web3 RPC URLs, or AI keys.
 
+## Managing integrations
+
+For each collection below, use `POST` to create, then `GET`, `PATCH` or
+`DELETE` on `/api/v1/{collection}/{id}`. Writes require a writable key.
+A referenced integration returns `409` on deletion, including Web3 fallbacks.
+Update or detach its monitors first. Use `null` to clear an optional reference.
+
+| Collection | Create fields | Monitor reference |
+| --- | --- | --- |
+| `proxies` | `protocol`, `host`, `port`, optional `active`, `auth`, `username`, `password` | `proxyId` |
+| `docker-hosts` | `name`, `dockerType` (`socket` or `tcp`), `dockerDaemon` | `dockerHostId` |
+| `remote-browsers` | `name`, `url` | `remoteBrowserId` |
+| `web3-networks` | `name`, `rpcUrl`, optional `active` | `web3NetworkId`, `web3FallbackNetworkIds` |
+
+Authenticated proxies require both username and password. When changing the
+proxy target or username, supply the password again or clear it and turn off
+authentication. A new RPC URL is probed for its chain ID. To change chains,
+create a different network.
+
 ## Monitor writes
 
 Writable monitor routes are:
@@ -210,10 +229,49 @@ Writable monitor routes are:
 | `DELETE /api/v1/monitors/{id}` | Delete the monitor; group child policy is explicit |
 
 The accepted monitor types are generated into `MonitorInput.type` in the live
-OpenAPI document. In beta.5 they are `http`, `keyword`, `ping`, `port`, `dns`,
-`group`, `web3-balance`, `web3-rpc`, `web3-contract`, and `llm`. MQTT, gRPC,
-Kafka, SNMP, and other UI types are not half-configurable here: the API rejects
-them with `400`.
+OpenAPI document. In addition to HTTP, keyword, ping, port, DNS, groups, Web3
+and LLM monitors, the API accepts these types.
+
+| Type | Required configuration | Notes |
+| --- | --- | --- |
+| `json-query` | `url`, `jsonPath`, `expectedValue` | — |
+| `real-browser` | `url` | Optional `remoteBrowserId` and `screenshotDelay` in ms. |
+| `websocket-upgrade` | `url` | — |
+| `tailscale-ping` | `hostname` | — |
+| `sip-options` | `hostname`, `port` | — |
+| `smtp` | `hostname`, `port` | — |
+| `ntp` | `hostname`, `port` | — |
+| `steam` | `hostname`, `port` | — |
+| `gamedig` | `hostname`, `game` | — |
+| `docker` | `dockerHostId`, `dockerContainer` | Use the ID from `GET /api/v1/docker-hosts`. |
+| `push` | `pushToken` | Supply a unique random 32-character URL-safe token. It is never returned. |
+| `manual` | — | Set `manualStatus` to 0 (down), 1 (up) or 2 (pending). |
+| `pm2` | `systemServiceName` | — |
+| `system-service` | `systemServiceName` | — |
+| `globalping` | `subtype`, `location` | Use `url` for `http`, `hostname` for `ping` or `dns`. |
+| `mqtt` | `hostname`, `port`, `mqttTopic` | Use `mqttSuccessMessage` or set `mqttCheckType` to `json-query` with `jsonPath` and `expectedValue`. |
+| `rabbitmq` | `rabbitmqNodes`, `rabbitmqUsername`, `rabbitmqPassword` | Supply nodes as an array of URLs. |
+| `kafka-producer` | `kafkaProducerBrokers`, `kafkaProducerTopic`, `kafkaProducerMessage` | Brokers are an array of strings. Supply `kafkaProducerSaslOptions` as a JSON object string. |
+| `grpc-keyword` | `grpcUrl`, `grpcProtobuf`, `grpcServiceName`, `grpcMethod`, `grpcBody`, `keyword` | Use a JSON object string for `grpcBody`. |
+| `snmp` | `hostname`, `port`, `snmpVersion`, `snmpOid`, `expectedValue` | Use `radiusPassword` for the community or `snmpV3Username` for v3. Use `jsonPath` to select a value if needed. |
+| `radius` | `hostname`, `port`, `radiusUsername`, `radiusPassword`, `radiusSecret` | — |
+| `mysql` | `databaseConnectionString` | Use `radiusPassword` for the separate password. |
+| `postgres` | `databaseConnectionString` | — |
+| `sqlserver` | `databaseConnectionString` | — |
+| `oracledb` | `databaseConnectionString`, `basicAuthUser`, `basicAuthPass` | — |
+| `redis` | `databaseConnectionString` | — |
+| `mongodb` | `databaseConnectionString` | `databaseQuery` is a JSON object encoded as a string. |
+
+Use `MonitorInput` for optional settings, including HTTP authentication,
+TLS, ping, SMTP, conditions and response capture. Send `headers` as a JSON
+object string and `body` as text matching `httpBodyEncoding`. Passwords,
+tokens, headers, request bodies, TLS material, database connection strings
+and queries are write-only. Omit these on ordinary patches. When changing
+the destination, clear or resubmit the relevant private fields. Monitor
+URLs and hostnames are readable, so keep secrets out of them.
+
+Use a least-privilege database account. Checks execute the supplied query.
+Create monitors with `active: false` to review settings before running checks.
 
 ```bash
 curl -sS -u "api:$UPTIME_GIZMO_API_KEY" \
@@ -453,8 +511,7 @@ Run with `--help` for all options.
 ## Not in `/api/v1` yet
 
 - Creating or editing status pages and their incidents.
-- Writing proxies, Docker hosts, remote browsers, Web3 networks, or AI
-  credentials.
+- Writing shared AI credentials. Manage them in Settings → AI.
 - Managing users or API keys.
 - Importing or exporting configuration; use the administrator UI described
   above.

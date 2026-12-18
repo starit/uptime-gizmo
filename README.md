@@ -58,10 +58,10 @@ Everything in this section works today. Planned work is in the
   checks behind them. The overview includes certificate validity and expiry,
   accepts Unix seconds through `?since=` for incremental polling, and
   `externalRef` makes monitor provisioning safe to retry. Notification
-  channels can be created, updated, deleted, attached and disabled; their
-  settings go in and are never returned. Maintenance windows, status pages,
-  proxies and the other integrations are readable; their write side is still
-  to come.
+  channels can be created, updated, deleted, attached and disabled.
+  Writable keys can manage 37 monitor types, maintenance windows, proxies,
+  Docker hosts, remote browsers and Web3 networks. Status pages and shared
+  AI credentials remain read-only through this API.
 - **API keys can be read-only**, and new keys are read-only by default. An agent
   can be given a key that sees everything and changes nothing.
 - **An OpenAPI description** at `/api/v1/openapi.json`, generated from the field
@@ -75,9 +75,9 @@ Everything in this section works today. Planned work is in the
   `curl` and an API key, so no part of them is tied to one agent runtime. Fetch
   one into wherever your agent reads skills from (`.claude/skills` for Claude
   Code). Current copies:
-  [`uptime-gizmo-status` 1.1.0](https://github.com/starit/uptime-gizmo/blob/main/skills/uptime-gizmo-status/SKILL.md)
+  [`uptime-gizmo-status` 1.2.0](https://github.com/starit/uptime-gizmo/blob/main/skills/uptime-gizmo-status/SKILL.md)
   (reads an instance) and
-  [`uptime-gizmo-sync` 1.1.0](https://github.com/starit/uptime-gizmo/blob/main/skills/uptime-gizmo-sync/SKILL.md)
+  [`uptime-gizmo-sync` 1.3.0](https://github.com/starit/uptime-gizmo/blob/main/skills/uptime-gizmo-sync/SKILL.md)
   (creates and updates monitors). Re-fetch from those URLs to update a copy.
   Neither needs a checkout of this repository.
 

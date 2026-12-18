@@ -1,12 +1,12 @@
 ---
 name: uptime-gizmo-sync
-version: 1.2.0
+version: 1.3.0
 description: Create and update monitors on an Uptime Gizmo instance over its HTTP API, so that a service added during development starts being watched. Use when asked to add monitoring for a new endpoint or service, to change how something is checked, to pause or resume a monitor, or to tag monitors. Covers idempotent create via externalRef, update, pause, resume, tagging, and attaching notification channels; deleting is not supported here and is left to the user.
 ---
 
 # Adding monitoring for what you just built
 
-This is version **1.2.0**. A newer copy, if one exists, is at
+This is version **1.3.0**. A newer copy, if one exists, is at
 [skills/uptime-gizmo-sync/SKILL.md](https://github.com/starit/uptime-gizmo/blob/main/skills/uptime-gizmo-sync/SKILL.md).
 Replace this file with that one before creating monitors: a stale skill omits
 fields the API now accepts, or describes ones it no longer does. See
@@ -142,13 +142,40 @@ somebody. Create it paused and resume when the service is live.
 | `web3-rpc` | `web3NetworkId` | Down when the newest block stops being recent |
 | `web3-contract` | `web3NetworkId`, `web3CallTo`, `web3CallData` | Reads one value out of a contract and compares it |
 | `llm` | `url` + `llmModel`, or `llmCredentialId` | One chat completion per check; asserts on the content, not the status code |
+| `json-query` | `url`, `jsonPath`, `expectedValue` | — |
+| `real-browser` | `url` | Optional `remoteBrowserId` and `screenshotDelay` in ms. |
+| `websocket-upgrade` | `url` | — |
+| `tailscale-ping` | `hostname` | — |
+| `sip-options` | `hostname`, `port` | — |
+| `smtp` | `hostname`, `port` | — |
+| `ntp` | `hostname`, `port` | — |
+| `steam` | `hostname`, `port` | — |
+| `gamedig` | `hostname`, `game` | — |
+| `docker` | `dockerHostId`, `dockerContainer` | Use the ID from `GET /api/v1/docker-hosts`. |
+| `push` | `pushToken` | Supply a unique random 32-character URL-safe token. It is never returned. |
+| `manual` | — | Set `manualStatus` to 0 (down), 1 (up) or 2 (pending). |
+| `pm2` | `systemServiceName` | — |
+| `system-service` | `systemServiceName` | — |
+| `globalping` | `subtype`, `location` | Use `url` for `http`, `hostname` for `ping` or `dns`. |
+| `mqtt` | `hostname`, `port`, `mqttTopic` | Use `mqttSuccessMessage` or set `mqttCheckType` to `json-query` with `jsonPath` and `expectedValue`. |
+| `rabbitmq` | `rabbitmqNodes`, `rabbitmqUsername`, `rabbitmqPassword` | Supply nodes as an array of URLs. |
+| `kafka-producer` | `kafkaProducerBrokers`, `kafkaProducerTopic`, `kafkaProducerMessage` | Brokers are an array of strings. Supply `kafkaProducerSaslOptions` as a JSON object string. |
+| `grpc-keyword` | `grpcUrl`, `grpcProtobuf`, `grpcServiceName`, `grpcMethod`, `grpcBody`, `keyword` | Use a JSON object string for `grpcBody`. |
+| `snmp` | `hostname`, `port`, `snmpVersion`, `snmpOid`, `expectedValue` | Use `radiusPassword` for the community or `snmpV3Username` for v3. Use `jsonPath` to select a value if needed. |
+| `radius` | `hostname`, `port`, `radiusUsername`, `radiusPassword`, `radiusSecret` | — |
+| `mysql` | `databaseConnectionString` | Use `radiusPassword` for the separate password. |
+| `postgres` | `databaseConnectionString` | — |
+| `sqlserver` | `databaseConnectionString` | — |
+| `oracledb` | `databaseConnectionString`, `basicAuthUser`, `basicAuthPass` | — |
+| `redis` | `databaseConnectionString` | — |
+| `mongodb` | `databaseConnectionString` | `databaseQuery` is a JSON object encoded as a string. |
 
 This table is the types `POST /api/v1/monitors` accepts — the same `enum` as
 `MonitorInput.type` in `GET /api/v1/openapi.json`. Any other `type` is refused
-with `400`. MQTT, gRPC and the rest exist in the UI; the API will not create
-them, because it cannot write the fields they need.
+with `400`. Use the live schema for optional fields. Omit write-only values
+when patching to preserve them. Keep credentials out of logs and examples.
 
-For `dns`, **`dnsResolveType`** is `A`, `AAAA`, `CAA`, `CNAME`, `MX`, `NS`, `PTR`, `SOA`, `SRV` or `TXT` — the `enum` on `MonitorInput.dnsResolveType`. Node will resolve `ANY` and others; this monitor cannot read them, they used to report up having checked nothing, and they are refused. Globalping's form offers a wider list; this API cannot create that type, and a `PATCH` of the same column is still this enum.
+For `dns`, **`dnsResolveType`** is `A`, `AAAA`, `CAA`, `CNAME`, `MX`, `NS`, `PTR`, `SOA`, `SRV` or `TXT` — the `enum` on `MonitorInput.dnsResolveType`. Node will resolve `ANY` and others; this monitor cannot read them, they used to report up having checked nothing, and they are refused. The same enum applies to Globalping DNS.
 
 ## Watching an inference endpoint
 
@@ -185,9 +212,7 @@ Two things to tell the person asking, because both are easy to get wrong:
 a day against a metered endpoint. Suggest an interval measured in minutes and
 leave `llmMaxTokens` low; it defaults to 16.
 
-**This API does not accept an API key.** There is no `llmApiKey` field, for the
-same reason there is no way to create a web3 network: a credential is entered by
-a human. A monitor you create reaches an endpoint that needs no key — a local
+**Monitor writes do not accept `llmApiKey`.** A monitor can use a local
 Ollama, vLLM or llama.cpp server — one whose key is already set in the UI, or one
 it names with `llmCredentialId`, where the key stays on the server:
 
@@ -241,9 +266,8 @@ non-EVM chains are planned and are not a type you can create: there is no
 so rather than inventing one.
 
 All three web3 types read through a **network** — a chain and an RPC endpoint,
-configured once in the instance's settings. You reference it by id and cannot
-create one: the endpoint URL usually carries an API key, so it is a credential a
-human enters.
+configured in Settings or with `POST /api/v1/web3-networks`. Reference the
+network by ID. The RPC URL is write-only and may contain credentials.
 
 ```bash
 curl -s -u "api:$KEY" "$URL/api/v1/web3-networks"
