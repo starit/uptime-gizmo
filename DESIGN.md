@@ -213,6 +213,7 @@ Density does not excuse inaccessible UI: keyboard focus, labels, contrast, error
 
 ### Status pages
 
+- Preserve the published title and path in destructive confirmations. Validate the path in the editor, including saves from preview. Let operators cancel a discard without losing the draft and explain which changes are already public.
 - In the directory, keep the title, path, domains, view and edit links visible. Allow long names and addresses to wrap. Identify the page in the delete confirmation.
 - Keep settings alongside services and incidents when both fit. On narrow screens, switch between them under a persistent toolbar. Preserve the draft during preview and distinguish posting an incident from saving the page.
 - Offer keyboard and touch alternatives to dragging groups and services. Keep the current status readable when uptime is hidden or no heartbeat has arrived.

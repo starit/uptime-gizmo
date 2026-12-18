@@ -176,10 +176,21 @@
                 <h2 id="statusPagePublishing" tabindex="-1">{{ $t("statusPagePublishing") }}</h2>
                 <div>
                     <label for="slug" class="gizmo-field-label">{{ $t("Slug") }}</label>
-                    <div class="gizmo-input-group">
-                        <span id="basic-addon3" class="gizmo-input-group__text">/status/</span>
-                        <input id="slug" v-model="config.slug" type="text" autocapitalize="none" :spellcheck="false" class="gizmo-native-control" />
+                    <div class="gizmo-input-group" dir="ltr">
+                        <span id="basic-addon3" class="gizmo-input-group__text slug-prefix">/status/</span>
+                        <input
+                            id="slug"
+                            ref="slugInput"
+                            v-model="config.slug"
+                            type="text"
+                            autocapitalize="none"
+                            :spellcheck="false"
+                            :aria-invalid="!!slugError"
+                            :aria-describedby="slugError ? 'slug-error' : undefined"
+                            class="gizmo-native-control"
+                        />
                     </div>
+                    <p v-if="slugError" id="slug-error" role="alert" class="gizmo-field__error">{{ slugError }}</p>
                 </div>
                 <div>
                     <div class="domain-heading">
@@ -306,10 +317,22 @@ import GizmoButton from "./gizmo/GizmoButton.vue";
 import GizmoIconButton from "./gizmo/GizmoIconButton.vue";
 
 const config = defineModel({ type: Object, required: true });
+defineProps({ slugError: { type: String, default: "" } });
 defineEmits([ "delete", "upload", "reset" ]);
+const slugInput = ref(null);
+defineExpose({ focusSlug });
 const body = ref(null);
 const domains = ref([]);
 const sections = [ "statusPageContent", "statusPageHeaderAppearance", "statusPageVisibility", "statusPagePublishing", "statusPageTracking", "Custom CSS" ];
+
+/**
+ * Keep the path and its validation message visible together.
+ * @returns {void}
+ */
+function focusSlug() {
+    slugInput.value.focus({ preventScroll: true });
+    slugInput.value.scrollIntoView({ block: "center" });
+}
 
 /**
  * Move focus into the scrollable form without changing the public URL.
@@ -423,6 +446,15 @@ function highlighter(code) {
         justify-content: flex-end;
         min-width: 0;
     }
+}
+
+.slug-prefix {
+    flex-shrink: 0;
+    white-space: nowrap;
+}
+
+#slug-error {
+    margin-top: 0.375rem;
 }
 
 .domain-heading, .domain-row {

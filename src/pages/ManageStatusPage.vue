@@ -60,6 +60,7 @@
         <Confirm
             ref="confirmDelete"
             btn-style="btn-danger"
+            :title="$t('statusPageDeleteTitle')"
             :yes-text="$t('Delete')"
             :no-text="$t('Cancel')"
             @yes="deleteStatusPage"

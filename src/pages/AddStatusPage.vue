@@ -125,8 +125,9 @@ export default {
                 if (res.ok) {
                     location.href = "/status/" + res.slug + "?edit";
                 } else {
-                    if (res.msg?.includes("UNIQUE constraint")) {
+                    if (res.msg === "statusPageTaken" || res.msg?.includes("UNIQUE constraint")) {
                         this.taken = true;
+                        this.$el.querySelector("#slug").focus();
                     } else {
                         this.$root.toastRes(res);
                     }

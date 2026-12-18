@@ -14,7 +14,11 @@
                 <font-awesome-icon icon="chevron-down" />
                 {{ $t("Status Pages") }}
             </a>
-            <div v-if="editorError" class="editor-message" role="alert">
+            <div v-if="$root.allowLoginDialog && !$root.loggedIn" class="editor-message" role="alert">
+                {{ $t("statusPageLoginRequired") }}
+                <a class="gizmo-native-button gizmo-native-button--secondary" href="/manage-status-page">{{ $t("Login") }}</a>
+            </div>
+            <div v-else-if="editorError" class="editor-message" role="alert">
                 {{ $t("statusPageEditorFailed") }}
                 <GizmoButton variant="secondary" @click="loadEditor">{{ $t("Retry") }}</GizmoButton>
             </div>
@@ -30,7 +34,7 @@
                     <font-awesome-icon :icon="preview ? 'edit' : 'eye'" />
                     {{ $t(preview ? "statusPageReturn" : "statusPagePreview") }}
                 </GizmoButton>
-                <GizmoButton v-if="!preview" class="editor-discard" variant="ghost" :disabled="loading" @click="discard">
+                <GizmoButton v-if="!preview" class="editor-discard" variant="ghost" :disabled="loading || posting" @click="$refs.confirmDiscard.show()">
                     <font-awesome-icon icon="undo" />
                     {{ $t("Discard") }}
                 </GizmoButton>
@@ -44,15 +48,17 @@
         <StatusPageSettings
             v-if="enableEditMode && editorReady"
             v-show="!preview"
+            ref="settings"
             v-model="config"
-            :inert="loading || !$root.socket.connected"
+            :inert="loading || !$root.socket.connected || !$root.loggedIn"
+            :slug-error="slugError"
             @delete="deleteDialog"
             @reset="resetToDefaultImage"
             @upload="showImageCropUploadMethod"
         />
 
         <!-- Main Status Page -->
-        <div ref="main" class="main" :class="mainClass" :inert="loading || (editMode && !$root.socket.connected)" data-testid="status-page-main">
+        <div ref="main" class="main" :class="mainClass" :inert="loading || (editMode && (!$root.socket.connected || !$root.loggedIn))" data-testid="status-page-main">
             <div v-if="hasToken && !enableEditMode" class="status-page-admin">
                 <a href="/manage-status-page" class="gizmo-native-button gizmo-native-button--secondary">
                     {{ $t("Status Pages") }}
@@ -404,13 +410,29 @@
 
         <Confirm
             v-if="enableEditMode"
+            ref="confirmDiscard"
+            btn-style="btn-danger"
+            :title="$t('statusPageDiscardTitle')"
+            :subject="publishedTitle"
+            :yes-text="$t('Discard')"
+            :no-text="$t('Cancel')"
+            @yes="discard"
+        >
+            {{ $t("statusPageDiscardHelp") }}
+        </Confirm>
+
+        <Confirm
+            v-if="enableEditMode"
             ref="confirmDelete"
             btn-style="btn-danger"
-            :yes-text="$t('Yes')"
-            :no-text="$t('No')"
+            :title="$t('statusPageDeleteTitle')"
+            :subject="publishedTitle"
+            :yes-text="$t('Delete')"
+            :no-text="$t('Cancel')"
             @yes="deleteStatusPage"
         >
-            {{ $t("deleteStatusPageMsg") }}
+            <bdi dir="ltr">/status/{{ slug }}</bdi>
+            <p class="tw-mt-2">{{ $t("deleteStatusPageMsg") }}</p>
         </Confirm>
 
         <component is="style" v-if="config.customCSS" type="text/css">
@@ -490,6 +512,8 @@ export default {
     data() {
         return {
             slug: null,
+            slugError: "",
+            publishedTitle: "",
             enableEditMode: false,
             enableEditIncidentMode: false,
             hasToken: false,
@@ -853,6 +877,10 @@ export default {
             document.title = title;
         },
 
+        "config.slug"() {
+            this.slugError = "";
+        },
+
         "$root.monitorList"() {
             let count = Object.keys(this.$root.monitorList).length;
 
@@ -884,7 +912,7 @@ export default {
     },
     methods: {
         warnBeforeLeave(event) {
-            if (this.enableEditMode) {
+            if (this.enableEditMode && this.editorReady) {
                 event.preventDefault();
                 event.returnValue = leavePageMsg;
             }
@@ -922,6 +950,7 @@ export default {
             this.$root.emitWithTimeout(REQUEST_TIMEOUT_MS, "getStatusPage", this.slug, (res) => {
                 if (res.ok) {
                     this.applyStatusPageConfig(res.config, { editor: true });
+                    this.publishedTitle = res.config.title;
                     this.editorReady = true;
                 } else {
                     this.editorError = true;
@@ -1083,11 +1112,22 @@ export default {
         },
 
         requestSave() {
+            if (!/^[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*$/.test(this.config.slug.trim())) {
+                this.showSlugError("statusPageInvalidPath");
+                return;
+            }
             if (this.enableEditIncidentMode && (this.incident?.title || this.incident?.content)) {
                 this.$refs.confirmSave.show();
                 return;
             }
             this.save();
+        },
+
+        showSlugError(message) {
+            this.slugError = this.$t(message);
+            this.preview = false;
+            this.showSettings = true;
+            this.$nextTick(() => this.$refs.settings.focusSlug());
         },
 
         /**
@@ -1106,7 +1146,11 @@ export default {
                         location.href = "/status/" + this.config.slug;
                     } else {
                         this.loading = false;
-                        toast.error(res.msg);
+                        if (res.msg === "statusPageTaken" || (res.msg?.includes("UNIQUE constraint") && res.msg.includes("slug"))) {
+                            this.showSlugError("statusPageTaken");
+                        } else {
+                            toast.error(res.msg);
+                        }
                     }
                 }
             );
@@ -1158,6 +1202,7 @@ export default {
          * @returns {void}
          */
         discard() {
+            this.enableEditMode = false;
             location.href = "/status/" + this.slug;
         },
 

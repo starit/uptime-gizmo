@@ -68,6 +68,8 @@ module.exports.statusPageSocketHandler = (socket) => {
             }
 
             await R.store(incidentBean);
+            // Incidents are published independently of saving the status page.
+            apicache.clear();
 
             callback({
                 ok: true,
@@ -88,6 +90,7 @@ module.exports.statusPageSocketHandler = (socket) => {
             let statusPageID = await StatusPage.slugToID(slug);
 
             await R.exec("UPDATE incident SET pin = 0 WHERE pin = 1 AND status_page_id = ? ", [statusPageID]);
+            apicache.clear();
 
             callback({
                 ok: true,
@@ -168,6 +171,7 @@ module.exports.statusPageSocketHandler = (socket) => {
             bean.lastUpdatedDate = R.isoDateTime(dayjs.utc());
 
             await R.store(bean);
+            apicache.clear();
 
             callback({
                 ok: true,
@@ -209,6 +213,7 @@ module.exports.statusPageSocketHandler = (socket) => {
             }
 
             await R.trash(bean);
+            apicache.clear();
 
             callback({
                 ok: true,
@@ -249,6 +254,7 @@ module.exports.statusPageSocketHandler = (socket) => {
             }
 
             await bean.resolve();
+            apicache.clear();
 
             callback({
                 ok: true,
@@ -301,6 +307,15 @@ module.exports.statusPageSocketHandler = (socket) => {
             }
 
             checkSlug(config.slug);
+
+            // Reject a conflicting rename before replacing the published logo on disk.
+            if (config.slug !== slug) {
+                const existingID = await StatusPage.slugToID(config.slug);
+                if (existingID && String(existingID) !== String(statusPage.id)) {
+                    callback({ ok: false, msg: "statusPageTaken", msgi18n: true });
+                    return;
+                }
+            }
 
             const header = "data:image/png;base64,";
 
@@ -460,6 +475,11 @@ module.exports.statusPageSocketHandler = (socket) => {
 
             checkSlug(slug);
 
+            if (await StatusPage.slugToID(slug)) {
+                callback({ ok: false, msg: "statusPageTaken", msgi18n: true });
+                return;
+            }
+
             let statusPage = R.dispense("status_page");
             statusPage.slug = slug;
             statusPage.title = title;
@@ -467,6 +487,7 @@ module.exports.statusPageSocketHandler = (socket) => {
             statusPage.icon = "";
             statusPage.autoRefreshInterval = 300;
             await R.store(statusPage);
+            apicache.clear();
 
             callback({
                 ok: true,

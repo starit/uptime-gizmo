@@ -71,8 +71,10 @@
     <Confirm
         ref="confirmDelete"
         btn-style="btn-danger"
-        :yes-text="$t('Yes')"
-        :no-text="$t('No')"
+        :title="$t('statusPageDeleteIncident')"
+        :subject="pendingDeleteIncident?.title"
+        :yes-text="$t('Delete')"
+        :no-text="$t('Cancel')"
         @yes="confirmDeleteIncident"
     >
         {{ $t("deleteIncidentMsg") }}
@@ -131,6 +133,9 @@ export default {
             this.open = true;
         },
         showDelete(incident) {
+            if (this.processing) {
+                return;
+            }
             this.pendingDeleteIncident = incident;
             this.$refs.confirmDelete.show();
         },

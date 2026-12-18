@@ -2,6 +2,7 @@
     <GizmoDialog
         :open="true"
         :title="$t('statusPageLogoUpload')"
+        :description="cropper?.step === 2 ? null : $t('statusPageLogoRequirements')"
         :close-label="$t('Close')"
         @update:open="$emit('close')"
     >
@@ -12,6 +13,7 @@
                 field="img"
                 :width="256"
                 :height="256"
+                :max-size="10240"
                 :lang-type="$i18n.locale === 'zh-TW' ? 'zh-tw' : $i18n.locale.split('-')[0]"
                 :lang-ext="{ preview: $t('statusPagePreview') }"
                 img-format="png"
@@ -19,6 +21,7 @@
                 :no-square="false"
                 @crop-success="$emit('crop', $event)"
             />
+            <p v-if="cropper?.hasError" class="gizmo-field__error" role="alert">{{ cropper.errorMsg }}</p>
         </div>
         <template #footer>
             <template v-if="cropper?.step === 2">
@@ -54,7 +57,7 @@ const cropper = ref(null);
         animation: none;
     }
 
-    .vicp-close, .vicp-operate {
+    .vicp-close, .vicp-operate, .vicp-error {
         display: none;
     }
 
