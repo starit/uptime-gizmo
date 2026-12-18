@@ -16,9 +16,10 @@ test.describe("Dialog primitives", () => {
         await page.goto("./dashboard");
     });
 
-    test("confirmation dialog manages keyboard focus and dismissals", async ({ page }) => {
+    test("confirmation dialog manages keyboard focus and dismissals", async ({ page, browserName }) => {
         const trigger = page.getByRole("button", { name: "Clear All Events" });
-        await trigger.click();
+        await expect(trigger).toBeEnabled();
+        await trigger.press("Enter");
 
         const dialog = page.getByRole("dialog", { name: "Clear All Events" });
         const closeButton = dialog.getByRole("button", { name: "Close" });
@@ -31,7 +32,8 @@ test.describe("Dialog primitives", () => {
         await expect(cancelButton).toBeFocused();
         await expect(page.locator("body")).toHaveCSS("overflow", "hidden");
 
-        await page.keyboard.press("Tab");
+        // WebKit on macOS uses Option+Tab to include buttons in keyboard navigation.
+        await page.keyboard.press(browserName === "webkit" && process.platform === "darwin" ? "Alt+Tab" : "Tab");
         await expect(confirmButton).toBeFocused();
         await page.keyboard.press("Tab");
         await expect(closeButton).toBeFocused();

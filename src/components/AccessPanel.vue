@@ -39,7 +39,7 @@ defineProps({
 .access-page {
     display: flex;
     min-height: 100dvh;
-    padding: clamp(0.75rem, 4vh, 3rem) 1rem clamp(1rem, 10vh, 6rem);
+    padding: clamp(0.75rem, 4vh, 3rem) min(1rem, 4vw) clamp(1rem, 10vh, 6rem);
     background: var(--color-surface-subtle);
     color: var(--color-text);
     overflow-wrap: anywhere;
@@ -48,6 +48,7 @@ defineProps({
 :global(body.dark .access-page) { background: var(--color-bg); }
 
 .access-content {
+    container: access / inline-size;
     width: min(100%, 27rem);
     min-width: 0;
     margin: auto;
@@ -96,6 +97,11 @@ defineProps({
         line-height: 1.3;
         text-wrap: balance;
     }
+}
+
+@container access (width < 17rem) {
+    .access-brand select { width: 100%; }
+    .access-panel { padding: 0.5rem; }
 }
 
 @media (max-height: 32rem) {
