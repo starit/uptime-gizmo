@@ -25,6 +25,14 @@ pnpm run dev
 
 The development frontend runs at <http://localhost:3000>. The backend runs at <http://localhost:3001>.
 
+Use the pnpm version pinned in `package.json` and include `patches/` in any
+isolated install. The SQLite installers use patches for the `tar` 8 stream API.
+The SQL Server driver uses a local fallback for `Promise.withResolvers` on Node 20.
+Both `tar` 8 and `tedious` 20 declare Node 22 or newer upstream. Use Node 22+
+when enforcing dependency engine checks. When updating these packages, run a
+clean install and the `test-download-dist.js` and `test-mssql-driver.js` tests
+on the oldest supported Node version.
+
 ## Project structure
 
 - `src/` — Vue frontend

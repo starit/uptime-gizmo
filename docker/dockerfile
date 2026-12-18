@@ -36,6 +36,7 @@ ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
 COPY --chown=node:node .npmrc .npmrc
 COPY --chown=node:node package.json package.json
 COPY --chown=node:node pnpm-lock.yaml pnpm-lock.yaml
+COPY --chown=node:node patches/ patches/
 # node-linker=hoisted produces a flat node_modules for the runtime image, so the
 # release stage does not depend on pnpm's symlink layout surviving COPY.
 RUN pnpm install --prod --frozen-lockfile --config.node-linker=hoisted

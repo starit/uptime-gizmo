@@ -1,0 +1,33 @@
+diff --git a/lib/connection.js b/lib/connection.js
+index f81d2afe..e1a035e5 100644
+--- a/lib/connection.js
++++ b/lib/connection.js
+@@ -96,2 +96,13 @@ const DEFAULT_DATEFORMAT = 'mdy';
+
++// Keep the fallback local to this driver while Gizmo supports Node 20.
++function withResolvers() {
++  if (Promise.withResolvers) return Promise.withResolvers();
++  let resolve, reject;
++  const promise = new Promise((res, rej) => {
++    resolve = res;
++    reject = rej;
++  });
++  return { promise, resolve, reject };
++}
++
+ /** Structure that defines the options that are necessary to authenticate the Tedious.JS instance with an `@azure/identity` token credential. */
+@@ -117,3 +128,3 @@ async function withAbortRace(signal, func) {
+     reject
+-  } = Promise.withResolvers();
++  } = withResolvers();
+
+@@ -1264,3 +1275,3 @@ class Connection extends _events.EventEmitter {
+       reject
+-    } = Promise.withResolvers();
++    } = withResolvers();
+     const encryptsocket = tls.connect(encryptOptions);
+@@ -2602,3 +2613,3 @@ class Connection extends _events.EventEmitter {
+       reject
+-    } = Promise.withResolvers();
++    } = withResolvers();
+     const onAbort = () => {
