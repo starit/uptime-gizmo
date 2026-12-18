@@ -42,6 +42,13 @@ describe(
             try {
                 await mysqlMonitor.check(monitor, heartbeat, {});
                 assert.strictEqual(heartbeat.status, UP, `Expected status ${UP} but got ${heartbeat.status}`);
+                // Check the negotiated session setting so a silently ignored URI
+                // option cannot make the compressed-protocol regression pass.
+                const compression = await mysqlMonitor.mysqlQuerySingleValue(
+                    connectionString + "?compress=true",
+                    "SELECT VARIABLE_VALUE FROM information_schema.SESSION_STATUS WHERE VARIABLE_NAME = 'COMPRESSION'"
+                );
+                assert.strictEqual(compression, "ON");
             } finally {
                 await container.stop();
             }

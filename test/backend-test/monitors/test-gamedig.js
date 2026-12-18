@@ -1,10 +1,44 @@
 const { describe, test, mock } = require("node:test");
 const assert = require("node:assert");
+const http = require("node:http");
+const { once } = require("node:events");
 const { GameDigMonitorType } = require("../../../server/monitor-types/gamedig");
 const { UP, PENDING } = require("../../../src/util");
 const { GameDig } = require("gamedig");
 
 describe("GameDig Monitor", () => {
+    test("Farming Simulator reads a local XML feed and rejects an invalid response", async (t) => {
+        let xml = `<Server name="农场 &amp; Friends" mapName="River">
+            <Slots numUsed="1" capacity="2">
+                <Player isUsed="true">Guest</Player>
+                <Player isUsed="false" />
+            </Slots>
+        </Server>`;
+        const server = http.createServer((req, res) => {
+            res.setHeader("Content-Type", "application/xml");
+            res.end(xml);
+        });
+        server.listen(0, "127.0.0.1");
+        await once(server, "listening");
+        t.after(() => server.close());
+
+        const monitor = {
+            hostname: "127.0.0.1",
+            port: server.address().port,
+            game: "farmingsimulator22",
+            gamedigGivenPortOnly: true,
+            gamedigToken: "fixture",
+        };
+        const game = new GameDigMonitorType();
+        const heartbeat = {};
+        await game.check(monitor, heartbeat, {});
+        assert.strictEqual(heartbeat.status, UP);
+        assert.strictEqual(heartbeat.msg, "农场 & Friends");
+
+        xml = "<Unavailable>";
+        await assert.rejects(game.check(monitor, {}, {}));
+    });
+
     test("check() sets status to UP when Gamedig.query returns valid server response", async () => {
         const gamedigMonitor = new GameDigMonitorType();
 
