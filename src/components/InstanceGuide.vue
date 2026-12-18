@@ -75,6 +75,10 @@ function onToggle(event: Event) {
 
 <style lang="scss" scoped>
 .instance-guide {
+    --guide-icon: 1rem;
+    --guide-gap: 0.5rem;
+    --guide-inset: 0.875rem;
+
     border: 1px solid var(--color-border);
     border-radius: var(--radius-md);
     background: var(--color-surface);
@@ -84,9 +88,9 @@ function onToggle(event: Event) {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.5rem;
+    gap: var(--guide-gap);
     min-height: 2.5rem;
-    padding: 0.5rem 0.875rem;
+    padding: 0.5rem var(--guide-inset);
     color: var(--color-text);
     font-weight: 600;
     cursor: pointer;
@@ -119,6 +123,7 @@ function onToggle(event: Event) {
 }
 
 .instance-guide__icon {
+    width: var(--guide-icon);
     color: var(--color-interactive);
 }
 
@@ -127,9 +132,12 @@ function onToggle(event: Event) {
 .instance-guide__body {
     max-height: 12rem;
     overflow-y: auto;
-    padding: 0 0.875rem 0.75rem;
+    padding: 0 var(--guide-inset) 0.75rem;
+    padding-inline-start: calc(var(--guide-inset) + var(--guide-icon) + var(--guide-gap));
     color: var(--color-text-muted);
-    line-height: 1.6;
+    font-size: var(--text-ui);
+    font-weight: var(--weight-normal);
+    line-height: 1.5;
     white-space: pre-line;
     overflow-wrap: anywhere;
 
