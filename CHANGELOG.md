@@ -2,7 +2,7 @@
 
 See [Release notes](docs/releases/README.md) for the version index and date conventions.
 
-## [3.0.0-beta.10](docs/releases/3.0.0-beta.10.md) — Draft
+## [3.0.0-beta.10](docs/releases/3.0.0-beta.10.md) — 2026-12-19 UTC
 
 The dashboard and status pages have been redesigned, and REST and MCP clients can configure more monitor types and integrations.
 

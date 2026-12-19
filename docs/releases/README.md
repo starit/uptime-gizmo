@@ -8,7 +8,7 @@ Later dates record when the release workflow prepared the release.
 
 | Version | Date or status |
 | --- | --- |
-| [3.0.0-beta.10](./3.0.0-beta.10.md) | Draft |
+| [3.0.0-beta.10](./3.0.0-beta.10.md) | 2026-12-19 UTC |
 | [3.0.0-beta.9](./3.0.0-beta.9.md) | 2026-09-24 UTC |
 | [3.0.0-beta.8](./3.0.0-beta.8.md) | 2026-09-21 UTC |
 | [3.0.0-beta.7](./3.0.0-beta.7.md) | 2026-09-21 UTC |
