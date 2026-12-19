@@ -20,16 +20,15 @@ types, notification providers, and deployment model, and adds a REST API, an MCP
 server, AI and EVM monitoring, and a rebuilt interface.
 
 See the **[Wiki](docs/wiki)** for feature guides and current screenshots.
+Browse **[Release notes](docs/releases/README.md)** for changes and upgrade guidance by version.
 
-### 3.0.0-beta.6 highlights
+### Selected features
 
 - **Ordered Web3 RPC fallback.** EVM monitors can try up to 10 same-chain RPC
   networks in priority order. Network deletion previews its monitor impact,
   promotes a valid fallback atomically, and reloads affected running monitors.
 - **Security maintenance.** JSONata, Axios, MySQL2, LiquidJS, gRPC, Protobuf,
   WebSocket, and HTTP cookie-agent dependencies are updated to patched versions.
-
-### 3.0.0-beta.5 highlights
 
 - **[Monitor inventory](docs/articles/monitor-inventory.md).** A full-width
   Monitors page with searchable, sortable List, Grid and Cards layouts,

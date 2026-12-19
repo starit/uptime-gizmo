@@ -1,7 +1,7 @@
 import "dotenv/config";
 import * as childProcess from "child_process";
 import fs from "fs";
-import { generateChangelogAI } from "../generate-changelog.mjs";
+import { releaseBody } from "./notes.mjs";
 import { createRelease } from "./lib.mjs";
 
 const version = process.env.RELEASE_VERSION || process.env.RELEASE_BETA_VERSION;
@@ -42,9 +42,10 @@ if (!fs.existsSync(prNumberFile)) {
 }
 const prNumber = fs.readFileSync(prNumberFile, "utf-8").trim();
 
-console.log("Generating changelog...");
-const changelog = await generateChangelogAI(previousVersion);
-console.log("Changelog generated.");
+if (!/^\d+$/.test(prNumber)) {
+    throw new Error("Invalid release PR number");
+}
+const changelog = dryRun ? null : releaseBody(version);
 
 /*
  * Take the PR out of draft before merging it.
@@ -74,4 +75,6 @@ if (dryRun) {
 console.log(`Squash merging PR #${prNumber}...`);
 execSync(`gh pr merge ${prNumber} --squash --delete-branch --subject "Update to ${version}" --admin`);
 
-await createRelease(version, changelog, isBeta, distTarGz);
+if (!dryRun) {
+    await createRelease(version, changelog, isBeta, distTarGz);
+}

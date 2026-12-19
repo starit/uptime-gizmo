@@ -324,6 +324,9 @@ export async function createReleasePR(version, previousVersion, dryRun, branchNa
 
 This PR prepares the release for version ${version}.
 
+[Review the release notes](https://github.com/starit/uptime-gizmo/blob/${branchName}/docs/releases/${version}.md)
+and [compare the changes](https://github.com/starit/uptime-gizmo/compare/${previousVersion}...${branchName}).
+
 ### Release Artifacts
 The \`dist.tar.gz\` archive will be available as an artifact in the [workflow run](${artifactLink}).
 `;
@@ -386,10 +389,6 @@ export async function createRelease(version, changelog, isBeta = false, distTarG
     // 3. Create draft release with changelog and dist.tar.gz
     console.log(`Creating draft release ${version}...`);
 
-    const releaseBody = `## ${version}
-
-${changelog}`;
-
     let releaseArgs = ["release", "create", version];
 
     if (distTarGz) {
@@ -401,7 +400,7 @@ ${changelog}`;
         releaseArgs.push(distTarGz);
     }
 
-    releaseArgs = releaseArgs.concat(["--draft", "--title", version, "--notes", releaseBody]);
+    releaseArgs = releaseArgs.concat(["--draft", "--title", version, "--notes", changelog]);
 
     if (isBeta) {
         releaseArgs.push("--prerelease");

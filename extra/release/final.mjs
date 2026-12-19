@@ -12,6 +12,7 @@ import {
     createReleasePR,
 } from "./lib.mjs";
 import { resolvePreviousVersionRevision } from "../generate-changelog.mjs";
+import { prepareNotes } from "./notes.mjs";
 import semver from "semver";
 
 const repoNames = getRepoNames();
@@ -55,7 +56,8 @@ checkDocker();
 // Check if the tag exists
 await checkTagExists(repoNames, version);
 
-// node extra/beta/update-version.js
+// Include the tracked notes and both indexes in the version bump commit.
+prepareNotes(version, previousVersion, { write: !dryRun });
 await import("../update-version.mjs");
 
 // Create Pull Request (gh pr create will handle pushing the branch)
@@ -93,7 +95,7 @@ if (!dryRun) {
 // Create dist.tar.gz
 await createDistTarGz();
 
-// Auto-finish: generate changelog, squash merge PR (non-dry-run only), create draft release with dist.tar.gz
+// Merge the release PR and reuse its reviewed Markdown for the GitHub draft.
 await import("./finish.mjs");
 
 // Removed update wiki to keep it simple

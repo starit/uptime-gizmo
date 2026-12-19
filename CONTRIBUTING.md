@@ -33,6 +33,41 @@ when enforcing dependency engine checks. When updating these packages, run a
 clean install and the `test-download-dist.js` and `test-mssql-driver.js` tests
 on the oldest supported Node version.
 
+## Release notes
+
+Create `docs/releases/<version>.md` with the exact version as the title.
+Use the first paragraph for the changelog summary. Keep the rest focused on
+what changed for users, including upgrade steps and compatibility limits.
+Use absolute links so the same Markdown works in a GitHub release.
+
+```markdown
+# 3.0.0-beta.10
+
+_Draft_
+
+One short paragraph summarizing this release.
+
+## Highlights
+
+- Describe a change and when it matters.
+```
+
+1. Run `pnpm run release-notes` and commit the note, `docs/releases/README.md`
+   and `CHANGELOG.md` together. Check for drift with `pnpm run release-notes --check`.
+2. Run `pnpm run release-notes --preview 3.0.0-beta.10 3.0.0-beta.9` with
+   the previous tag available locally. Compare the printed commit list with
+   the preview, including changes made outside pull requests. Preview only
+   reads local files and Git history.
+3. Optionally run `pnpm run generate-changelog 3.0.0-beta.9 ai` with GitHub CLI
+   and OpenCode to suggest a PR summary. Review it before adding anything to
+   the draft. The release jobs do not call an AI service.
+
+Beta and final release jobs check the draft before creating a branch.
+The release commit sets the UTC date, adds the comparison link and regenerates
+both indexes. The GitHub draft uses the same Markdown and includes the build
+archive. Publishing remains manual. Workflow dry runs still create a branch
+and draft PR. Use the local preview for a read-only check.
+
 ## Project structure
 
 - `src/` — Vue frontend

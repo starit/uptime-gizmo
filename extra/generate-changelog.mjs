@@ -3,6 +3,7 @@
 // GitHub CLI (gh command) is required
 
 import * as childProcess from "child_process";
+import { pathToFileURL } from "node:url";
 
 const ignoreList = [
     "louislam",
@@ -131,7 +132,7 @@ const categoryList = {
     },
 };
 
-if (import.meta.main) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
     await main();
 }
 
@@ -144,7 +145,9 @@ async function main() {
     const action = process.argv[3];
     const categorizedMap = process.argv[4] ? JSON.parse(process.argv[4]) : null;
 
-    if (action === "generate") {
+    if (action === "ai" && previousVersion) {
+        console.log(await generateChangelogAI(previousVersion));
+    } else if (action === "generate") {
         console.log(`Generating changelog since version ${previousVersion}...`);
         console.log(await generateChangelog(previousVersion, categorizedMap));
     } else {
@@ -269,7 +272,6 @@ export async function generateChangelogAI(previousVersion) {
             {
                 encoding: "utf-8",
                 timeout: 120000,
-                shell: true,
                 cwd: process.cwd(),
                 env: process.env,
             }

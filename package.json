@@ -70,6 +70,7 @@
         "rebase-pr-to-1.23.X": "node extra/rebase-pr.js 1.23.X",
         "reset-migrate-aggregate-table-state": "node extra/reset-migrate-aggregate-table-state.js",
         "generate-changelog": "node ./extra/generate-changelog.mjs",
+        "release-notes": "node ./extra/release/notes.mjs",
         "create-release": "node ./extra/release/create-release.mjs",
         "stress-create-monitors": "node extra/stress-create-monitors.mjs",
         "seed-demo-instance": "node extra/seed-demo-instance.mjs"
