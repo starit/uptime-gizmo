@@ -331,17 +331,18 @@ docker run -d --restart=always -p 3001:3001 -v uptime-gizmo:/app/data --name upt
 
 ### Upgrading from Uptime Kuma
 
-Uptime Gizmo `3.0.0-beta.5` supports only the following tested database upgrade
-paths:
+Stop Kuma and migrate a **copy of the complete data directory**. Keep the
+original intact for recovery.
 
-| Source | Beta.5 support | Notes |
+| Kuma source | Gizmo `3.0.0-beta.10` | Current source (unreleased) |
 | --- | --- | --- |
-| Uptime Kuma `2.5.0` with SQLite | Supported | Stop Kuma and migrate a copy of the complete data directory |
-| Uptime Kuma `2.5.1` or newer | Not supported | Use a later Gizmo release that explicitly supports the source version |
-| Uptime Gizmo `3.0.0-beta.4` | Supported | The existing database migrates at startup |
+| `2.5.0` with SQLite | Tested | Tested |
+| `2.5.1` with SQLite | Unsupported | Tested |
+| Newer Kuma versions or other database engines | Unverified | Unverified |
 
-Always migrate a backup, not the only copy of the source data. Do not downgrade
-Kuma or edit its migration records to bypass this limit.
+**Do not use beta.10 for Kuma 2.5.1.** It can start with an incomplete schema.
+The current source stops startup if a recorded migration file is missing.
+Do not downgrade Kuma or edit migration records to bypass this check.
 
 This table covers a complete database upgrade. **Settings → Backup** moves only
 configuration between Gizmo instances; it does not import a Kuma database. See

@@ -42,23 +42,30 @@ database, it also includes a native backup of that database.
 Gizmo must recognize every migration recorded by the source database. Use only
 a source version listed below.
 
-The compatibility matrix for Uptime Gizmo `3.0.0-beta.5` is:
+The following paths apply to the current source (unreleased).
 
 | Source | Database | Status |
 | --- | --- | --- |
 | Uptime Gizmo `3.0.0-beta.4` | SQLite, MariaDB, or MySQL | Supported |
-| Uptime Kuma `2.5.0` | SQLite | Supported and tested with a stopped data-directory copy |
-| Uptime Kuma `2.5.0` | MariaDB or MySQL | Not yet tested |
-| Uptime Kuma `2.5.1` or newer | Any engine | Not supported by beta.5 |
+| Uptime Kuma `2.5.0` and `2.5.1` | SQLite | Tested with stopped data-directory copies, including restart |
+| Uptime Kuma `2.5.0` and `2.5.1` | MariaDB or MySQL | Not yet tested |
+| Uptime Kuma newer than `2.5.1` | Any engine | Not yet verified |
 
 > [!WARNING]
-> Beta.5 does not include an upstream migration added in Kuma `2.5.1`. A newer
-> Kuma database may open while Gizmo's own migrations remain unapplied. Existing
-> monitors can appear normal even though permissions, API keys, Backup, and
-> other Gizmo features have an incomplete schema.
+> Released Gizmo `3.0.0-beta.10` was tested with Kuma `2.5.0` on SQLite.
+> It lacks the migration added in Kuma `2.5.1` and can start with an incomplete
+> schema. For `2.5.1`, use a build containing the compatibility fix.
 
-Do not downgrade Kuma or edit `knex_migrations`. Keep an untouched backup and
-use a Gizmo release that explicitly supports the source version.
+1. Stop Kuma and keep an untouched backup of the entire data directory.
+2. Start Gizmo on a separate, writable copy. For Docker, mount the copy at
+   `/app/data`. Keep Kuma stopped to avoid duplicate monitoring and notifications.
+3. Check the startup logs, sign in and verify monitors, history and status pages.
+   Restart Gizmo and check again before switching traffic.
+
+If startup reports **Missing migration files**, the build does not recognize
+the database history. Use a compatible build on a fresh copy or restart the
+original version with its untouched data. Do not edit `knex_migrations` or
+open the upgraded copy with an older version.
 
 This matrix applies to complete databases, including accounts and history. It
 does not apply to Gizmo's configuration-only `.ugbackup` files.

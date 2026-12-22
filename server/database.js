@@ -487,10 +487,31 @@ class Database {
 
         let hasTable = await R.hasTable("docker_host");
         if (!hasTable) {
+            await this.checkMigrationHistory();
             const { createTables } = require("../db/knex_init_db");
             await createTables();
         } else {
             log.debug("db", "MariaDB database already exists");
+        }
+    }
+
+    /**
+     * Check history before legacy patches can write to an incompatible database.
+     * @returns {Promise<void>}
+     */
+    static async checkMigrationHistory() {
+        if (!(await R.knex.schema.hasTable("knex_migrations"))) {
+            return;
+        }
+        const files = await fsAsync.readdir(this.knexMigrationsPath, { withFileTypes: true });
+        const known = new Set(files.filter((file) => file.isFile() && file.name.endsWith(".js")).map((file) => file.name));
+        const applied = await R.knex("knex_migrations").pluck("name");
+        const missing = applied.filter((name) => !known.has(name));
+        if (missing.length) {
+            throw new Error(
+                `Incompatible database. Missing migration files: ${JSON.stringify(missing)}. ` +
+                "Use a compatible Uptime Gizmo version or restore a pre-upgrade backup. Do not edit knex_migrations."
+            );
         }
     }
 
@@ -501,6 +522,7 @@ class Database {
      * @returns {Promise<void>}
      */
     static async patch(port = undefined, hostname = undefined) {
+        await this.checkMigrationHistory();
         // Still need to keep this for old versions of Uptime Gizmo
         if (Database.dbConfig.type === "sqlite") {
             await this.patchSqlite();
@@ -519,23 +541,12 @@ class Database {
             await R.knex.migrate.latest({
                 directory: Database.knexMigrationsPath,
             });
-
-            // Enable foreign key check for SQLite
+        } finally {
             if (Database.dbConfig.type === "sqlite") {
                 await R.exec("PRAGMA foreign_keys = ON");
             }
-
-            await this.migrateAggregateTable(port, hostname);
-        } catch (e) {
-            // Allow missing patch files for downgrade or testing pr.
-            if (e.message.includes("the following files are missing:")) {
-                log.warn("db", e.message);
-                log.warn("db", "Database migration failed, you may be downgrading Uptime Gizmo.");
-            } else {
-                log.error("db", "Database migration failed");
-                throw e;
-            }
         }
+        await this.migrateAggregateTable(port, hostname);
     }
 
     /**

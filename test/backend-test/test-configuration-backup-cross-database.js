@@ -61,7 +61,9 @@ async function initialize(db, engine) {
     await require("../../db/knex_init_db").createTables();
     const directory = path.join(__dirname, "../../db/knex_migrations");
     const lastBeta5 = "2026-08-29-0200-llm-monitor-credential.js";
-    const migrations = fs.readdirSync(directory).filter((name) => name.endsWith(".js") && name <= lastBeta5).sort();
+    // Backported after beta.10 with its original upstream timestamp.
+    const kuma251 = "2026-08-18-0000-sqlite-only-drop-analytics-type-check.js";
+    const migrations = fs.readdirSync(directory).filter((name) => name.endsWith(".js") && name <= lastBeta5 && name !== kuma251).sort();
     assert.equal(migrations.at(-1), lastBeta5);
     await db.migrate.latest({
         migrationSource: {
