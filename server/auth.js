@@ -46,7 +46,7 @@ exports.login = async function (username, password) {
  * and what the key permits. An expired, inactive or unknown key resolves to
  * null, which is the only "not authorised" answer.
  * @param {string} key API key to verify
- * @param {boolean} strict require the management key format and valid expiration
+ * @param {boolean} strict require management access, a valid key format and valid expiration
  * @returns {Promise<object|null>} the api_key record, or null
  */
 async function resolveAPIKey(key, strict = false) {
@@ -64,7 +64,9 @@ async function resolveAPIKey(key, strict = false) {
 
     let hash = await R.findOne("api_key", " id=? ", [index]);
 
-    if (hash === null) {
+    // A Kuma key can still authenticate a Prometheus scrape. Management
+    // requires explicit eligibility even for read-only routes like whoami.
+    if (hash === null || (strict && ![ 0, false ].includes(hash.metrics_only))) {
         return null;
     }
 
@@ -124,7 +126,7 @@ async function estateOwnerID(fallback) {
  * Bind the key's own permissions and the shared estate it can access.
  * @param {express.Request} req request receiving the principal
  * @param {string} password API key
- * @param {boolean} strict enforce the management key format
+ * @param {boolean} strict enforce management API key requirements
  * @returns {Promise<boolean>} whether authentication succeeded
  */
 async function authenticateKey(req, password, strict = false) {
@@ -147,7 +149,7 @@ async function authenticateKey(req, password, strict = false) {
         accountID: apiKey.user_id,
         estateID: estateID,
         apiKeyID: apiKey.id,
-        readOnly: strict ? ![ 0, false ].includes(apiKey.read_only) : Boolean(apiKey.read_only),
+        readOnly: strict ? ![ 0, false ].includes(apiKey.read_only) : Boolean(apiKey.metrics_only || apiKey.read_only),
     };
     return true;
 }

@@ -29,7 +29,8 @@ class APIKey extends BeanModel {
             userID: this.user_id,
             createdDate: this.created_date,
             active: this.active,
-            readOnly: Boolean(this.read_only),
+            metricsOnly: Boolean(this.metrics_only),
+            readOnly: Boolean(this.metrics_only || this.read_only),
             expires: this.expires,
             status: this.getStatus(),
         };
@@ -47,7 +48,8 @@ class APIKey extends BeanModel {
             userID: this.user_id,
             createdDate: this.created_date,
             active: this.active,
-            readOnly: Boolean(this.read_only),
+            metricsOnly: Boolean(this.metrics_only),
+            readOnly: Boolean(this.metrics_only || this.read_only),
             expires: this.expires,
             status: this.getStatus(),
         };

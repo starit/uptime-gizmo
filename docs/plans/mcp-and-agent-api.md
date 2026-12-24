@@ -96,7 +96,8 @@ That was over-designed. The product's multi-user model is deliberately minimal
 narrower than three scopes imply: what an agent needs is a credential that can
 look at everything and change nothing.
 
-Two booleans are enough.
+Keys marked `metrics_only` can authenticate only to `/metrics`. For management
+keys, two flags determine permissions.
 
 | Carried by | Flag | Meaning |
 | --- | --- | --- |
@@ -111,7 +112,8 @@ day it is written.
 
 Rules:
 
-- Existing keys migrate to `read_only = false`, so nothing breaks.
+- Kuma keys imported during a direct upgrade retain access to `/metrics` only.
+  Existing Gizmo keys keep their management permissions.
 - The UI defaults new keys to read-only, because that is the safe default and
   the common case for automation that only observes.
 - The check happens in middleware, before the route, derived from the key

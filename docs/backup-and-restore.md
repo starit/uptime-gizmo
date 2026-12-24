@@ -62,6 +62,16 @@ The following paths apply to the current source (unreleased).
 3. Check the startup logs, sign in and verify monitors, history and status pages.
    Restart Gizmo and check again before switching traffic.
 
+On a direct upgrade from Kuma, existing API keys are marked **Metrics only**
+in **Settings → API Keys**. Prometheus can keep using the same credentials
+for `/metrics`. These keys cannot authenticate to the management API, even
+for reads. Disabling and re-enabling a key preserves this restriction.
+
+Existing Gizmo databases keep their current key permissions. Earlier builds
+did not record which keys came from Kuma. If you already upgraded with one of
+those builds, review the keys used by your collectors and revoke any that
+should no longer have management access.
+
 If startup reports **Missing migration files**, the build does not recognize
 the database history. Use a compatible build on a fresh copy or restart the
 original version with its untouched data. Do not edit `knex_migrations` or

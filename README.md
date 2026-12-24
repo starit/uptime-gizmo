@@ -344,6 +344,10 @@ original intact for recovery.
 The current source stops startup if a recorded migration file is missing.
 Do not downgrade Kuma or edit migration records to bypass this check.
 
+On a direct upgrade to the current source, Kuma API keys keep access to
+`/metrics` only. Create a separate Gizmo key for the management API.
+Upgrading an existing Gizmo database preserves its key permissions.
+
 This table covers a complete database upgrade. **Settings → Backup** moves only
 configuration between Gizmo instances; it does not import a Kuma database. See
 [Backing up and restoring](docs/backup-and-restore.md#uptime-kuma-migration-compatibility)

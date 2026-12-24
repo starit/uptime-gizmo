@@ -15,6 +15,7 @@ describe("v1 management security boundaries", () => {
     const basic = (password, username = "api") => "Basic " + Buffer.from(username + ":" + password).toString("base64");
     const writer = basic("uk1_" + secret);
     const reader = basic("uk2_" + secret);
+    const metrics = basic("uk3_" + secret);
     let server;
     let base;
 
@@ -23,13 +24,14 @@ describe("v1 management security boundaries", () => {
         const hash = await passwordHash.generate(secret);
         await R.exec("INSERT INTO user (id, username, password, active) VALUES (1, 'owner', ?, 1), (2, 'reader', ?, 1)", [ hash, hash ]);
         await R.exec("INSERT INTO api_key (id, key, name, user_id, active, expires, read_only) VALUES (1, ?, 'writer', 1, 1, NULL, 0), (2, ?, 'reader', 2, 1, NULL, 1)", [ hash, hash ]);
+        await R.exec("INSERT INTO api_key (id, key, name, user_id, metrics_only, read_only) VALUES (3, ?, 'Kuma', 1, 1, 0)", [ hash ]);
         await Settings.set("apiKeysEnabled", true);
         await Settings.set("instanceOwnerId", 1);
         const app = express();
         app.use(express.json());
         app.use("/api/v1", router.bodyError);
         app.use(router);
-        app.get("/legacy", apiAuth, (req, res) => res.sendStatus(200));
+        app.get("/metrics", apiAuth, (req, res) => res.sendStatus(200));
         server = await new Promise((resolve) => {
             const listener = app.listen(0, "127.0.0.1", () => resolve(listener));
         });
@@ -65,7 +67,7 @@ describe("v1 management security boundaries", () => {
         await Settings.set("disableAuth", true);
         try {
             assert.equal((await call("openapi.json")).status, 200);
-            assert.equal((await fetch(base + "/legacy")).status, 200);
+            assert.equal((await fetch(base + "/metrics")).status, 200);
             assert.equal((await call("whoami")).status, 401);
             assert.equal((await call("tags", undefined, "POST", { name: "test", color: "#123456" })).status, 401);
             assert.equal((await call("whoami", writer)).status, 401);
@@ -76,7 +78,7 @@ describe("v1 management security boundaries", () => {
         await Settings.set("apiKeysEnabled", false);
         try {
             const session = basic(secret, "owner");
-            assert.equal((await fetch(base + "/legacy", { headers: { Authorization: session } })).status, 200);
+            assert.equal((await fetch(base + "/metrics", { headers: { Authorization: session } })).status, 200);
             assert.equal((await call("whoami", session)).status, 401);
             assert.equal((await call("whoami", writer)).status, 401);
             assert.equal((await call("openapi.json")).status, 200);
@@ -84,6 +86,29 @@ describe("v1 management security boundaries", () => {
             await Settings.set("apiKeysEnabled", true);
         }
         assert.equal(await R.count("tag"), 0);
+    });
+
+    it("limits migrated Kuma keys to metrics and preserves Gizmo key permissions", async () => {
+        const scrape = (auth) => fetch(base + "/metrics", { headers: { Authorization: auth } });
+        for (const key of [ metrics, reader, writer ]) {
+            assert.equal((await scrape(key)).status, 200);
+        }
+        const migrated = (await R.findOne("api_key", "id = 3")).toPublicJSON();
+        assert.equal(migrated.metricsOnly, true);
+        assert.equal(migrated.readOnly, true);
+        assert.equal(Object.hasOwn(migrated, "key"), false);
+        assert.equal((await call("whoami", metrics)).status, 401);
+        assert.equal((await call("monitors", metrics)).status, 401);
+        assert.equal((await call("tags", metrics, "POST", { name: "refused", color: "#123456" })).status, 401);
+        assert.equal(await R.count("tag"), 0);
+        await R.exec("UPDATE api_key SET active = 0 WHERE id = 3");
+        assert.equal((await scrape(metrics)).status, 401);
+        await R.exec("UPDATE api_key SET active = 1 WHERE id = 3");
+        assert.equal((await scrape(metrics)).status, 200);
+        assert.equal((await call("whoami", metrics)).status, 401);
+        assert.equal((await call("whoami", reader)).status, 200);
+        assert.equal((await call("tags", reader, "POST", {})).status, 403);
+        assert.equal((await call("whoami", writer)).body.data.readOnly, false);
     });
 
     it("rejects malformed keys, expired keys and disabled keys or accounts", async () => {
