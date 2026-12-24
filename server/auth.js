@@ -183,7 +183,7 @@ exports.v1ApiAuth = async function (req, res, next) {
         });
         middleware(req, res, () => {
             delete req.auth;
-            apiThroughputGate(req, res, next).catch(unavailable);
+            apiThroughputGate(req, res, next, true).catch(unavailable);
         });
     } catch {
         unavailable();
@@ -217,9 +217,10 @@ function authSource(req) {
  * @param {express.Request} req Express request object
  * @param {express.Response} res Express response object
  * @param {express.NextFunction} next Next handler in chain
+ * @param {boolean} management include the v1 error envelope
  * @returns {Promise<void>}
  */
-async function apiThroughputGate(req, res, next) {
+async function apiThroughputGate(req, res, next, management = false) {
     const apiKeyID = req.principal?.apiKeyID;
     if (apiKeyID === undefined || isUnlimitedApiKey(apiKeyID)) {
         next();
@@ -232,6 +233,7 @@ async function apiThroughputGate(req, res, next) {
         res.status(429).set("Retry-After", "60").json({
             ok: false,
             msg: apiThroughputRateLimiter.errorMessage,
+            ...(management && { error: { code: "rate_limited", message: apiThroughputRateLimiter.errorMessage } }),
         });
         return;
     }
@@ -369,9 +371,11 @@ exports.apiAuth = async function (req, res, next) {
  */
 exports.requireWrite = function (req, res, next) {
     if (req.principal?.readOnly !== false) {
+        const message = "This API key is read-only.";
         res.status(403).json({
             ok: false,
-            msg: "This API key is read-only.",
+            msg: message,
+            error: { code: "read_only", message },
         });
         return;
     }

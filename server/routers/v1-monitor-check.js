@@ -32,34 +32,43 @@ function assertCloudMonitor(bean) {
 }
 
 /**
- * Validate a complete draft, including older transports for which the
- * persisted monitor model historically accepted incomplete configuration.
+ * Validate a complete draft or the fields affected by a partial edit.
+ * A metadata edit must still work on older, incomplete transport settings.
  * @param {object} bean merged monitor
+ * @param {object|null} changes changed database columns, or null for a full check
  * @returns {void}
  * @throws {Error} when the target or schedule cannot be used
  */
-function checkDraft(bean) {
-    if (!bean.name?.trim() || bean.name.length > 150) {
+function checkDraft(bean, changes = null) {
+    const full = !changes || [
+        "type", "url", "port", "hostname", "web3_network_id", "web3_address", "llm_credential_id",
+        "llm_model", "keyword", "dns_resolve_server", "dns_resolve_type",
+    ].some((key) => key in changes);
+    const check = (key) => full || key in changes;
+    if (check("name") && (!bean.name?.trim() || bean.name.length > 150)) {
         throw new Error("name must contain 1 to 150 characters");
     }
-    if (!bean.type || !(bean.interval >= 1 && bean.retry_interval >= 1)) {
+    if (!bean.type || (check("interval") && !(bean.interval >= 1)) || (check("retry_interval") && !(bean.retry_interval >= 1))) {
         throw new Error("A type and positive check and retry intervals are required");
     }
-    if (HTTP_TYPES.includes(bean.type) || (bean.type === "llm" && !bean.llm_credential_id)) {
-        if (!URL.canParse(bean.url) || ![ "http:", "https:" ].includes(new URL(bean.url).protocol)) {
-            throw new Error("An HTTP or HTTPS URL is required");
-        }
-    }
-    if ([ bean.timeout, bean.maxretries, bean.maxredirects, bean.resend_interval ].some((value) => value < 0)) {
+    if ([ "timeout", "maxretries", "maxredirects", "resend_interval" ].some((key) => check(key) && bean[key] < 0)) {
         throw new Error("Timeout, retry, redirect and resend settings cannot be negative");
     }
-    if (bean.accepted_statuscodes_json) {
+    if (check("accepted_statuscodes_json") && bean.accepted_statuscodes_json) {
         const codes = JSON.parse(bean.accepted_statuscodes_json);
-        if (!codes.length || codes.some((entry) => {
+        if (!Array.isArray(codes) || !codes.length || codes.some((entry) => {
             const [ from, to = from ] = String(entry).split("-");
             return typeof entry !== "string" || !/^[1-5]\d{2}(-[1-5]\d{2})?$/.test(entry) || from > to;
         })) {
             throw new Error("Invalid acceptedStatuscodes range");
+        }
+    }
+    if (!full) {
+        return;
+    }
+    if (HTTP_TYPES.includes(bean.type) || (bean.type === "llm" && !bean.llm_credential_id)) {
+        if (!URL.canParse(bean.url) || ![ "http:", "https:" ].includes(new URL(bean.url).protocol)) {
+            throw new Error("An HTTP or HTTPS URL is required");
         }
     }
     if (bean.type === "dns" && (!bean.dns_resolve_server?.trim() || !bean.dns_resolve_type || !(bean.port >= 1 && bean.port <= 65535))) {

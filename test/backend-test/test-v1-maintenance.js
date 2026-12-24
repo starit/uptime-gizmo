@@ -515,6 +515,41 @@ describe("/api/v1/maintenances", () => {
         assert.strictEqual(body.data.startTime, null);
     });
 
+    it("rolls back windows and both sets of links before changing the live schedule", async () => {
+        const path = "/api/v1/maintenances";
+        const draft = { title: "Atomic", strategy: "manual", monitorIds: [ 1 ], statusPageIds: [ 1 ] };
+        const { body: created } = await call("POST", path, draft);
+        const id = created.data.id;
+        const live = scheduled.get(id);
+        const count = await R.count("maintenance");
+        const notifications = notified.length;
+        await R.exec(`CREATE TRIGGER reject_link BEFORE INSERT ON maintenance_status_page
+                      BEGIN SELECT RAISE(ABORT, 'link failed'); END`);
+        try {
+            const failed = await call("POST", path, { ...draft, title: "New window" });
+            assert.strictEqual(failed.status, 500);
+            assert.strictEqual(await R.count("maintenance"), count);
+            const patch = await call("PATCH", path + "/" + id, { ...draft, title: "Changed", monitorIds: [ 2 ] });
+            assert.strictEqual(patch.status, 500);
+            assert.strictEqual(live.title, draft.title);
+            assert.strictEqual((await R.load("maintenance", id)).title, draft.title);
+            assert.deepStrictEqual((await call("GET", path + "/" + id)).body.data, created.data);
+        } finally {
+            await R.exec("DROP TRIGGER reject_link");
+        }
+
+        await R.exec(`CREATE TRIGGER reject_delete BEFORE DELETE ON maintenance
+                      BEGIN SELECT RAISE(ABORT, 'delete failed'); END`);
+        try {
+            assert.strictEqual((await call("DELETE", path + "/" + id)).status, 500);
+            assert.strictEqual(scheduled.get(id), live);
+            assert.strictEqual(notified.length, notifications);
+            assert.deepStrictEqual((await call("GET", path + "/" + id)).body.data, created.data);
+        } finally {
+            await R.exec("DROP TRIGGER reject_delete");
+        }
+    });
+
     it("leaves the scheduled window untouched when a PATCH is refused", async () => {
         const { body: created } = await call("POST", "/api/v1/maintenances", {
             title: "Stable",

@@ -270,7 +270,7 @@ describe("v1 summary endpoints agree with their sources", () => {
 
         for (const row of overview) {
             const latest = await R.getRow(
-                "SELECT status, time FROM heartbeat WHERE monitor_id = ? ORDER BY time DESC LIMIT 1",
+                "SELECT status, time FROM heartbeat WHERE monitor_id = ? ORDER BY time DESC, id DESC LIMIT 1",
                 [ row.id ]
             );
 
@@ -287,16 +287,18 @@ describe("v1 summary endpoints agree with their sources", () => {
         const overview = (await get("/api/v1/overview")).data;
 
         for (const row of overview) {
-            const transition = await R.getRow(
-                "SELECT time FROM heartbeat WHERE monitor_id = ? AND important = 1 ORDER BY time DESC LIMIT 1",
+            const history = await R.getAll(
+                "SELECT status, time FROM heartbeat WHERE monitor_id = ? ORDER BY time DESC, id DESC",
                 [ row.id ]
             );
-
-            assert.strictEqual(
-                row.since,
-                transition ? transition.time : null,
-                `since disagrees with the last transition for monitor ${row.id}`
-            );
+            let since = null;
+            for (const beat of history) {
+                if (beat.status !== row.status) {
+                    break;
+                }
+                since = beat.time;
+            }
+            assert.strictEqual(row.since, since, `since disagrees with the last transition for monitor ${row.id}`);
         }
     });
 
@@ -348,16 +350,16 @@ describe("v1 summary endpoints agree with their sources", () => {
         );
     });
 
-    it("reports only transitions, and only inside the window it says it used", async () => {
+    it("reports only important heartbeats inside the requested window", async () => {
         const body = await get("/api/v1/changes?hours=24");
         const cutoff = new Date(Date.now() - body.window.hours * 3600 * 1000);
 
         assert.ok(body.data.length > 0, "the fixture should produce changes, or this proves nothing");
 
         for (const change of body.data) {
-            // Heartbeat times are stored without a zone, in local time.
+            // The database stores UTC without a zone suffix.
             assert.ok(
-                new Date(change.time) > cutoff,
+                new Date(change.time.replace(" ", "T") + "Z") > cutoff,
                 `a change at ${change.time} is older than the ${body.window.hours}h window`
             );
 
@@ -365,16 +367,15 @@ describe("v1 summary endpoints agree with their sources", () => {
                 "SELECT important FROM heartbeat WHERE monitor_id = ? AND time = ? LIMIT 1",
                 [ change.monitorID, change.time ]
             );
-            assert.strictEqual(beat?.important, 1, `a change at ${change.time} is not a transition`);
+            assert.strictEqual(beat?.important, 1, `a change at ${change.time} is not marked important`);
         }
     });
 
-    it("agrees with the overview about when the current state began", async () => {
+    it("agrees with the overview when each transition is marked important", async () => {
         const overview = new Map((await get("/api/v1/overview")).data.map((m) => [ m.id, m ]));
         const changes = (await get("/api/v1/changes?hours=24")).data;
 
-        // The newest change for a monitor inside the window is the transition
-        // into its current state, which is exactly what `since` reports.
+        // In this fixture every transition is important and there are no reminders.
         const newest = new Map();
         for (const change of changes) {
             if (!newest.has(change.monitorID)) {
@@ -390,6 +391,38 @@ describe("v1 summary endpoints agree with their sources", () => {
                 time,
                 `changes and overview disagree about when monitor ${id} entered its current state`
             );
+        }
+    });
+
+    it("dates pending retries and repeated alerts from the first beat in the current state", async () => {
+        await seedMonitor({ id: 7, name: "retrying" });
+        const start = minutesAgo(5);
+        const latest = minutesAgo(1);
+        for (const [ status, time, important ] of [
+            [ 2, minutesAgo(20), 0 ],
+            [ 1, minutesAgo(10), 1 ],
+            [ 2, start, 0 ],
+            [ 2, latest, 0 ],
+        ]) {
+            await R.exec("INSERT INTO heartbeat (monitor_id, status, time, important) VALUES (7, ?, ?, ?)", [ status, time, important ]);
+        }
+        for (const path of [ "overview", "incidents/active" ]) {
+            const row = (await get("/api/v1/" + path)).data.find((m) => m.id === 7);
+            assert.strictEqual(row.status, 2);
+            assert.strictEqual(row.since, start);
+            assert.strictEqual(row.lastCheck, latest);
+        }
+        const events = (await get("/api/v1/changes?hours=24")).data.filter((event) => event.monitorID === 7);
+        assert.deepStrictEqual(events.map((event) => event.status), [ 1 ]);
+
+        // A later insert in the same second wins, and a reminder does not restart the incident.
+        await R.exec("INSERT INTO heartbeat (monitor_id, status, time, important) VALUES (7, 0, ?, 1)", [ latest ]);
+        assert.strictEqual((await get("/api/v1/monitors/7/heartbeats?limit=1")).data[0].status, 0);
+        await seedBeat({ monitorId: 7, status: 0, ago: 0, important: 1 });
+        for (const path of [ "overview", "incidents/active" ]) {
+            const row = (await get("/api/v1/" + path)).data.find((m) => m.id === 7);
+            assert.strictEqual(row.status, 0);
+            assert.strictEqual(row.since, latest);
         }
     });
 });

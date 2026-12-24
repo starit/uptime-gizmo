@@ -107,7 +107,9 @@ describe("v1 management security boundaries", () => {
         assert.equal((await scrape(metrics)).status, 200);
         assert.equal((await call("whoami", metrics)).status, 401);
         assert.equal((await call("whoami", reader)).status, 200);
-        assert.equal((await call("tags", reader, "POST", {})).status, 403);
+        const denied = await call("tags", reader, "POST", {});
+        assert.equal(denied.status, 403);
+        assert.deepEqual(denied.body.error, { code: "read_only", message: denied.body.msg });
         assert.equal((await call("whoami", writer)).body.data.readOnly, false);
     });
 
@@ -134,6 +136,39 @@ describe("v1 management security boundaries", () => {
             await R.exec("UPDATE user SET active = 1 WHERE id = 1");
         }
         assert.equal((await call("whoami", writer)).status, 200);
+    });
+
+    it("returns a structured rate limit error on v1 and preserves the metrics response", async (t) => {
+        t.mock.method(require("../../server/rate-limiter").apiThroughputRateLimiter, "removeTokens", async () => -1);
+        const limited = await call("whoami", writer);
+        assert.equal(limited.status, 429);
+        assert.equal(limited.headers.get("retry-after"), "60");
+        assert.deepEqual(limited.body.error, { code: "rate_limited", message: limited.body.msg });
+        const scrape = await fetch(base + "/metrics", { headers: { Authorization: writer } });
+        assert.equal(scrape.status, 429);
+        assert.deepEqual(await scrape.json(), { ok: false, msg: limited.body.msg });
+    });
+
+    it("only toggles keys belonging to the signed-in account in a shared estate", async () => {
+        const handlers = new Map();
+        require("../../server/socket-handlers/api-key-socket-handler").apiKeySocketHandler({
+            userID: 1, loginUserID: 2, on: (event, handler) => handlers.set(event, handler),
+        });
+        const active = (id) => R.getCell("SELECT active FROM api_key WHERE id = ?", [ id ]);
+        const toggle = (event, id) => handlers.get(event)(id, (result) => assert.equal(result.ok, true));
+        try {
+            await toggle("disableAPIKey", 1);
+            assert.equal(await active(1), 1);
+            await toggle("disableAPIKey", 2);
+            assert.equal(await active(2), 0);
+            await R.exec("UPDATE api_key SET active = 0 WHERE id = 1");
+            await toggle("enableAPIKey", 1);
+            assert.equal(await active(1), 0);
+            await toggle("enableAPIKey", 2);
+            assert.equal(await active(2), 1);
+        } finally {
+            await R.exec("UPDATE api_key SET active = 1 WHERE id IN (1, 2)");
+        }
     });
 
     it("never gives a missing principal or an unspecified permission write access", () => {

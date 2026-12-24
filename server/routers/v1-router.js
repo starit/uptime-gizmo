@@ -960,7 +960,7 @@ router.get(
 
         const rows = await R.getAll(
             `SELECT status, time, ping, msg, important, duration
-             FROM heartbeat WHERE monitor_id = ? ORDER BY time DESC LIMIT ?`,
+             FROM heartbeat WHERE monitor_id = ? ORDER BY time DESC, id DESC LIMIT ?`,
             [ monitor.id, limit ]
         );
 
@@ -1005,6 +1005,40 @@ function parseBoundedInteger(raw, fallback, min, max) {
 // supported database DATETIME types.
 const MAX_UNIX_SECONDS = 253402300799;
 
+/**
+ * Read each monitor's latest beat and the start of its current run of
+ * identical statuses. A pending retry need not be marked important, and a
+ * reminder can be important without changing the status.
+ * @param {number} userID estate owner
+ * @param {object} options filters on the latest beat
+ * @param {string|null} options.since exclude monitors not checked since this time
+ * @param {boolean} options.incidentsOnly select only active, down or pending monitors
+ * @returns {Promise<object[]>} current states
+ */
+async function readCurrentStates(userID, { since = null, incidentsOnly = false } = {}) {
+    return R.getAll(
+        `SELECT m.id, m.name, m.active, h.status, h.time AS last_check, h.ping,
+                (SELECT b.time FROM heartbeat b
+                 WHERE b.monitor_id = m.id
+                   AND b.time >= COALESCE(p.time, '1000-01-01 00:00:00')
+                   AND (p.id IS NULL OR b.time > p.time OR b.id > p.id)
+                 ORDER BY b.time, b.id LIMIT 1) AS state_since
+         FROM monitor m
+         LEFT JOIN heartbeat h ON h.id = (
+             SELECT id FROM heartbeat WHERE monitor_id = m.id ORDER BY time DESC, id DESC LIMIT 1
+         )
+         LEFT JOIN heartbeat p ON p.id = (
+             SELECT id FROM heartbeat WHERE monitor_id = m.id AND status <> h.status
+             ORDER BY time DESC, id DESC LIMIT 1
+         )
+         WHERE m.user_id = ?
+           ${incidentsOnly ? "AND m.active = 1 AND h.status IN (0, 2)" : ""}
+           ${since !== null ? "AND h.time > ?" : ""}
+         ORDER BY m.name, m.id`,
+        since === null ? [ userID ] : [ userID, since ]
+    );
+}
+
 /*
  * The question an agent actually asks, answered in one call: what is the state
  * of everything right now. Assembled here rather than left to the caller, so a
@@ -1041,49 +1075,11 @@ router.get(
             sinceDateTime = new Date(sinceSeconds * 1000).toISOString().slice(0, 19).replace("T", " ");
         }
 
-        const rows = await R.getAll("SELECT * FROM monitor WHERE user_id = ? ORDER BY name", [
-            req.principal?.estateID ?? null,
-        ]);
-        let monitors = R.convertToBeans("monitor", rows);
-
-        if (sinceDateTime !== null && monitors.length > 0) {
-            /*
-             * A monitor's latest beat is at least as recent as any of its
-             * beats, so "has one after this" and "its last one is after this"
-             * select the same rows — and the first is a plain index range over
-             * monitor_time_index rather than a per-monitor maximum.
-             *
-             * A monitor never checked has no beat at all and so is not
-             * reported. It has nothing to say that the previous answer did not
-             * already contain, which is the same reason an unchanged one is
-             * left out.
-             */
-            const placeholders = monitors.map(() => "?").join(",");
-            const moved = await R.getAll(
-                `SELECT DISTINCT monitor_id FROM heartbeat
-                 WHERE time > ? AND monitor_id IN (${placeholders})`,
-                [ sinceDateTime, ...monitors.map((monitor) => monitor.id) ]
-            );
-            const movedIds = new Set(moved.map((row) => row.monitor_id));
-            monitors = monitors.filter((monitor) => movedIds.has(monitor.id));
-        }
-
+        const monitors = await readCurrentStates(req.principal?.estateID ?? null, { since: sinceDateTime });
         const certificates = await readCertificates(monitors.map((monitor) => monitor.id));
 
         const data = [];
         for (const monitor of monitors) {
-            const beat = await R.getRow(
-                "SELECT status, time, ping FROM heartbeat WHERE monitor_id = ? ORDER BY time DESC LIMIT 1",
-                [ monitor.id ]
-            );
-
-            // The transition into the current state, which is what "since when"
-            // means. important = 1 marks those and is covered by an index.
-            const since = await R.getRow(
-                "SELECT time FROM heartbeat WHERE monitor_id = ? AND important = 1 ORDER BY time DESC LIMIT 1",
-                [ monitor.id ]
-            );
-
             let uptime = null;
             try {
                 uptime = (await UptimeCalculator.getUptimeCalculator(monitor.id)).get24Hour().uptime;
@@ -1097,10 +1093,10 @@ router.get(
                 id: monitor.id,
                 name: monitor.name,
                 active: Boolean(monitor.active),
-                status: beat ? beat.status : null,
-                lastCheck: beat ? beat.time : null,
-                since: since ? since.time : null,
-                ping: beat ? beat.ping : null,
+                status: monitor.status,
+                lastCheck: monitor.last_check,
+                since: monitor.state_since,
+                ping: monitor.ping,
                 uptime24h: uptime,
                 ...(certificates.get(monitor.id) ?? { certValid: null, certExpiresAt: null }),
             });
@@ -1185,31 +1181,14 @@ router.get(
     "/api/v1/incidents/active",
     apiAuth,
     route(async (req, res) => {
-        const rows = await R.getAll(
-            `SELECT m.id, m.name, h.status, h.time AS last_check
-             FROM monitor m
-             JOIN heartbeat h ON h.id = (
-                 SELECT id FROM heartbeat WHERE monitor_id = m.id ORDER BY time DESC LIMIT 1
-             )
-             WHERE m.user_id = ? AND m.active = 1 AND h.status IN (0, 2)
-             ORDER BY m.name`,
-            [ req.principal?.estateID ?? null ]
-        );
-
-        const data = [];
-        for (const row of rows) {
-            const since = await R.getRow(
-                "SELECT time FROM heartbeat WHERE monitor_id = ? AND important = 1 ORDER BY time DESC LIMIT 1",
-                [ row.id ]
-            );
-            data.push({
-                id: row.id,
-                name: row.name,
-                status: row.status,
-                lastCheck: row.last_check,
-                since: since ? since.time : null,
-            });
-        }
+        const rows = await readCurrentStates(req.principal?.estateID ?? null, { incidentsOnly: true });
+        const data = rows.map((row) => ({
+            id: row.id,
+            name: row.name,
+            status: row.status,
+            lastCheck: row.last_check,
+            since: row.state_since,
+        }));
 
         res.json({ ok: true, data });
     })
@@ -1218,8 +1197,8 @@ router.get(
 /*
  * State transitions in a window.
  *
- * Reads only heartbeats flagged important, which is what marks a transition and
- * is covered by monitor_important_time_index. Bounded on both axes: an agent
+ * Reads the upstream important-event feed, covered by monitor_important_time_index.
+ * Pending retries can change the current status without an event. An agent
  * asking an open question must not be able to pull an instance's whole history
  * in one call. See docs/plans/mcp-and-agent-api.md.
  */
@@ -1245,7 +1224,7 @@ router.get(
              FROM heartbeat h
              JOIN monitor m ON m.id = h.monitor_id
              WHERE m.user_id = ? AND h.important = 1 AND h.time > ?
-             ORDER BY h.time DESC
+             ORDER BY h.time DESC, h.id DESC
              LIMIT ?`,
             [ req.principal?.estateID ?? null, since, limit ]
         );
@@ -2084,32 +2063,52 @@ async function assertMaintenanceLinks(monitorIds, statusPageIds, userID) {
 }
 
 /**
- * Replace a window's links where the request supplied them.
- * @param {number} maintenanceID the window
- * @param {number[]|undefined} monitorIds monitors to link, or undefined to leave them
- * @param {number[]|undefined} statusPageIds status pages to link, or undefined to leave them
+ * RedBean's transaction helper swallows errors. Propagate failures so the
+ * scheduler and API clients only see committed maintenance changes.
+ * @param {Function} write changes to make with the transaction
  * @returns {Promise<void>}
  */
-async function replaceMaintenanceLinks(maintenanceID, monitorIds, statusPageIds) {
-    if (monitorIds !== undefined) {
-        await R.exec("DELETE FROM monitor_maintenance WHERE maintenance_id = ?", [ maintenanceID ]);
-        for (const monitorID of monitorIds) {
-            await R.exec("INSERT INTO monitor_maintenance (monitor_id, maintenance_id) VALUES (?, ?)", [ monitorID, maintenanceID ]);
-        }
+async function maintenanceTransaction(write) {
+    const trx = await R.begin();
+    try {
+        await write(trx);
+        await trx.commit();
+    } catch (error) {
+        await trx.rollback();
+        throw error;
     }
-    if (statusPageIds !== undefined) {
-        await R.exec("DELETE FROM maintenance_status_page WHERE maintenance_id = ?", [ maintenanceID ]);
-        for (const statusPageID of statusPageIds) {
-            await R.exec("INSERT INTO maintenance_status_page (status_page_id, maintenance_id) VALUES (?, ?)", [ statusPageID, maintenanceID ]);
+}
+
+/**
+ * Store a detached window and replace only the links supplied in the request.
+ * @param {object} bean the window
+ * @param {object} parsed validated request
+ * @param {number[]|undefined} parsed.monitorIds monitors to link, if supplied
+ * @param {number[]|undefined} parsed.statusPageIds status pages to link, if supplied
+ * @returns {Promise<void>}
+ */
+async function storeMaintenance(bean, { monitorIds, statusPageIds }) {
+    await maintenanceTransaction(async (trx) => {
+        await trx.store(bean);
+        if (monitorIds !== undefined) {
+            await trx.exec("DELETE FROM monitor_maintenance WHERE maintenance_id = ?", [ bean.id ]);
+            for (const monitorID of monitorIds) {
+                await trx.exec("INSERT INTO monitor_maintenance (monitor_id, maintenance_id) VALUES (?, ?)", [ monitorID, bean.id ]);
+            }
         }
-    }
+        if (statusPageIds !== undefined) {
+            await trx.exec("DELETE FROM maintenance_status_page WHERE maintenance_id = ?", [ bean.id ]);
+            for (const statusPageID of statusPageIds) {
+                await trx.exec("INSERT INTO maintenance_status_page (status_page_id, maintenance_id) VALUES (?, ?)", [ statusPageID, bean.id ]);
+            }
+        }
+    });
 }
 
 /**
  * Find a window the caller owns, answering 404 when there is none.
  *
- * Returns the scheduled bean when the server holds one, so that changing it
- * changes the object whose cron job is running rather than a copy beside it.
+ * Keep edits detached from the running cron job until the database commits.
  * @param {express.Request} req Express request
  * @param {express.Response} res Express response
  * @returns {Promise<object|null>} the window, or null once a 404 has been sent
@@ -2123,16 +2122,20 @@ async function ownedMaintenance(req, res) {
         res.status(404).json({ ok: false, error: { code: "not_found", message: "No such maintenance window" } });
         return null;
     }
-    return lifecycle.liveMaintenance(stored.id) ?? stored;
+    return stored;
 }
 
 /**
- * Store a window's state after a change and tell anyone watching.
+ * Apply committed changes to the existing scheduled object and notify watchers.
  * @param {object} bean the window
  * @returns {Promise<void>}
  */
 async function settleMaintenance(bean) {
-    await lifecycle.scheduleMaintenance(bean);
+    const live = lifecycle.liveMaintenance(bean.id);
+    if (live) {
+        live.import(bean.export(false));
+    }
+    await lifecycle.scheduleMaintenance(live ?? bean);
     // Status pages cache the maintenance state they show.
     apicache.clear();
     await lifecycle.notifyMaintenanceChanged(bean.user_id);
@@ -2193,8 +2196,7 @@ router.post(
         }
 
         bean.user_id = userID;
-        await R.store(bean);
-        await replaceMaintenanceLinks(bean.id, parsed.monitorIds, parsed.statusPageIds);
+        await storeMaintenance(bean, parsed);
         await settleMaintenance(bean);
         await sendMaintenance(res, bean, 201);
     })
@@ -2217,18 +2219,13 @@ router.patch(
             const current = await maintenanceToAPI(bean, links.get(Number(bean.id)));
             parsed = parseMaintenanceBody(req.body, current);
             await assertMaintenanceLinks(parsed.monitorIds, parsed.statusPageIds, userID);
-            // jsonToBean assigns field by field and can throw part way, on a
-            // cron it cannot parse. Trying it on a scratch bean first keeps a
-            // refused body from leaving the scheduled window half-changed.
-            await Maintenance.jsonToBean(R.dispense("maintenance"), parsed.form);
+            await Maintenance.jsonToBean(bean, parsed.form);
         } catch (e) {
             badRequest(res, e);
             return;
         }
 
-        await Maintenance.jsonToBean(bean, parsed.form);
-        await R.store(bean);
-        await replaceMaintenanceLinks(bean.id, parsed.monitorIds, parsed.statusPageIds);
+        await storeMaintenance(bean, parsed);
         await settleMaintenance(bean);
         await sendMaintenance(res, bean);
     })
@@ -2245,12 +2242,13 @@ router.delete(
         }
 
         const id = Number(bean.id);
+        await maintenanceTransaction(async (trx) => {
+            // Explicitly remove links even on databases without cascading deletes.
+            await trx.exec("DELETE FROM monitor_maintenance WHERE maintenance_id = ?", [ id ]);
+            await trx.exec("DELETE FROM maintenance_status_page WHERE maintenance_id = ?", [ id ]);
+            await trx.exec("DELETE FROM maintenance WHERE id = ? AND user_id = ?", [ id, req.principal?.estateID ?? null ]);
+        });
         lifecycle.unscheduleMaintenance(id);
-        // The links cascade on databases that enforce foreign keys; deleting
-        // them first does not depend on that.
-        await R.exec("DELETE FROM monitor_maintenance WHERE maintenance_id = ?", [ id ]);
-        await R.exec("DELETE FROM maintenance_status_page WHERE maintenance_id = ?", [ id ]);
-        await R.exec("DELETE FROM maintenance WHERE id = ? AND user_id = ?", [ id, req.principal?.estateID ?? null ]);
         apicache.clear();
         await lifecycle.notifyMaintenanceChanged(bean.user_id);
         res.json({ ok: true, data: { deleted: [ id ] } });
@@ -2368,9 +2366,7 @@ async function prepareMonitor(bean, columns, full = false) {
         await assertWeb3NetworkSelection(bean.web3_network_id, getFallbackIDs(bean), bean.user_id);
     }
     bean.validate();
-    if (full || creating || [ "type", "url", "port", "hostname", "web3_network_id", "llm_credential_id" ].some((key) => key in columns)) {
-        checkDraft(bean);
-    }
+    checkDraft(bean, full || creating ? null : columns);
 }
 
 /**
@@ -2630,34 +2626,48 @@ router.delete(
         }
 
         const userID = req.principal?.estateID ?? null;
-        const removed = [ bean.id ];
+        const removed = new Set([ bean.id ]);
+        let unlinked = [];
 
         if (bean.type === "group") {
-            const kids = (await Monitor.getChildren(bean.id)) ?? [];
-            for (const child of kids) {
-                if (children === "delete") {
-                    await Monitor.deleteMonitorRecursively(child.id, userID);
-                    removed.push(child.id);
-                    await lifecycle.notifyMonitorDeleted(userID, child.id);
-                } else {
-                    await lifecycle.notifyMonitorChanged(userID, child.id);
+            // Capture the tree before removing any rows. Keep the root first
+            // in the response and stop descendants before their parents.
+            const groups = [ bean.id ];
+            for (const groupID of groups) {
+                const kids = await R.getAll(
+                    "SELECT id, type FROM monitor WHERE parent = ? AND user_id = ? ORDER BY id",
+                    [ groupID, userID ]
+                );
+                if (children === "unlink") {
+                    await R.exec("UPDATE monitor SET parent = NULL WHERE parent = ? AND user_id = ?", [ groupID, userID ]);
+                    unlinked = kids;
+                    break;
                 }
-            }
-
-            if (children === "unlink") {
-                await Monitor.unlinkAllChildren(bean.id);
+                for (const child of kids) {
+                    if (!removed.has(child.id) && child.type === "group") {
+                        groups.push(child.id);
+                    }
+                    removed.add(child.id);
+                }
             }
         }
 
-        await Monitor.deleteMonitor(bean.id, userID);
+        const deletionOrder = [ ...removed ].reverse();
+        for (const id of deletionOrder) {
+            await Monitor.deleteMonitor(id, userID);
+        }
 
         // The badge endpoints cache by monitor; a deleted one must stop
         // answering from cache.
         apicache.clear();
 
-        await lifecycle.notifyMonitorDeleted(userID, bean.id);
-
-        res.json({ ok: true, data: { deleted: removed } });
+        for (const child of unlinked) {
+            await lifecycle.notifyMonitorChanged(userID, child.id);
+        }
+        for (const id of deletionOrder) {
+            await lifecycle.notifyMonitorDeleted(userID, id);
+        }
+        res.json({ ok: true, data: { deleted: [ ...removed ] } });
     })
 );
 
@@ -2977,9 +2987,8 @@ router.post("/api/v1/monitors/:id/resume", apiAuth, requireWrite, route(setMonit
  * there is no owner to check against. Requiring the tag to exist is the whole
  * of what can be verified, and the plan has been corrected to say so.
  *
- * Attaching is idempotent on (monitor, tag): a second call with a different
- * value updates it rather than adding a second row, since a monitor carrying
- * the same tag twice is not a state the UI can represent.
+ * Keep the single-value upsert for existing clients. The UI can attach a
+ * tag multiple times, so avoid guessing which value to replace or remove.
  */
 router.post(
     "/api/v1/monitors/:monitorId/tags",
@@ -2994,8 +3003,13 @@ router.post(
         // tagID rather than tagId: whoami answers userID and changes answers
         // monitorID, so this is the convention the rest of the API already uses.
         const tagID = Number(req.body?.tagID);
-        if (!Number.isInteger(tagID)) {
-            badRequest(res, new Error("tagID is required and must be an integer"));
+        if (!Number.isSafeInteger(tagID) || tagID < 1) {
+            badRequest(res, new Error("tagID is required and must be a positive integer"));
+            return;
+        }
+        const { append = false } = req.body;
+        if (typeof append !== "boolean") {
+            badRequest(res, new Error("append must be a boolean"));
             return;
         }
 
@@ -3009,22 +3023,30 @@ router.post(
         }
 
         const value = req.body?.value == null ? "" : String(req.body.value);
-        const existing = await R.findOne("monitor_tag", " monitor_id = ? AND tag_id = ? ", [ monitor.id, tagID ]);
-
-        if (existing) {
-            existing.value = value;
-            await R.store(existing);
-        } else {
+        const links = await R.find("monitor_tag", " monitor_id = ? AND tag_id = ? ", [ monitor.id, tagID ]);
+        const matched = links.some((link) => (link.value ?? "") === value);
+        const create = !matched && (append || !links.length);
+        if (create) {
             await R.exec("INSERT INTO monitor_tag (monitor_id, tag_id, value) VALUES (?, ?, ?)", [
                 monitor.id,
                 tagID,
                 value,
             ]);
+        } else if (!matched) {
+            if (links.length > 1) {
+                res.status(409).json({
+                    ok: false,
+                    error: { code: "ambiguous_tag", message: "Multiple values exist. Use append to add a value or detach one first." },
+                });
+                return;
+            }
+            links[0].value = value;
+            await R.store(links[0]);
         }
 
         await lifecycle.notifyMonitorChanged(req.principal?.estateID ?? null, monitor.id);
 
-        res.status(existing ? 200 : 201).json({
+        res.status(create ? 201 : 200).json({
             ok: true,
             data: { monitorID: monitor.id, tagID, value },
         });
@@ -3165,12 +3187,24 @@ router.delete(
             return;
         }
 
-        const link = await R.findOne("monitor_tag", " monitor_id = ? AND tag_id = ? ", [
+        const value = req.query.value;
+        if (value !== undefined && typeof value !== "string") {
+            badRequest(res, new Error("value must be a single string"));
+            return;
+        }
+        const links = await R.find("monitor_tag", " monitor_id = ? AND tag_id = ? ", [
             monitor.id,
             req.params.tagId,
         ]);
-
-        if (!link) {
+        if (value === undefined && links.length > 1) {
+            res.status(409).json({
+                ok: false,
+                error: { code: "ambiguous_tag", message: "Multiple values exist. Specify the value to detach." },
+            });
+            return;
+        }
+        const matches = links.filter((link) => value === undefined || (link.value ?? "") === value);
+        if (!matches.length) {
             res.status(404).json({
                 ok: false,
                 error: { code: "not_found", message: "That tag is not on that monitor" },
@@ -3178,7 +3212,7 @@ router.delete(
             return;
         }
 
-        await R.trash(link);
+        await R.knex("monitor_tag").whereIn("id", matches.map((link) => link.id)).del();
         await lifecycle.notifyMonitorChanged(req.principal?.estateID ?? null, monitor.id);
 
         res.json({ ok: true, data: { monitorID: monitor.id, tagID: Number(req.params.tagId) } });
@@ -3288,6 +3322,41 @@ function schemaFor(fields) {
 }
 
 /**
+ * Document the shared auth, input and handler failures alongside each
+ * operation's more specific error descriptions.
+ * @param {object} paths OpenAPI path items including generated integrations
+ * @returns {void}
+ */
+function describeErrors(paths) {
+    const content = { "application/json": { schema: { $ref: "#/components/schemas/ApiError" } } };
+    for (const methods of Object.values(paths)) {
+        for (const [ method, operation ] of Object.entries(methods)) {
+            const { responses, requestBody, parameters } = operation;
+            if (requestBody || parameters?.some((parameter) => parameter.in === "path")) {
+                responses[400] ??= { description: "Invalid request" };
+            }
+            if (requestBody) {
+                responses[413] ??= { description: "Request body too large" };
+                responses[415] ??= { description: "Unsupported request encoding" };
+            }
+            if (method !== "get") {
+                responses[403] ??= { description: "Write access denied" };
+            }
+            responses[401] ??= { description: "A valid API key is required" };
+            responses[429] ??= { description: "Key allowance exceeded" };
+            responses[429].headers = { "Retry-After": { description: "Seconds before retrying", schema: { type: "integer" } } };
+            responses[500] ??= { description: "Unexpected error" };
+            responses[503] ??= { description: "Authentication temporarily unavailable" };
+            for (const [ status, response ] of Object.entries(responses)) {
+                if (Number(status) >= 400) {
+                    response.content ??= content;
+                }
+            }
+        }
+    }
+}
+
+/**
  * Build the OpenAPI document from the live field tables.
  * @returns {object} an OpenAPI 3.1 document
  */
@@ -3313,14 +3382,30 @@ function buildOpenAPI() {
     }
 
     const authed = [ { basicAuth: [] } ];
-    const envelope = (schema) => ({
-        "application/json": {
-            schema: {
-                type: "object",
-                properties: { ok: { type: "boolean" }, data: schema },
-            },
-        },
+    const record = (properties) => ({ type: "object", required: Object.keys(properties), properties });
+    const list = (items) => ({ type: "array", items });
+    const integer = { type: "integer" };
+    const string = { type: "string" };
+    const boolean = { type: "boolean" };
+    const nullableNumber = { type: [ "number", "null" ] };
+    const nullableString = { type: [ "string", "null" ] };
+    const envelope = (schema, metadata = {}) => ({
+        "application/json": { schema: record({ ok: { type: "boolean", enum: [ true ] }, data: schema, ...metadata }) },
     });
+    const deleted = { description: "Deleted", content: envelope(record({ deleted: list(integer) })) };
+    const tagRef = { $ref: "#/components/schemas/Tag" };
+    const tagLink = { monitorID: integer, tagID: integer };
+    const tagAttached = envelope(record({ ...tagLink, value: string }));
+    const notificationRef = { $ref: "#/components/schemas/Notification" };
+    const notificationLink = envelope(record({ monitorID: integer, notificationID: integer }));
+    const state = {
+        id: integer,
+        name: string,
+        status: { type: [ "integer", "null" ] },
+        lastCheck: nullableString,
+        since: { ...nullableString, description: "First retained heartbeat in the current uninterrupted status." },
+    };
+    const uptimeSummary = { uptime: nullableNumber, avgPing: nullableNumber };
     const requestBody = (schema) => ({
         required: true,
         content: { "application/json": { schema } },
@@ -3473,6 +3558,52 @@ function buildOpenAPI() {
                 basicAuth: { type: "http", scheme: "basic" },
             },
             schemas: {
+                ApiError: {
+                    type: "object",
+                    required: [ "ok", "error" ],
+                    properties: {
+                        ok: { type: "boolean", enum: [ false ] },
+                        error: {
+                            type: "object",
+                            required: [ "code", "message" ],
+                            properties: { code: string, message: string, ids: list(integer) },
+                        },
+                        msg: { type: "string", description: "Legacy message for read-only and rate limit errors." },
+                    },
+                },
+                Overview: record({
+                    ...state,
+                    active: boolean,
+                    ping: nullableNumber,
+                    uptime24h: nullableNumber,
+                    certValid: { type: [ "boolean", "null" ] },
+                    certExpiresAt: nullableString,
+                }),
+                ActiveIncident: record({ ...state, status: { type: "integer", enum: [ 0, 2 ] }, lastCheck: string, since: string }),
+                Heartbeat: record({
+                    status: integer, time: string, ping: nullableNumber, message: nullableString, important: boolean, duration: nullableNumber,
+                }),
+                UptimeSeries: record({
+                    window: { type: "string", enum: Object.keys(UPTIME_WINDOWS) },
+                    bucket: { type: "string", enum: Object.keys(UPTIME_BUCKET_SECONDS) },
+                    bucketSeconds: integer,
+                    summary: record(uptimeSummary),
+                    points: list(record({
+                        timestamp: integer, up: integer, down: integer, maintenance: integer,
+                        ...uptimeSummary, minPing: nullableNumber, maxPing: nullableNumber,
+                    })),
+                }),
+                NotificationProvider: {
+                    type: "object",
+                    required: [ "name" ],
+                    properties: {
+                        name: string,
+                        fields: list({
+                            type: "object",
+                            properties: { key: string, type: string, label: string, required: boolean, options: list(string) },
+                        }),
+                    },
+                },
                 Monitor: { type: "object", properties: monitorProperties },
                 MonitorInput: { type: "object", required, properties: writableProperties },
                 Tag: { type: "object", properties: schemaFor(TAG_FIELDS).read },
@@ -3534,6 +3665,7 @@ function buildOpenAPI() {
                     properties: {
                         tagID: { type: "integer" },
                         value: { type: "string", nullable: true },
+                        append: { type: "boolean", default: false, description: "Add a distinct value without replacing an existing one." },
                     },
                 },
                 Notification: { type: "object", properties: schemaFor(NOTIFICATION_FIELDS).read },
@@ -3569,7 +3701,14 @@ function buildOpenAPI() {
                         { name: "cursor", in: "query", description: "nextCursor from a previous page", schema: { type: "integer" } },
                         { name: "externalRef", in: "query", description: "Exact caller correlation key; returns zero or one monitor", schema: { type: "string" } },
                     ],
-                    responses: { 200: { description: "Monitors", content: envelope({ type: "array", items: monitorRef }) } },
+                    responses: {
+                        200: {
+                            description: "Monitors",
+                            content: envelope(list(monitorRef), {
+                                page: record({ limit: integer, hasMore: boolean, nextCursor: { type: [ "integer", "null" ] } }),
+                            }),
+                        },
+                    },
                 },
                 post: {
                     summary: "Create a monitor",
@@ -3580,6 +3719,7 @@ function buildOpenAPI() {
                         content: { "application/json": { schema: { $ref: "#/components/schemas/MonitorInput" } } },
                     },
                     responses: {
+                        200: { description: "Existing monitor for externalRef", content: envelope(monitorRef, { replayed: { type: "boolean", enum: [ true ] } }) },
                         201: { description: "Created", content: envelope(monitorRef) },
                         400: { description: "The body was refused" },
                         403: { description: "The key is read-only" },
@@ -3604,7 +3744,7 @@ function buildOpenAPI() {
                         },
                     ],
                     responses: {
-                        200: { description: "Uptime series" },
+                        200: { description: "Uptime series", content: envelope({ $ref: "#/components/schemas/UptimeSeries" }) },
                         400: { description: "Unknown window" },
                         404: { description: "No such monitor" },
                     },
@@ -3626,7 +3766,7 @@ function buildOpenAPI() {
                         },
                     ],
                     responses: {
-                        200: { description: "Heartbeats" },
+                        200: { description: "Heartbeats", content: envelope(list({ $ref: "#/components/schemas/Heartbeat" })) },
                         400: { description: "Unacceptable limit" },
                         404: { description: "No such monitor" },
                     },
@@ -3710,23 +3850,28 @@ function buildOpenAPI() {
                     summary: "Attach a tag to a monitor",
                     parameters: [ monitorIdParam ],
                     description:
-                        "Body takes tagID and an optional value. Idempotent on the pair: attaching a tag already present updates its value instead of adding a second row.",
+                        "An exact match is idempotent. A new value replaces a single existing value unless append is true.",
                     security: authed,
                     requestBody: requestBody({ $ref: "#/components/schemas/MonitorTagInput" }),
                     responses: {
-                        200: { description: "The tag was already attached; its value was updated" },
-                        201: { description: "Attached" },
+                        200: { description: "Already attached or updated", content: tagAttached },
+                        201: { description: "Attached", content: tagAttached },
                         404: { description: "No such monitor or tag" },
+                        409: { description: "Multiple values exist and append was omitted or false" },
                     },
                 },
             },
             "/api/v1/monitors/{monitorId}/tags/{tagId}": {
                 delete: {
                     summary: "Detach a tag from a monitor",
-                    parameters: [ monitorIdParam, tagIdParam ],
+                    parameters: [ monitorIdParam, tagIdParam, { name: "value", in: "query", schema: string, description: "Exact value to detach. Use ?value= for an empty value." } ],
                     description: "Removes the link. The tag itself is untouched.",
                     security: authed,
-                    responses: { 200: { description: "Detached" }, 404: { description: "That tag is not on that monitor" } },
+                    responses: {
+                        200: { description: "Detached", content: envelope(record(tagLink)) },
+                        404: { description: "That tag or value is not on that monitor" },
+                        409: { description: "Multiple values exist and value was omitted" },
+                    },
                 },
             },
             "/api/v1/monitors/{id}": {
@@ -3766,7 +3911,7 @@ function buildOpenAPI() {
                         },
                     ],
                     responses: {
-                        200: { description: "Deleted" },
+                        200: deleted,
                         403: { description: "The key is read-only" },
                         404: { description: "No such monitor" },
                     },
@@ -3795,7 +3940,7 @@ function buildOpenAPI() {
                         },
                     ],
                     responses: {
-                        200: { description: "Overview" },
+                        200: { description: "Overview", content: envelope(list({ $ref: "#/components/schemas/Overview" })) },
                         400: { description: "since is not a supported Unix timestamp in whole seconds" },
                     },
                 },
@@ -3804,12 +3949,12 @@ function buildOpenAPI() {
                 get: {
                     summary: "Active monitors that are down or pending now",
                     security: authed,
-                    responses: { 200: { description: "Active incidents" } },
+                    responses: { 200: { description: "Active incidents", content: envelope(list({ $ref: "#/components/schemas/ActiveIncident" })) } },
                 },
             },
             "/api/v1/changes": {
                 get: {
-                    summary: "State transitions in a window",
+                    summary: "Important heartbeat events in a window",
                     description:
                         "Bounded: 24 hours by default, 168 maximum, 500 rows. A request past the cap is answered with the capped window and says so in the window object.",
                     security: authed,
@@ -3817,7 +3962,14 @@ function buildOpenAPI() {
                         { name: "hours", in: "query", schema: { type: "number", maximum: 168, default: 24 } },
                         { name: "limit", in: "query", schema: { type: "integer", maximum: 500, default: 500 } },
                     ],
-                    responses: { 200: { description: "Transitions" } },
+                    responses: {
+                        200: {
+                            description: "Events",
+                            content: envelope(list(record({ monitorID: integer, name: string, status: integer, time: string })), {
+                                window: record({ hours: { type: "number" }, capped: boolean, maxHours: integer, limit: integer, truncated: boolean }),
+                            }),
+                        },
+                    },
                 },
             },
             "/api/v1/whoami": {
@@ -3825,17 +3977,17 @@ function buildOpenAPI() {
                     summary: "Describe the calling credential",
                     description: "Reports the owning user and whether the key is read-only, so a client can discover its authority before attempting a change.",
                     security: authed,
-                    responses: { 200: { description: "The calling principal" } },
+                    responses: { 200: { description: "The calling principal", content: envelope(record({ userID: integer, readOnly: boolean })) } },
                 },
             },
             "/api/v1/tags": {
-                get: { summary: "List tags", security: authed, responses: { 200: { description: "Tags" } } },
+                get: { summary: "List tags", security: authed, responses: { 200: { description: "Tags", content: envelope(list(tagRef)) } } },
                 post: {
                     summary: "Create a tag",
                     description: "Requires a key that is not read-only.",
                     security: authed,
                     requestBody: { required: true, content: { "application/json": { schema: { $ref: "#/components/schemas/TagInput" } } } },
-                    responses: { 201: { description: "Created" }, 400: { description: "The body was refused" }, 403: { description: "The key is read-only" } },
+                    responses: { 201: { description: "Created", content: envelope(tagRef) }, 400: { description: "The body was refused" }, 403: { description: "The key is read-only" } },
                 },
             },
             "/api/v1/tags/{id}": {
@@ -3845,7 +3997,7 @@ function buildOpenAPI() {
                     security: authed,
                     parameters: [ { name: "id", in: "path", required: true, schema: { type: "integer" } } ],
                     requestBody: requestBody({ $ref: "#/components/schemas/TagPatch" }),
-                    responses: { 200: { description: "Updated" }, 403: { description: "The key is read-only" }, 404: { description: "No such tag" } },
+                    responses: { 200: { description: "Updated", content: envelope(tagRef) }, 403: { description: "The key is read-only" }, 404: { description: "No such tag" } },
                 },
                 delete: {
                     summary: "Delete a tag",
@@ -3853,7 +4005,11 @@ function buildOpenAPI() {
                         "Removes it from every monitor carrying it, because the link table cascades. The response says how many monitors were affected.",
                     security: authed,
                     parameters: [ idParam ],
-                    responses: { 200: { description: "Deleted" }, 403: { description: "The key is read-only" }, 404: { description: "No such tag" } },
+                    responses: {
+                        200: { description: "Deleted", content: envelope(record({ deleted: integer, detachedFrom: integer })) },
+                        403: { description: "The key is read-only" },
+                        404: { description: "No such tag" },
+                    },
                 },
             },
             "/api/v1/monitors/{monitorId}/notifications": {
@@ -3862,7 +4018,7 @@ function buildOpenAPI() {
                     description: "Each channel as /api/v1/notifications reports it; its settings are still not returned.",
                     security: authed,
                     parameters: [ monitorIdParam ],
-                    responses: { 200: { description: "Channels" }, 404: { description: "No such monitor" } },
+                    responses: { 200: { description: "Channels", content: envelope(list(notificationRef)) }, 404: { description: "No such monitor" } },
                 },
                 post: {
                     summary: "Alert a monitor through a channel",
@@ -3871,7 +4027,13 @@ function buildOpenAPI() {
                     security: authed,
                     parameters: [ monitorIdParam ],
                     requestBody: requestBody({ $ref: "#/components/schemas/MonitorNotificationInput" }),
-                    responses: { 200: { description: "Already attached" }, 201: { description: "Attached" }, 400: { description: "Invalid body" }, 403: { description: "The key is read-only" }, 404: { description: "No such monitor or notification" } },
+                    responses: {
+                        200: { description: "Already attached", content: notificationLink },
+                        201: { description: "Attached", content: notificationLink },
+                        400: { description: "Invalid body" },
+                        403: { description: "The key is read-only" },
+                        404: { description: "No such monitor or notification" },
+                    },
                 },
             },
             "/api/v1/monitors/{monitorId}/notifications/{notificationId}": {
@@ -3880,7 +4042,7 @@ function buildOpenAPI() {
                     description: "Leaves the channel itself alone; only the link is removed.",
                     security: authed,
                     parameters: [ monitorIdParam, pathParam("notificationId") ],
-                    responses: { 200: { description: "Detached" }, 403: { description: "The key is read-only" }, 404: { description: "Not attached" } },
+                    responses: { 200: { description: "Detached", content: notificationLink }, 403: { description: "The key is read-only" }, 404: { description: "Not attached" } },
                 },
             },
             "/api/v1/notification-providers": {
@@ -3889,7 +4051,7 @@ function buildOpenAPI() {
                     description:
                         "The names `type` accepts when creating a channel, read from the live registry. A provider whose settings have been written down also carries `fields`, enough to draw a form; one without it should be asked for its settings directly rather than guessed at.",
                     security: authed,
-                    responses: { 200: { description: "Providers" } },
+                    responses: { 200: { description: "Providers", content: envelope(list({ $ref: "#/components/schemas/NotificationProvider" })) } },
                 },
             },
             "/api/v1/notifications/{id}": {
@@ -3900,14 +4062,14 @@ function buildOpenAPI() {
                     security: authed,
                     parameters: [ idParam ],
                     requestBody: requestBody({ $ref: "#/components/schemas/NotificationPatch" }),
-                    responses: { 200: { description: "Updated" }, 400: { description: "Invalid body" }, 403: { description: "The key is read-only" }, 404: { description: "No such notification" } },
+                    responses: { 200: { description: "Updated", content: envelope(notificationRef) }, 400: { description: "Invalid body" }, 403: { description: "The key is read-only" }, 404: { description: "No such notification" } },
                 },
                 delete: {
                     summary: "Delete a notification channel",
                     description: "Removes it from every monitor using it.",
                     security: authed,
                     parameters: [ idParam ],
-                    responses: { 200: { description: "Deleted" }, 403: { description: "The key is read-only" }, 404: { description: "No such notification" } },
+                    responses: { 200: deleted, 403: { description: "The key is read-only" }, 404: { description: "No such notification" } },
                 },
             },
             "/api/v1/notifications": {
@@ -3917,14 +4079,14 @@ function buildOpenAPI() {
                         "`config` holds the provider's own settings and is accepted but never returned: for most providers that object is the credential. `type` must name a provider from /api/v1/notification-providers.",
                     security: authed,
                     requestBody: requestBody({ $ref: "#/components/schemas/NotificationInput" }),
-                    responses: { 201: { description: "Created" }, 400: { description: "Invalid body" }, 403: { description: "The key is read-only" } },
+                    responses: { 201: { description: "Created", content: envelope(notificationRef) }, 400: { description: "Invalid body" }, 403: { description: "The key is read-only" } },
                 },
                 get: {
                     summary: "List notification channels",
                     description:
                         "Name, provider type and state. The rest of the channel configuration is the credential for most providers — a webhook URL or bot token — and is never returned.",
                     security: authed,
-                    responses: { 200: { description: "Notification channels" } },
+                    responses: { 200: { description: "Notification channels", content: envelope(list(notificationRef)) } },
                 },
             },
             "/api/v1/proxies": {
@@ -3966,7 +4128,12 @@ function buildOpenAPI() {
                     description:
                         "The id, name, provider and model of each credential saved in Settings → AI, for an llm monitor to reference as llmCredentialId. The API key is never returned. monitorUsable is false for a credential whose provider does not answer OpenAI chat completions, which an llm monitor cannot send its request through.",
                     security: authed,
-                    responses: { 200: { description: "AI credentials" } },
+                    responses: {
+                        200: {
+                            description: "AI credentials",
+                            content: envelope(list(record({ id: string, name: string, provider: string, model: string, monitorUsable: boolean }))),
+                        },
+                    },
                 },
             },
             "/api/v1/status-pages": {
@@ -3974,7 +4141,7 @@ function buildOpenAPI() {
                     summary: "List status pages",
                     description: "Instance-wide. Read-only.",
                     security: authed,
-                    responses: { 200: { description: "Status pages" } },
+                    responses: { 200: { description: "Status pages", content: envelope(list({ $ref: "#/components/schemas/StatusPage" })) } },
                 },
             },
             "/api/v1/maintenances": {
@@ -4028,7 +4195,7 @@ function buildOpenAPI() {
                     description: "Stops its schedule and removes its monitor and status-page links. The monitors themselves are untouched.",
                     security: authed,
                     parameters: [ idParam ],
-                    responses: { 200: { description: "Deleted" }, 403: { description: "The key is read-only" }, 404: { description: "No such maintenance window" } },
+                    responses: { 200: deleted, 403: { description: "The key is read-only" }, 404: { description: "No such maintenance window" } },
                 },
             },
             "/api/v1/maintenances/{id}/pause": {
@@ -4052,7 +4219,8 @@ function buildOpenAPI() {
             },
         },
     };
-    integrations.describeResources(integrationConfigs, document.paths, { schemaFor, envelope, requestBody, idParam, authed });
+    integrations.describeResources(integrationConfigs, document.paths, { schemaFor, envelope, requestBody, idParam, authed, deleted });
+    describeErrors(document.paths);
     return document;
 }
 

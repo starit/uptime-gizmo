@@ -156,7 +156,7 @@ function register(configs, helpers) {
  * @returns {void}
  */
 function describeResources(configs, paths, helpers) {
-    const { schemaFor, envelope, requestBody, idParam, authed } = helpers;
+    const { schemaFor, envelope, requestBody, idParam, authed, deleted } = helpers;
     for (const { path, label, fields } of configs) {
         const { read, write } = schemaFor(fields);
         const item = { type: "object", properties: read };
@@ -182,7 +182,7 @@ function describeResources(configs, paths, helpers) {
             delete: {
                 summary: "Delete " + label,
                 ...scoped,
-                responses: { 200: { description: "Deleted" }, 409: { description: "Referenced by monitors" }, ...missing },
+                responses: { 200: deleted, 409: { description: "Referenced by monitors" }, ...missing },
             },
         };
     }

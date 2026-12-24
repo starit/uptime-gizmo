@@ -24,6 +24,7 @@ const CREDENTIALS = "Basic " + Buffer.from(`api:uk1_${KEY}`).toString("base64");
 
 describe("/api/v1 writes notify open browsers", () => {
     const db = new TestDB("./data/test-v1-live-updates");
+    const parentsAtNotification = new Map();
     let calls = [];
     let server;
     let base;
@@ -60,7 +61,11 @@ describe("/api/v1 writes notify open browsers", () => {
 
         v1Router.useLifecycle({
             notifyMonitorChanged: async (userID, monitorID) => {
+                parentsAtNotification.set(monitorID, await R.getCell("SELECT parent FROM monitor WHERE id = ?", [ monitorID ]));
                 calls.push([ "monitor", Number(userID), Number(monitorID) ]);
+            },
+            notifyMonitorDeleted: async (userID, monitorID) => {
+                calls.push([ "deleted", Number(userID), Number(monitorID) ]);
             },
             notifyIntegrationChanged: async (table, userID) => {
                 calls.push([ table, Number(userID) ]);
@@ -108,6 +113,24 @@ describe("/api/v1 writes notify open browsers", () => {
         });
         return { status: response.status, body: await response.json() };
     }
+
+    it("unlinks children before notifying browsers and reports every nested deletion", async () => {
+        for (const [ id, type, parent ] of [ [ 301, "group", null ], [ 302, "group", 301 ], [ 303, "group", 302 ], [ 304, "http", 303 ] ]) {
+            await R.exec("INSERT INTO monitor (id, name, type, parent, user_id, active) VALUES (?, ?, ?, ?, 1, 0)",
+                [ id, "monitor-" + id, type, parent ]);
+        }
+        const unlink = await call("DELETE", "/api/v1/monitors/301");
+        assert.deepStrictEqual(unlink.body.data.deleted, [ 301 ]);
+        assert.strictEqual(parentsAtNotification.get(302), null);
+        assert.strictEqual((await R.load("monitor", 303)).parent, 302);
+        assert.deepStrictEqual(calls, [ [ "monitor", 1, 302 ], [ "deleted", 1, 301 ] ]);
+
+        calls = [];
+        const remove = await call("DELETE", "/api/v1/monitors/302?children=delete");
+        assert.deepStrictEqual(remove.body.data.deleted, [ 302, 303, 304 ]);
+        assert.deepStrictEqual(calls, [ [ "deleted", 1, 304 ], [ "deleted", 1, 303 ], [ "deleted", 1, 302 ] ]);
+        assert.strictEqual(await R.count("monitor", "id BETWEEN 301 AND 304"), 0);
+    });
 
     it("manages integrations and protects monitor references and credentials", async () => {
         const configs = [
@@ -287,6 +310,31 @@ describe("/api/v1 writes notify open browsers", () => {
         const missing = await call("PATCH", "/api/v1/notifications/9999", { name: "x" });
         assert.strictEqual(missing.status, 404);
         assert.deepStrictEqual(calls, []);
+    });
+
+    it("preserves single-value upserts and disambiguates multiple values of the same tag", async () => {
+        const path = "/api/v1/monitors/2/tags";
+        const attach = (value, append) => call("POST", path, { tagID: 2, value, append });
+        const values = () => R.getAll("SELECT value FROM monitor_tag WHERE monitor_id = 2 AND tag_id = 2 ORDER BY id");
+        assert.strictEqual((await attach("old")).status, 201);
+        assert.strictEqual((await attach("east")).status, 200);
+        assert.strictEqual((await attach("west", true)).status, 201);
+        assert.strictEqual((await attach("west", true)).status, 200);
+        assert.strictEqual((await attach("east")).status, 200);
+        assert.deepStrictEqual(await values(), [ { value: "east" }, { value: "west" } ]);
+
+        calls = [];
+        assert.strictEqual((await attach("new")).status, 409);
+        assert.strictEqual((await call("DELETE", path + "/2")).status, 409);
+        assert.strictEqual((await call("DELETE", path + "/2?value=missing")).status, 404);
+        assert.strictEqual((await call("DELETE", path + "/2?value=east&value=west")).status, 400);
+        assert.deepStrictEqual(calls, []);
+
+        assert.strictEqual((await call("DELETE", path + "/2?value=west")).status, 200);
+        assert.deepStrictEqual(await values(), [ { value: "east" } ]);
+        assert.strictEqual((await call("DELETE", path + "/2")).status, 200);
+        assert.deepStrictEqual(await values(), []);
+        assert.deepStrictEqual(calls, [ [ "monitor", 1, 2 ], [ "monitor", 1, 2 ] ]);
     });
 
     it("refreshes every monitor wearing a tag when the tag is edited, each for its own owner", async () => {

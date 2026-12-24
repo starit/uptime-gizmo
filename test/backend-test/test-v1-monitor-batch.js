@@ -227,6 +227,35 @@ describe("/api/v1 monitor pause and resume, single and batch", () => {
         assert.deepStrictEqual(calls, []);
     });
 
+    it("rejects the same invalid fields on PATCH and preview without blocking unrelated legacy edits", async () => {
+        const path = "/api/v1/monitors/110";
+        await insertMonitor(110, 1);
+        await R.exec("UPDATE monitor SET type = 'keyword', keyword = 'expected', active = 0 WHERE id = 110");
+        const original = await R.getRow("SELECT * FROM monitor WHERE id = 110");
+        for (const patch of [
+            { name: "" }, { name: "  " }, { keyword: "" }, { timeout: -1 }, { maxretries: -2 },
+            { maxredirects: -1 }, { resendInterval: -1 }, { acceptedStatuscodes: [ "500-200" ] },
+        ]) {
+            const preview = await call("POST", path + "/validate", patch);
+            const save = await call("PATCH", path, patch);
+            assert.strictEqual(preview.status, 400, JSON.stringify(patch));
+            assert.strictEqual(save.status, 400, JSON.stringify(patch));
+            assert.deepStrictEqual(save.body.error, preview.body.error);
+        }
+        for (const dryRun of [ true, false ]) {
+            const result = await call("POST", "/api/v1/monitors/batch", { ids: [ 110 ], patch: { timeout: -1 }, dryRun });
+            assert.strictEqual(result.status, 400);
+        }
+        assert.deepStrictEqual(await R.getRow("SELECT * FROM monitor WHERE id = 110"), original);
+        assert.deepStrictEqual(calls, []);
+
+        await R.exec("UPDATE monitor SET keyword = '' WHERE id = 110");
+        const renamed = await call("PATCH", path, { name: "Legacy" });
+        assert.strictEqual(renamed.status, 200);
+        assert.strictEqual(renamed.body.data.name, "Legacy");
+        assert.strictEqual(renamed.body.data.active, false);
+    });
+
     it("probes only the transport with no redirects, credentials, saves or check side effects", async () => {
         const path = "/api/v1/monitors";
         const http = await call("POST", path + "/58/test", {

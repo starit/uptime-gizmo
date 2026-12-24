@@ -52,6 +52,7 @@ curl -sS -u "api:$UPTIME_GIZMO_API_KEY" \
 | `401` | Missing, expired, inactive, or wrong key, disabled account, or API keys disabled |
 | `403` | The key is read-only for a write operation or the instance disallows the integration |
 | `404` | The route or an accessible resource does not exist |
+| `409` | An integration is still in use or multiple tag values make the request ambiguous |
 | `429` | The source or key exceeded its rate limit; honour `Retry-After` when present |
 
 Leave a key read-only unless its holder must change monitoring. A writable key
@@ -66,7 +67,7 @@ Application routes use an envelope:
 { "ok": true, "data": {} }
 ```
 
-Validation and resource errors use:
+Management API errors include a code and a message.
 
 ```json
 {
@@ -78,8 +79,9 @@ Validation and resource errors use:
 }
 ```
 
-Some calls add metadata beside `data`: monitor lists add `page`, recent changes
-add `window`, and an idempotent monitor create may add `replayed`.
+Read-only denials and per-key rate limits also retain the legacy `msg` field.
+Monitor lists add `page` beside `data`, recent changes add `window`, and an
+idempotent monitor create returns `200` with `replayed: true` on a match.
 
 ### Rate limits
 
@@ -134,15 +136,17 @@ Every `POST`, `PATCH`, and `DELETE` requires a writable key.
 | `GET /api/v1/overview` | Every monitor's current state, state start, last check, ping, 24-hour uptime, and TLS certificate fields |
 | `GET /api/v1/overview?since=<unix-seconds>` | Only the monitors checked since that moment |
 | `GET /api/v1/incidents/active` | Active monitors currently down or pending; paused monitors are omitted |
-| `GET /api/v1/changes?hours=24&limit=500` | Status transitions, newest first |
+| `GET /api/v1/changes?hours=24&limit=500` | Heartbeats marked important, newest first |
 | `GET /api/v1/monitors/{id}/uptime?window=24h` | Rolled-up uptime and latency buckets, oldest first |
 | `GET /api/v1/monitors/{id}/heartbeats?limit=100` | Individual checks and their messages, newest first |
 
 `changes` defaults to 24 hours and 500 rows. Lookback is capped at 168 hours,
 and the response's `window.capped` and `window.truncated` flags say when the
-answer was bounded. The `since` fields returned on overview rows and incidents
-remain UTC date-time strings; the `since` query parameter described below is a
-number of Unix seconds.
+answer was bounded. On overview rows and active incidents, `since` is the UTC
+time of the first retained heartbeat in the current run of identical statuses.
+A pending retry can start a new run without appearing in `changes`. A repeated
+alert for the same status leaves `since` unchanged. Monitors with no checks have
+`since: null` in the overview.
 
 `since` takes a non-negative Unix timestamp in whole seconds, for example
 `1788566400`. Milliseconds, fractions, scientific notation, and date strings are
@@ -354,6 +358,11 @@ including target fields and integration references. These operations reject
 unknown fields. A successful validation returns `data.valid` and a redacted
 preview. It does not check target availability or reserve an `externalRef`.
 
+An ordinary `PATCH` checks the fields you send. It rejects blank names, negative
+timeouts or retry counts, and reversed status ranges such as `500-200`. A change
+to the target also checks the transport settings. You can still rename a legacy
+monitor with incomplete target settings.
+
 ```bash
 curl -sS -u "api:$UPTIME_GIZMO_API_KEY" -H 'Content-Type: application/json' \
   -d '{"name":"Checkout","type":"http","url":"https://checkout.example.com/health"}' \
@@ -458,8 +467,13 @@ controllers should require an explicit destructive policy.
 | `POST /api/v1/tags` | Create a tag |
 | `PATCH /api/v1/tags/{id}` | Partial update |
 | `DELETE /api/v1/tags/{id}` | Delete and detach from every monitor |
-| `POST /api/v1/monitors/{monitorId}/tags` | Attach `{ "tagID": 3, "value": "prod" }`; repeating updates the value |
-| `DELETE /api/v1/monitors/{monitorId}/tags/{tagId}` | Detach without deleting the tag |
+| `POST /api/v1/monitors/{monitorId}/tags` | Attach `{ "tagID": 3, "value": "prod" }` or update a single existing value |
+| `DELETE /api/v1/monitors/{monitorId}/tags/{tagId}` | Detach without deleting the tag. Use `?value=prod` to select a specific value |
+
+Send `"append": true` to keep existing values when attaching a different one.
+Repeating an existing value is idempotent. If a tag already has multiple values,
+adding a new one without `append` or detaching without `value` returns `409`.
+Use `?value=` to select the empty value.
 
 Tags are instance-wide in the current schema. Deleting one reports how many
 monitor links were removed.
@@ -532,6 +546,9 @@ status `3` instead of alerting, and linked status pages announce the window.
 | `DELETE /api/v1/maintenances/{id}` | Stop the schedule and remove the window and its links |
 | `POST /api/v1/maintenances/{id}/pause` | Set `active: false`; idempotent |
 | `POST /api/v1/maintenances/{id}/resume` | Set `active: true`; idempotent |
+
+The window and its monitor and status page links are saved or deleted in one
+transaction. If a database write fails, the previous schedule stays in effect.
 
 `strategy` decides which schedule fields are required. Sending a field the
 strategy does not use is refused rather than ignored:
