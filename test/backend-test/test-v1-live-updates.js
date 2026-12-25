@@ -1,5 +1,7 @@
 // This isolated suite exercises all transports with the same test key.
 process.env.UPTIME_GIZMO_API_RATE_LIMIT_PER_MINUTE = "150";
+// Exercise concurrent tag writes without relying on a single connection to serialize them.
+process.env.UPTIME_GIZMO_SQLITE_SINGLE_CONNECTION = "false";
 
 const { describe, it, before, after, beforeEach } = require("node:test");
 const assert = require("node:assert");
@@ -310,6 +312,42 @@ describe("/api/v1 writes notify open browsers", () => {
         const missing = await call("PATCH", "/api/v1/notifications/9999", { name: "x" });
         assert.strictEqual(missing.status, 404);
         assert.deepStrictEqual(calls, []);
+    });
+
+    it("creates only one link for simultaneous identical requests with either append mode", async () => {
+        const path = "/api/v1/monitors/2/tags";
+        for (const append of [ false, true ]) {
+            const results = await Promise.all(Array.from({ length: 8 }, () => call("POST", path, { tagID: 2, value: "east", append })));
+            assert.deepStrictEqual(results.map((r) => r.status).sort(), [ 200, 200, 200, 200, 200, 200, 200, 201 ]);
+            assert.strictEqual(await R.count("monitor_tag", "monitor_id = 2 AND tag_id = 2"), 1);
+            assert.strictEqual((await call("DELETE", path + "/2")).status, 200);
+        }
+    });
+
+    it("continues processing tag writes after a transaction fails", async () => {
+        const path = "/api/v1/monitors/2/tags";
+        const attach = () => call("POST", path, { tagID: 2, value: "east" });
+        await R.exec(`CREATE TRIGGER refuse_tag BEFORE INSERT ON monitor_tag
+                      BEGIN SELECT RAISE(ABORT, 'tag write failed'); END`);
+        try {
+            assert.strictEqual((await attach()).status, 500);
+            assert.deepStrictEqual(calls, []);
+        } finally {
+            await R.exec("DROP TRIGGER refuse_tag");
+        }
+        assert.strictEqual((await attach()).status, 201);
+        assert.strictEqual((await call("DELETE", path + "/2")).status, 200);
+    });
+
+    it("treats historical duplicates as one value but preserves distinct values", async () => {
+        const path = "/api/v1/monitors/2/tags";
+        await R.exec("INSERT INTO monitor_tag (monitor_id, tag_id, value) VALUES (2, 2, 'east'), (2, 2, 'east')");
+        assert.strictEqual((await call("POST", path, { tagID: 2, value: "west" })).status, 200);
+        assert.strictEqual((await call("POST", path, { tagID: 2, value: "West", append: true })).status, 201);
+        assert.strictEqual((await call("DELETE", path + "/2")).status, 409);
+        assert.strictEqual((await call("DELETE", path + "/2?value=West")).status, 200);
+        assert.strictEqual((await call("DELETE", path + "/2")).status, 200);
+        assert.strictEqual(await R.count("monitor_tag", "monitor_id = 2 AND tag_id = 2"), 0);
     });
 
     it("preserves single-value upserts and disambiguates multiple values of the same tag", async () => {

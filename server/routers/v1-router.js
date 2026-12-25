@@ -6,7 +6,7 @@ const dayjs = require("dayjs");
 const apicache = require("../modules/apicache");
 const { v1ApiAuth: apiAuth, requireWrite, chargeApiThroughput } = require("../auth");
 const { UptimeCalculator } = require("../uptime-calculator");
-const { log } = require("../../src/util");
+const { log, DOWN, UP, PENDING, MAINTENANCE } = require("../../src/util");
 const { VALUE_TYPES, VALUE_OPERATORS, BLOCK_TAGS, rpcHostFromUrl } = require("../modules/web3-rpc");
 const { DNS_RESOLVE_TYPES } = require("../monitor-types/dns");
 const { llmCredentialSummaries } = require("../utils/llm-credentials");
@@ -1016,23 +1016,34 @@ const MAX_UNIX_SECONDS = 253402300799;
  * @returns {Promise<object[]>} current states
  */
 async function readCurrentStates(userID, { since = null, incidentsOnly = false } = {}) {
+    // Seek to the last beat of each other status using monitor_status_time_index.
+    // A status inequality alone walks the entire history of a stable monitor.
+    // The newest of those candidates is the boundary before the current run.
+    // Keep the equality columns in ORDER BY so MySQL can use index order
+    // for correlated lookups instead of sorting the matching history.
     return R.getAll(
         `SELECT m.id, m.name, m.active, h.status, h.time AS last_check, h.ping,
                 (SELECT b.time FROM heartbeat b
-                 WHERE b.monitor_id = m.id
+                 WHERE b.monitor_id = m.id AND b.status = h.status
                    AND b.time >= COALESCE(p.time, '1000-01-01 00:00:00')
                    AND (p.id IS NULL OR b.time > p.time OR b.id > p.id)
-                 ORDER BY b.time, b.id LIMIT 1) AS state_since
+                 ORDER BY b.monitor_id, b.status, b.time, b.id LIMIT 1) AS state_since
          FROM monitor m
          LEFT JOIN heartbeat h ON h.id = (
-             SELECT id FROM heartbeat WHERE monitor_id = m.id ORDER BY time DESC, id DESC LIMIT 1
+             SELECT id FROM heartbeat WHERE monitor_id = m.id ORDER BY monitor_id DESC, time DESC, id DESC LIMIT 1
          )
          LEFT JOIN heartbeat p ON p.id = (
-             SELECT id FROM heartbeat WHERE monitor_id = m.id AND status <> h.status
-             ORDER BY time DESC, id DESC LIMIT 1
+             SELECT prev.id
+             FROM (SELECT ${DOWN} AS code UNION ALL SELECT ${UP} UNION ALL SELECT ${PENDING} UNION ALL SELECT ${MAINTENANCE}) s
+             JOIN heartbeat prev ON prev.id = (
+                 SELECT id FROM heartbeat WHERE monitor_id = m.id AND status = s.code
+                 ORDER BY monitor_id DESC, status DESC, time DESC, id DESC LIMIT 1
+             )
+             WHERE s.code <> h.status
+             ORDER BY prev.time DESC, prev.id DESC LIMIT 1
          )
          WHERE m.user_id = ?
-           ${incidentsOnly ? "AND m.active = 1 AND h.status IN (0, 2)" : ""}
+           ${incidentsOnly ? `AND m.active = 1 AND h.status IN (${DOWN}, ${PENDING})` : ""}
            ${since !== null ? "AND h.time > ?" : ""}
          ORDER BY m.name, m.id`,
         since === null ? [ userID ] : [ userID, since ]
@@ -2990,6 +3001,71 @@ router.post("/api/v1/monitors/:id/resume", apiAuth, requireWrite, route(setMonit
  * Keep the single-value upsert for existing clients. The UI can attach a
  * tag multiple times, so avoid guessing which value to replace or remove.
  */
+let pendingSQLiteTagWrite = Promise.resolve();
+
+/**
+ * Serialize edits even when there is no link yet. Compare values in JS so
+ * database collations cannot merge distinct values such as "a" and "A".
+ * @param {number} monitorID owned monitor
+ * @param {number} tagID instance tag
+ * @param {object} edit attach or detach request
+ * @param {string|undefined} edit.value exact value, optional when detaching
+ * @param {boolean|undefined} edit.append keep existing values when attaching
+ * @param {boolean|undefined} edit.detach remove matching links
+ * @returns {Promise<number>} HTTP status after the transaction commits
+ */
+async function changeMonitorTag(monitorID, tagID, { value, append = false, detach = false }) {
+    const sqlite = R.knex.client.dialect === "sqlite3";
+    const write = () => R.knex.transaction(async (trx) => {
+        // Knex starts a deferred transaction on SQLite. Acquire the write
+        // lock before taking a read snapshot, including in multi-connection mode.
+        if (sqlite) {
+            await trx.raw("UPDATE monitor_tag SET value = value WHERE 0");
+        }
+        // On MySQL and MariaDB the persistent tag row is the lock target.
+        const tag = await trx("tag").where({ id: tagID }).forUpdate().first("id");
+        if (!tag) {
+            return 404;
+        }
+        const pair = { monitor_id: monitorID, tag_id: tagID };
+        const links = await trx("monitor_tag").where(pair).select("id", "value");
+        // Older races may have created duplicates of a single logical value.
+        const values = new Set(links.map((link) => link.value ?? ""));
+        if (detach) {
+            if (value === undefined && values.size > 1) {
+                return 409;
+            }
+            const ids = links
+                .filter((link) => value === undefined || (link.value ?? "") === value)
+                .map((link) => link.id);
+            if (!ids.length) {
+                return 404;
+            }
+            await trx("monitor_tag").whereIn("id", ids).del();
+            return 200;
+        }
+        if (values.has(value)) {
+            return 200;
+        }
+        if (append || !links.length) {
+            await trx("monitor_tag").insert({ ...pair, value });
+            return 201;
+        }
+        if (values.size > 1) {
+            return 409;
+        }
+        await trx("monitor_tag").where(pair).update({ value });
+        return 200;
+    });
+    if (!sqlite) {
+        return write();
+    }
+    // SQLite has one writer. Queuing before opening transactions keeps
+    // blocked connections from occupying every worker needed for the commit.
+    pendingSQLiteTagWrite = pendingSQLiteTagWrite.then(write, write);
+    return pendingSQLiteTagWrite;
+}
+
 router.post(
     "/api/v1/monitors/:monitorId/tags",
     apiAuth,
@@ -3013,8 +3089,9 @@ router.post(
             return;
         }
 
-        const tag = await R.findOne("tag", " id = ? ", [ tagID ]);
-        if (!tag) {
+        const value = req.body?.value == null ? "" : String(req.body.value);
+        const status = await changeMonitorTag(monitor.id, tagID, { value, append });
+        if (status === 404) {
             res.status(404).json({
                 ok: false,
                 error: { code: "not_found", message: "No such tag" },
@@ -3022,31 +3099,17 @@ router.post(
             return;
         }
 
-        const value = req.body?.value == null ? "" : String(req.body.value);
-        const links = await R.find("monitor_tag", " monitor_id = ? AND tag_id = ? ", [ monitor.id, tagID ]);
-        const matched = links.some((link) => (link.value ?? "") === value);
-        const create = !matched && (append || !links.length);
-        if (create) {
-            await R.exec("INSERT INTO monitor_tag (monitor_id, tag_id, value) VALUES (?, ?, ?)", [
-                monitor.id,
-                tagID,
-                value,
-            ]);
-        } else if (!matched) {
-            if (links.length > 1) {
-                res.status(409).json({
-                    ok: false,
-                    error: { code: "ambiguous_tag", message: "Multiple values exist. Use append to add a value or detach one first." },
-                });
-                return;
-            }
-            links[0].value = value;
-            await R.store(links[0]);
+        if (status === 409) {
+            res.status(409).json({
+                ok: false,
+                error: { code: "ambiguous_tag", message: "Multiple values exist. Use append to add a value or detach one first." },
+            });
+            return;
         }
 
         await lifecycle.notifyMonitorChanged(req.principal?.estateID ?? null, monitor.id);
 
-        res.status(create ? 201 : 200).json({
+        res.status(status).json({
             ok: true,
             data: { monitorID: monitor.id, tagID, value },
         });
@@ -3192,19 +3255,16 @@ router.delete(
             badRequest(res, new Error("value must be a single string"));
             return;
         }
-        const links = await R.find("monitor_tag", " monitor_id = ? AND tag_id = ? ", [
-            monitor.id,
-            req.params.tagId,
-        ]);
-        if (value === undefined && links.length > 1) {
+        const tagID = Number(req.params.tagId);
+        const status = await changeMonitorTag(monitor.id, tagID, { value, detach: true });
+        if (status === 409) {
             res.status(409).json({
                 ok: false,
                 error: { code: "ambiguous_tag", message: "Multiple values exist. Specify the value to detach." },
             });
             return;
         }
-        const matches = links.filter((link) => value === undefined || (link.value ?? "") === value);
-        if (!matches.length) {
+        if (status === 404) {
             res.status(404).json({
                 ok: false,
                 error: { code: "not_found", message: "That tag is not on that monitor" },
@@ -3212,10 +3272,9 @@ router.delete(
             return;
         }
 
-        await R.knex("monitor_tag").whereIn("id", matches.map((link) => link.id)).del();
         await lifecycle.notifyMonitorChanged(req.principal?.estateID ?? null, monitor.id);
 
-        res.json({ ok: true, data: { monitorID: monitor.id, tagID: Number(req.params.tagId) } });
+        res.json({ ok: true, data: { monitorID: monitor.id, tagID } });
     })
 );
 
@@ -3368,7 +3427,17 @@ function buildOpenAPI() {
 
     for (const [ name, field ] of Object.entries(MONITOR_FIELDS)) {
         if (!field.secret) {
-            monitorProperties[name] = fieldSchema(field);
+            const schema = fieldSchema(field);
+            // A monitor projects fields for all transports. Unused settings
+            // are null even when an explicit null is invalid on input.
+            delete schema.nullable;
+            if (!field.required && field.type !== "bool" && name !== "id" && name !== "web3FallbackNetworkIds") {
+                schema.type = [ schema.type, "null" ];
+                if (schema.enum && !schema.enum.includes(null)) {
+                    schema.enum.push(null);
+                }
+            }
+            monitorProperties[name] = schema;
         }
         if (field.writable) {
             writableProperties[name] = fieldSchema(field);
@@ -3429,7 +3498,7 @@ function buildOpenAPI() {
                         connected: { type: "boolean" }, method: { type: "string" }, status: { type: "integer" },
                         durationMs: { type: "integer" }, reason: { type: "string" },
                         scope: { type: "string", description: "The component tested, such as first_broker, database or remote_browser." },
-                    } : { valid: { type: "boolean" }, monitor: monitorRef },
+                    } : { valid: { type: "boolean" }, monitor: existing ? monitorRef : { $ref: "#/components/schemas/MonitorDraft" } },
                 }),
             },
             400: { description: "Invalid configuration" },
@@ -3605,6 +3674,7 @@ function buildOpenAPI() {
                     },
                 },
                 Monitor: { type: "object", properties: monitorProperties },
+                MonitorDraft: { type: "object", properties: { ...monitorProperties, id: { type: "null" } } },
                 MonitorInput: { type: "object", required, properties: writableProperties },
                 Tag: { type: "object", properties: schemaFor(TAG_FIELDS).read },
                 TagInput: { type: "object", ...schemaFor(TAG_FIELDS).write },

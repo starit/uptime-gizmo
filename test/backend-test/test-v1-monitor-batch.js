@@ -227,6 +227,39 @@ describe("/api/v1 monitor pause and resume, single and batch", () => {
         assert.deepStrictEqual(calls, []);
     });
 
+    it("describes the null fields in actual stored and draft monitor responses without widening inputs", async () => {
+        const { paths, components } = (await call("GET", "/api/v1/openapi.json")).body;
+        const schemas = components.schemas;
+        const path = "/api/v1/monitors";
+        const draft = await call("POST", path + "/validate", { name: "Preview", type: "http", url: "https://example.test" });
+        const saved = await call("GET", path + "/58");
+        const preview = paths[path + "/validate"].post.responses[200].content["application/json"].schema;
+        const previewRef = preview.properties.data.properties.monitor.$ref;
+        assert.strictEqual(draft.body.data.monitor.id, null);
+        assert.strictEqual(schemas.Monitor.properties.id.type, "integer");
+        for (const [ monitor, schema ] of [
+            [ draft.body.data.monitor, schemas[previewRef.split("/").pop()] ],
+            [ saved.body.data, schemas.Monitor ],
+        ]) {
+            for (const [ name, value ] of Object.entries(monitor)) {
+                const field = schema.properties[name];
+                assert.ok(field, name);
+                if (value === null) {
+                    assert.ok([].concat(field.type).includes("null"), name);
+                }
+                if (field.enum) {
+                    assert.ok(field.enum.includes(value), name);
+                }
+            }
+        }
+        const patch = paths[path + "/{id}"].patch.requestBody.content["application/json"].schema;
+        for (const input of [ schemas.MonitorInput, patch ]) {
+            assert.strictEqual(input.properties.port.type, "integer");
+            assert.deepStrictEqual(input.properties.manualStatus.enum, [ 0, 1, 2 ]);
+            assert.ok(!input.properties.subtype.enum.includes(null));
+        }
+    });
+
     it("rejects the same invalid fields on PATCH and preview without blocking unrelated legacy edits", async () => {
         const path = "/api/v1/monitors/110";
         await insertMonitor(110, 1);

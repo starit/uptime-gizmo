@@ -182,6 +182,28 @@ describe("v1 summary endpoints agree with their sources", () => {
         assert.deepStrictEqual(summarised, listed, "the overview and the monitor list describe different populations");
     });
 
+    it("uses indexed status lookups for the current run in both summaries", async () => {
+        const queries = [];
+        const capture = (query) => {
+            if (query.sql.includes("AS state_since")) {
+                queries.push(query);
+            }
+        };
+        R.knex.on("query", capture);
+        try {
+            await get("/api/v1/overview");
+            await get("/api/v1/incidents/active");
+        } finally {
+            R.knex.removeListener("query", capture);
+        }
+        assert.strictEqual(queries.length, 2);
+        for (const { sql, bindings } of queries) {
+            const plan = await R.getAll("EXPLAIN QUERY PLAN " + sql, bindings);
+            const lookups = plan.filter((row) => row.detail.includes("monitor_status_time_index") && row.detail.includes("status=?"));
+            assert.ok(lookups.length >= 2, "both the last different state and the current run need a status index lookup");
+        }
+    });
+
     it("narrows the overview to what has been checked since a caller last asked", async () => {
         const everything = (await get("/api/v1/overview")).data;
         const since = unixSecondsAgo(30);
@@ -424,5 +446,21 @@ describe("v1 summary endpoints agree with their sources", () => {
             assert.strictEqual(row.status, 0);
             assert.strictEqual(row.since, latest);
         }
+    });
+
+    it("uses heartbeat IDs to break ties when a monitor returns to a previous state", async () => {
+        await seedMonitor({ id: 8, name: "same-second" });
+        const before = minutesAgo(10);
+        const boundary = minutesAgo(5);
+        const after = minutesAgo(1);
+        for (const [ status, time ] of [ [ 1, before ], [ 2, boundary ], [ 3, boundary ], [ 1, boundary ], [ 1, after ] ]) {
+            await R.exec("INSERT INTO heartbeat (monitor_id, status, time) VALUES (8, ?, ?)", [ status, time ]);
+        }
+        // A late import has a higher ID but predates the latest run.
+        await R.exec("INSERT INTO heartbeat (monitor_id, status, time) VALUES (8, 0, ?)", [ before ]);
+        const row = (await get("/api/v1/overview?since=" + unixSecondsAgo(2))).data.find((m) => m.id === 8);
+        assert.strictEqual(row.status, 1);
+        assert.strictEqual(row.lastCheck, after);
+        assert.strictEqual(row.since, boundary);
     });
 });

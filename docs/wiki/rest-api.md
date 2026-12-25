@@ -358,6 +358,10 @@ including target fields and integration references. These operations reject
 unknown fields. A successful validation returns `data.valid` and a redacted
 preview. It does not check target availability or reserve an `externalRef`.
 
+The OpenAPI document uses `Monitor` for stored monitors and `MonitorDraft` for
+new previews, where `id` is null. Unused transport fields can be null in either
+response. Use the request schema to check which fields accept null on write.
+
 An ordinary `PATCH` checks the fields you send. It rejects blank names, negative
 timeouts or retry counts, and reversed status ranges such as `500-200`. A change
 to the target also checks the transport settings. You can still rename a legacy
@@ -471,7 +475,9 @@ controllers should require an explicit destructive policy.
 | `DELETE /api/v1/monitors/{monitorId}/tags/{tagId}` | Detach without deleting the tag. Use `?value=prod` to select a specific value |
 
 Send `"append": true` to keep existing values when attaching a different one.
-Repeating an existing value is idempotent. If a tag already has multiple values,
+Concurrent requests for the same value create a single link. Detaching removes
+all copies of the selected value, including any duplicates from older versions.
+If a tag already has multiple distinct values,
 adding a new one without `append` or detaching without `value` returns `409`.
 Use `?value=` to select the empty value.
 
