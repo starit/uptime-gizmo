@@ -10,7 +10,7 @@ const { R } = require("redbean-node");
 const apicache = require("../modules/apicache");
 const Monitor = require("../model/monitor");
 const dayjs = require("dayjs");
-const { UP, MAINTENANCE, DOWN, PENDING, flipStatus, log } = require("../../src/util");
+const { UP, MAINTENANCE, DOWN, PENDING, log } = require("../../src/util");
 const { badgeConstants } = require("../../src/badge-constants");
 const StatusPage = require("../model/status_page");
 const { UptimeGizmoServer } = require("../uptime-gizmo-server");
@@ -48,7 +48,7 @@ router.get("/api/entry-page", async (request, response) => {
 router.all("/api/push/:pushToken", async (request, response) => {
     try {
         let pushToken = request.params.pushToken;
-        let msg = request.query.msg || "OK";
+        const msg = request.query.msg || "OK";
         let ping = parseFloat(request.query.ping) || null;
         let statusString = request.query.status || "up";
         const statusFromParam = statusString === "up" ? UP : DOWN;
@@ -75,7 +75,6 @@ router.all("/api/push/:pushToken", async (request, response) => {
         bean.monitor_id = monitor.id;
         bean.ping = ping;
         bean.msg = msg;
-        bean.downCount = previousHeartbeat?.downCount || 0;
 
         if (previousHeartbeat) {
             isFirstBeat = false;
@@ -83,11 +82,12 @@ router.all("/api/push/:pushToken", async (request, response) => {
         }
 
         if (await Monitor.isUnderMaintenance(monitor.id)) {
-            msg = "Monitor under maintenance";
+            bean.msg = "Monitor under maintenance";
             bean.status = MAINTENANCE;
         } else {
-            determineStatus(statusFromParam, previousHeartbeat, monitor.maxretries, monitor.isUpsideDown(), bean);
+            bean.status = statusFromParam;
         }
+        const { transition, resend } = await Monitor.applyHeartbeatState(monitor, previousHeartbeat, bean);
 
         // Calculate uptime
         let uptimeCalculator = await UptimeCalculator.getUptimeCalculator(monitor.id);
@@ -98,32 +98,11 @@ router.all("/api/push/:pushToken", async (request, response) => {
         log.debug("router", "PreviousStatus: " + previousHeartbeat?.status);
         log.debug("router", "Current Status: " + bean.status);
 
-        bean.important = Monitor.isImportantBeat(isFirstBeat, previousHeartbeat?.status, bean.status);
-
-        if (Monitor.isImportantForNotification(isFirstBeat, previousHeartbeat?.status, bean.status)) {
-            // Reset down count
-            bean.downCount = 0;
-
-            log.debug("monitor", `[${monitor.name}] sendNotification`);
+        if (transition || resend) {
             await Monitor.sendNotification(isFirstBeat, monitor, bean);
-        } else {
-            if (bean.status === DOWN && monitor.resendInterval > 0) {
-                ++bean.downCount;
-                if (bean.downCount >= monitor.resendInterval) {
-                    // Send notification again, because we are still DOWN
-                    log.debug(
-                        "monitor",
-                        `[${monitor.name}] sendNotification again: Down Count: ${bean.downCount} | Resend Interval: ${monitor.resendInterval}`
-                    );
-                    await Monitor.sendNotification(isFirstBeat, monitor, bean);
-
-                    // Reset down count
-                    bean.downCount = 0;
-                }
-            }
         }
 
-        await R.store(bean);
+        await Monitor.storeHeartbeat(bean, transition);
 
         io.to(monitor.user_id).emit("heartbeat", bean.toJSON());
 
@@ -564,60 +543,6 @@ router.get("/api/badge/:id/response", cache("5 minutes"), async (request, respon
         sendHttpError(response, error.message);
     }
 });
-
-/**
- * Determines the status of the next beat in the push route handling.
- * @param {string} status - The reported new status.
- * @param {object} previousHeartbeat - The previous heartbeat object.
- * @param {number} maxretries - The maximum number of retries allowed.
- * @param {boolean} isUpsideDown - Indicates if the monitor is upside down.
- * @param {object} bean - The new heartbeat object.
- * @returns {void}
- */
-function determineStatus(status, previousHeartbeat, maxretries, isUpsideDown, bean) {
-    if (isUpsideDown) {
-        status = flipStatus(status);
-    }
-
-    if (previousHeartbeat) {
-        if (previousHeartbeat.status === UP && status === DOWN) {
-            // Going Down
-            if (maxretries > 0 && previousHeartbeat.retries < maxretries) {
-                // Retries available
-                bean.retries = previousHeartbeat.retries + 1;
-                bean.status = PENDING;
-            } else {
-                // No more retries
-                bean.retries = 0;
-                bean.status = DOWN;
-            }
-        } else if (previousHeartbeat.status === PENDING && status === DOWN && previousHeartbeat.retries < maxretries) {
-            // Retries available
-            bean.retries = previousHeartbeat.retries + 1;
-            bean.status = PENDING;
-        } else {
-            // No more retries or not pending
-            if (status === DOWN) {
-                bean.retries = previousHeartbeat.retries + 1;
-                bean.status = status;
-            } else {
-                bean.retries = 0;
-                bean.status = status;
-            }
-        }
-    } else {
-        // First beat?
-        if (status === DOWN && maxretries > 0) {
-            // Retries available
-            bean.retries = 1;
-            bean.status = PENDING;
-        } else {
-            // Retires not enabled
-            bean.retries = 0;
-            bean.status = status;
-        }
-    }
-}
 
 /**
  * Check whether a monitor is publc

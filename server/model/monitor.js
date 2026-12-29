@@ -66,7 +66,7 @@ const brotliCompress = promisify(zlib.brotliCompress);
 const DomainExpiry = require("./domain_expiry");
 const { validateContractRead } = require("../modules/web3-rpc");
 const { applyCloudPublicTargetPolicy } = require("../cloud-target-policy");
-const { enqueueCloudTransition } = require("../cloud-transition-events");
+const cloudEvents = require("../cloud-transition-events");
 
 const rootCertificates = rootCertificatesFingerprints();
 
@@ -440,7 +440,6 @@ class Monitor extends BeanModel {
      */
     async start(io) {
         let previousBeat = null;
-        let retries = 0;
 
         this.rootCertificates = rootCertificates;
 
@@ -469,10 +468,7 @@ class Monitor extends BeanModel {
             let tlsInfo = undefined;
 
             if (!previousBeat || this.type === "push") {
-                previousBeat = await R.findOne("heartbeat", " monitor_id = ? ORDER BY time DESC", [this.id]);
-                if (previousBeat) {
-                    retries = previousBeat.retries;
-                }
+                previousBeat = await Monitor.getPreviousHeartbeat(this.id);
             }
 
             const isFirstBeat = !previousBeat;
@@ -481,11 +477,7 @@ class Monitor extends BeanModel {
             bean.monitor_id = this.id;
             bean.time = R.isoDateTimeMillis(dayjs.utc());
             bean.status = DOWN;
-            bean.downCount = previousBeat?.downCount || 0;
-
-            if (this.isUpsideDown()) {
-                bean.status = flipStatus(bean.status);
-            }
+            let skipRetries = false;
 
             // Runtime patch timeout if it is 0
             // See https://github.com/louislam/uptime-kuma/pull/3961#issuecomment-1804149144
@@ -737,6 +729,7 @@ class Monitor extends BeanModel {
                         }
                     } else if (this.type === "json-query") {
                         let data = res.data;
+                        skipRetries = Boolean(this.retry_only_on_status_code_failure);
 
                         const { status, response } = await evaluateJsonQuery(
                             data,
@@ -795,7 +788,6 @@ class Monitor extends BeanModel {
                                 timeout += bufferTime;
                             }
                             // No need to insert successful heartbeat for push type, so end here
-                            retries = 0;
                             log.debug("monitor", `[${this.name}] timeout = ${timeout}`);
                             this.heartbeatInterval = setTimeout(safeBeat, timeout);
                             return;
@@ -931,16 +923,13 @@ class Monitor extends BeanModel {
                     throw new Error("Unknown Monitor Type");
                 }
 
-                if (this.isUpsideDown()) {
-                    bean.status = flipStatus(bean.status);
-
-                    if (bean.status === DOWN) {
-                        throw new Error("Flip UP to DOWN");
-                    }
+                // Manual DOWN is an explicit state, not a failed probe.
+                skipRetries = this.type === "manual" && bean.status === DOWN;
+                if (this.isUpsideDown() && bean.status === UP) {
+                    bean.msg = "Flip UP to DOWN";
                 }
-
-                retries = 0;
             } catch (error) {
+                bean.status = DOWN;
                 if (error?.name === "CanceledError") {
                     bean.msg = `timeout by AbortSignal (${this.timeout}s)`;
                 } else {
@@ -950,85 +939,18 @@ class Monitor extends BeanModel {
                 if (this.getSaveErrorResponse() && error?.response?.data !== undefined) {
                     await this.saveResponseData(bean, error.response.data);
                 }
-
-                // If UP come in here, it must be upside down mode
-                // Just reset the retries
-                if (this.isUpsideDown() && bean.status === UP) {
-                    retries = 0;
-                } else if (this.type === "json-query" && this.retry_only_on_status_code_failure) {
-                    // For json-query monitors with retry_only_on_status_code_failure enabled,
-                    // only retry if the error is NOT from JSON query evaluation
-                    // JSON query errors have the message "JSON query does not pass..."
-                    const isJsonQueryError =
-                        typeof error.message === "string" && error.message.includes("JSON query does not pass");
-
-                    if (isJsonQueryError) {
-                        // Don't retry on JSON query failures, mark as DOWN immediately
-                        retries = 0;
-                    } else if (this.maxretries > 0 && retries < this.maxretries) {
-                        retries++;
-                        bean.status = PENDING;
-                    } else {
-                        // Continue counting retries during DOWN
-                        retries++;
-                    }
-                } else {
-                    // General retry logic for all other monitor types
-                    if (this.maxretries > 0 && retries < this.maxretries) {
-                        retries++;
-                        bean.status = PENDING;
-                    } else {
-                        // Continue counting retries during DOWN
-                        retries++;
-                    }
-                }
             }
 
-            bean.retries = retries;
-
-            log.debug("monitor", `[${this.name}] Check isImportant`);
-            let isImportant = Monitor.isImportantBeat(isFirstBeat, previousBeat?.status, bean.status);
-
-            // Mark as important if status changed, ignore pending pings,
-            // Don't notify if disrupted changes to up
-            if (isImportant) {
-                bean.important = true;
-
-                if (Monitor.isImportantForNotification(isFirstBeat, previousBeat?.status, bean.status)) {
-                    log.debug("monitor", `[${this.name}] sendNotification`);
-                    await Monitor.sendNotification(isFirstBeat, this, bean);
-                } else {
-                    log.debug(
-                        "monitor",
-                        `[${this.name}] will not sendNotification because it is (or was) under maintenance`
-                    );
-                }
-
-                // Reset down count
-                bean.downCount = 0;
-
+            const { transition, resend } = await Monitor.applyHeartbeatState(this, previousBeat, bean, skipRetries);
+            if (transition || resend) {
+                await Monitor.sendNotification(isFirstBeat, this, bean);
+            }
+            if (bean.important) {
                 // Clear Status Page Cache
                 log.debug("monitor", `[${this.name}] apicache clear`);
                 apicache.clear();
 
                 await UptimeGizmoServer.getInstance().sendMaintenanceListByUserID(this.user_id);
-            } else {
-                bean.important = false;
-
-                if (bean.status === DOWN && this.resendInterval > 0) {
-                    ++bean.downCount;
-                    if (bean.downCount >= this.resendInterval) {
-                        // Send notification again, because we are still DOWN
-                        log.debug(
-                            "monitor",
-                            `[${this.name}] sendNotification again: Down Count: ${bean.downCount} | Resend Interval: ${this.resendInterval}`
-                        );
-                        await Monitor.sendNotification(isFirstBeat, this, bean);
-
-                        // Reset down count
-                        bean.downCount = 0;
-                    }
-                }
             }
 
             if (bean.status !== MAINTENANCE && Boolean(this.domainExpiryNotification)) {
@@ -1067,7 +989,7 @@ class Monitor extends BeanModel {
                 }
                 log.warn(
                     "monitor",
-                    `Monitor #${this.id} '${this.name}': Pending: ${bean.msg} | Max retries: ${this.maxretries} | Retry: ${retries} | Retry Interval: ${beatInterval} seconds | Type: ${this.type}`
+                    `Monitor #${this.id} '${this.name}': Pending: ${bean.msg} | Max retries: ${this.maxretries} | Retry: ${bean.retries} | Retry Interval: ${beatInterval} seconds | Type: ${this.type}`
                 );
             } else if (bean.status === MAINTENANCE) {
                 log.warn("monitor", `Monitor #${this.id} '${this.name}': Under Maintenance | Type: ${this.type}`);
@@ -1090,19 +1012,7 @@ class Monitor extends BeanModel {
 
             // Store to database
             log.debug("monitor", `[${this.name}] Store`);
-            await R.store(bean);
-
-            if (
-                isImportant &&
-                (!isFirstBeat || bean.status === DOWN) &&
-                Monitor.isImportantForNotification(isFirstBeat, previousBeat?.status, bean.status)
-            ) {
-                enqueueCloudTransition({
-                    monitorId: this.id,
-                    occurredAt: bean.time,
-                    status: bean.status,
-                });
-            }
+            await Monitor.storeHeartbeat(bean, transition);
 
             log.debug("monitor", `[${this.name}] prometheus.update`);
             const data24h = uptimeCalculator.get24Hour();
@@ -1428,70 +1338,70 @@ class Monitor extends BeanModel {
     }
 
     /**
-     * Has status of monitor changed since last beat?
-     * @param {boolean} isFirstBeat Is this the first beat of this monitor?
-     * @param {const} previousBeatStatus Status of the previous beat
-     * @param {const} currentBeatStatus Status of the current beat
-     * @returns {boolean} True if is an important beat else false
+     * A missed push and the subsequent recovery can come from different paths.
+     * Publish only persisted transitions, never repeated reminders.
+     * @param {object} bean Heartbeat to persist
+     * @param {boolean} transition Whether an incident opened or recovered
+     * @returns {Promise<void>}
      */
-    static isImportantBeat(isFirstBeat, previousBeatStatus, currentBeatStatus) {
-        // * ? -> ANY STATUS = important [isFirstBeat]
-        // UP -> PENDING = not important
-        // * UP -> DOWN = important
-        // UP -> UP = not important
-        // PENDING -> PENDING = not important
-        // * PENDING -> DOWN = important
-        // PENDING -> UP = not important
-        // DOWN -> PENDING = this case not exists
-        // DOWN -> DOWN = not important
-        // * DOWN -> UP = important
-        // MAINTENANCE -> MAINTENANCE = not important
-        // * MAINTENANCE -> UP = important
-        // * MAINTENANCE -> DOWN = important
-        // * DOWN -> MAINTENANCE = important
-        // * UP -> MAINTENANCE = important
-        return (
-            isFirstBeat ||
-            (previousBeatStatus === DOWN && currentBeatStatus === MAINTENANCE) ||
-            (previousBeatStatus === UP && currentBeatStatus === MAINTENANCE) ||
-            (previousBeatStatus === MAINTENANCE && currentBeatStatus === DOWN) ||
-            (previousBeatStatus === MAINTENANCE && currentBeatStatus === UP) ||
-            (previousBeatStatus === UP && currentBeatStatus === DOWN) ||
-            (previousBeatStatus === DOWN && currentBeatStatus === UP) ||
-            (previousBeatStatus === PENDING && currentBeatStatus === DOWN)
-        );
+    static async storeHeartbeat(bean, transition) {
+        await R.store(bean);
+        if (transition) {
+            cloudEvents.enqueueCloudTransition({
+                monitorId: bean.monitor_id,
+                occurredAt: bean.time,
+                status: bean.status,
+            });
+        }
     }
 
     /**
-     * Is this beat important for notifications?
-     * @param {boolean} isFirstBeat Is this the first beat of this monitor?
-     * @param {const} previousBeatStatus Status of the previous beat
-     * @param {const} currentBeatStatus Status of the current beat
-     * @returns {boolean} True if is an important beat else false
+     * Resolve a raw check or push report using the last persisted heartbeat.
+     * @param {Monitor} monitor Monitor settings
+     * @param {object|null} previous Last heartbeat
+     * @param {object} bean New heartbeat, updated in place
+     * @param {boolean} skipRetries Whether this result is immediately conclusive
+     * @returns {Promise<{transition: boolean, resend: boolean}>} Notification decisions
      */
-    static isImportantForNotification(isFirstBeat, previousBeatStatus, currentBeatStatus) {
-        // * ? -> ANY STATUS = important [isFirstBeat]
-        // UP -> PENDING = not important
-        // * UP -> DOWN = important
-        // UP -> UP = not important
-        // PENDING -> PENDING = not important
-        // * PENDING -> DOWN = important
-        // PENDING -> UP = not important
-        // DOWN -> PENDING = this case not exists
-        // DOWN -> DOWN = not important
-        // * DOWN -> UP = important
-        // MAINTENANCE -> MAINTENANCE = not important
-        // MAINTENANCE -> UP = not important
-        // * MAINTENANCE -> DOWN = important
-        // DOWN -> MAINTENANCE = not important
-        // UP -> MAINTENANCE = not important
-        return (
-            isFirstBeat ||
-            (previousBeatStatus === MAINTENANCE && currentBeatStatus === DOWN) ||
-            (previousBeatStatus === UP && currentBeatStatus === DOWN) ||
-            (previousBeatStatus === DOWN && currentBeatStatus === UP) ||
-            (previousBeatStatus === PENDING && currentBeatStatus === DOWN)
-        );
+    static async applyHeartbeatState(monitor, previous, bean, skipRetries = false) {
+        if (monitor.isUpsideDown()) {
+            bean.status = flipStatus(bean.status);
+        }
+
+        let prior = previous?.status;
+        // Docker, manual and group monitors can report PENDING without a retry.
+        // Preserve an open incident across these inconclusive checks, even on restart.
+        if (prior === PENDING && previous.retries === 0 && (bean.status === UP || bean.status === DOWN)) {
+            const last = await R.getRow(
+                "SELECT status FROM heartbeat WHERE monitor_id = ? AND status <> ? ORDER BY id DESC LIMIT 1",
+                [monitor.id, PENDING]
+            );
+            prior = last?.status ?? PENDING;
+        }
+
+        bean.retries = 0;
+        if (bean.status === DOWN && !skipRetries) {
+            const failures = prior === PENDING || prior === DOWN ? Number(previous.retries ?? 0) : 0;
+            bean.retries = failures + 1;
+            // A changed retry limit or failure reason must not reopen the retry window.
+            if (prior !== DOWN && failures < monitor.maxretries) {
+                bean.status = PENDING;
+            }
+        }
+
+        const transition = (bean.status === DOWN && prior !== DOWN) || (bean.status === UP && prior === DOWN);
+        const maintenanceChange = (bean.status === MAINTENANCE && prior !== MAINTENANCE) ||
+            (prior === MAINTENANCE && bean.status === UP);
+        bean.important = !previous || transition || maintenanceChange;
+
+        bean.downCount = 0;
+        let resend = false;
+        if (bean.status === DOWN && prior === DOWN && monitor.resendInterval > 0) {
+            const count = Number(previous.downCount ?? 0) + 1;
+            resend = count >= monitor.resendInterval;
+            bean.downCount = resend ? 0 : count;
+        }
+        return { transition, resend };
     }
 
     /**
