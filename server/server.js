@@ -253,6 +253,7 @@ let needSetup = false;
 (async () => {
     // Create a data directory
     Database.initDataDir(args);
+    require("./cloud-transition-events").startCloudTransitionDelivery(Database.dataDir);
 
     // Check if is chosen a database type
     let setupDatabase = new SetupDatabase(args, server);
