@@ -20,3 +20,5 @@ cp "$root/public/images/uptime-gizmo-logo-horizontal-on-dark.png" "$out/images/l
 cp "$root/public/images/gizmo-mascot-engineer-cutout.webp" "$out/images/mascot.webp"
 cp "$root/public/images/uptime-gizmo-mark-dark.png" "$out/images/og.png"
 cp "$root/docs/wiki/images/dashboard-light.png" "$out/images/dashboard.png"
+cp "$root/docs/wiki/images/dashboard-dark.png" "$out/images/dashboard-dark.png"
+cp "$root/docs/wiki/images/status-page.png" "$out/images/status-page.png"

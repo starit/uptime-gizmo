@@ -2,9 +2,15 @@
 
 > Self-hosted monitoring that is agent-friendly, and that watches AI services and Web3 (crypto).
 
-- English: https://starit.github.io/uptime-gizmo/
-- 中文: https://starit.github.io/uptime-gizmo/zh/
+- English: https://starit.me/uptime-gizmo/
+- 中文: https://starit.me/uptime-gizmo/zh/
 - Source: https://github.com/starit/uptime-gizmo
+- Getting started: https://starit.me/uptime-gizmo/#docs
+- 使用指南: https://starit.me/uptime-gizmo/zh/#docs
+- Agent skills setup: https://starit.me/uptime-gizmo/#skills
+- Skills 配置: https://starit.me/uptime-gizmo/zh/#skills
+- Read-only status: https://github.com/starit/uptime-gizmo/blob/main/skills/uptime-gizmo-status/SKILL.md
+- Monitor sync (write access): https://github.com/starit/uptime-gizmo/blob/main/skills/uptime-gizmo-sync/SKILL.md
 - Docs: https://github.com/starit/uptime-gizmo/tree/main/docs/wiki
 - License: MIT
 
@@ -18,4 +24,4 @@ A self-hosted fork of Uptime Kuma. HTTP checks, notifications, and status pages 
 
 ## Install
 
-docker run -d --restart=always -p 3001:3001 -v uptime-gizmo:/app/data --name uptime-gizmo starit/uptime-gizmo:beta
+docker run -d --restart=always -p 127.0.0.1:3001:3001 -v uptime-gizmo:/app/data --name uptime-gizmo starit/uptime-gizmo:beta

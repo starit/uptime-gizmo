@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://starit.github.io/uptime-gizmo/sitemap.xml
+Sitemap: https://starit.me/uptime-gizmo/sitemap.xml

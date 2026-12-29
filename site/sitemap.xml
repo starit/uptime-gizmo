@@ -2,17 +2,17 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
         xmlns:xhtml="http://www.w3.org/1999/xhtml">
     <url>
-        <loc>https://starit.github.io/uptime-gizmo/</loc>
-        <lastmod>2026-09-01</lastmod>
-        <xhtml:link rel="alternate" hreflang="en" href="https://starit.github.io/uptime-gizmo/" />
-        <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://starit.github.io/uptime-gizmo/zh/" />
-        <xhtml:link rel="alternate" hreflang="x-default" href="https://starit.github.io/uptime-gizmo/" />
+        <loc>https://starit.me/uptime-gizmo/</loc>
+        <lastmod>2026-12-29</lastmod>
+        <xhtml:link rel="alternate" hreflang="en" href="https://starit.me/uptime-gizmo/" />
+        <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://starit.me/uptime-gizmo/zh/" />
+        <xhtml:link rel="alternate" hreflang="x-default" href="https://starit.me/uptime-gizmo/" />
     </url>
     <url>
-        <loc>https://starit.github.io/uptime-gizmo/zh/</loc>
-        <lastmod>2026-09-01</lastmod>
-        <xhtml:link rel="alternate" hreflang="en" href="https://starit.github.io/uptime-gizmo/" />
-        <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://starit.github.io/uptime-gizmo/zh/" />
-        <xhtml:link rel="alternate" hreflang="x-default" href="https://starit.github.io/uptime-gizmo/" />
+        <loc>https://starit.me/uptime-gizmo/zh/</loc>
+        <lastmod>2026-12-29</lastmod>
+        <xhtml:link rel="alternate" hreflang="en" href="https://starit.me/uptime-gizmo/" />
+        <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://starit.me/uptime-gizmo/zh/" />
+        <xhtml:link rel="alternate" hreflang="x-default" href="https://starit.me/uptime-gizmo/" />
     </url>
 </urlset>
