@@ -128,12 +128,13 @@ async function getRdapDomainExpiryDate(domain) {
         return null;
     }
 
-    if (rdapInfos["events"] === undefined) {
+    if (!Array.isArray(rdapInfos?.events)) {
         return null;
     }
     for (const event of rdapInfos["events"]) {
-        if (event["eventAction"] === "expiration") {
-            return new Date(event["eventDate"]);
+        if (event?.eventAction === "expiration" && typeof event.eventDate === "string") {
+            const expiry = new Date(event["eventDate"]);
+            return Number.isFinite(expiry.getTime()) ? expiry : null;
         }
     }
     return null;
@@ -289,7 +290,8 @@ class DomainExpiry extends BeanModel {
                 bean.lastExpiryNotificationSent = null;
             }
 
-            bean.expiry = R.isoDateTimeMillis(expiryDate);
+            // daysRemaining and lastCheck both read database timestamps as UTC.
+            bean.expiry = expiryDate ? R.isoDateTimeMillis(dayjs.utc(expiryDate)) : null;
             bean.lastCheck = R.isoDateTimeMillis(dayjs.utc());
             await R.store(bean);
         }

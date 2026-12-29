@@ -1,6 +1,6 @@
 process.env.UPTIME_GIZMO_HIDE_LOG = ["info_db", "info_server"].join(",");
 
-const { describe, test, mock, before, after } = require("node:test");
+const { describe, test, mock, before, beforeEach, after } = require("node:test");
 const assert = require("node:assert");
 const DomainExpiry = require("../../server/model/domain_expiry");
 const mockWebhook = require("./notification-providers/mock-webhook");
@@ -10,10 +10,12 @@ const { Notification } = require("../../server/notification");
 const { Settings } = require("../../server/settings");
 const { setSetting } = require("../../server/util-server");
 const dayjs = require("dayjs");
-const { retryExternalService } = require("./test-util");
 dayjs.extend(require("dayjs/plugin/utc"));
 
-const testDb = new TestDB();
+const testDb = new TestDB("./data/test-domain-expiry-" + process.pid);
+const registry = require("../../extra/rdap-dns.json");
+const fetchLive = globalThis.fetch;
+const expiration = "2031-11-26T23:59:59.000Z";
 
 describe("Domain Expiry", () => {
     const monHttpCom = {
@@ -32,11 +34,49 @@ describe("Domain Expiry", () => {
         await testDb.destroy();
     });
 
-    test("getExpiryDate() returns correct expiry date for .wiki domain with no A record", async () => {
-        await retryExternalService(async () => {
-            const d = DomainExpiry.createByName("google.wiki");
-            assert.deepEqual(await d.getExpiryDate(), new Date("2026-11-26T23:59:59.000Z"));
+    // Keep the registry lookup, event parsing and persistence real. Only the
+    // two HTTP responses are synthetic, so domain renewals cannot change CI.
+    const requests = [];
+    beforeEach((t) => {
+        requests.length = 0;
+        t.mock.method(globalThis, "fetch", async (url) => {
+            if (url === "https://data.iana.org/rdap/dns.json") {
+                return Response.json(registry);
+            }
+            requests.push(url);
+            return Response.json({ events: [
+                { eventAction: "registration", eventDate: "2020-01-01T00:00:00Z" },
+                { eventAction: "expiration", eventDate: expiration },
+            ] });
         });
+    });
+
+    test("getExpiryDate() reads the expiration event without resolving an A record", async () => {
+        const domain = DomainExpiry.createByName("example.wiki");
+        assert.deepStrictEqual(await domain.getExpiryDate(), new Date(expiration));
+        assert.deepStrictEqual(requests, [ "https://rdap.nic.wiki/domain/example.wiki" ]);
+    });
+
+    test("getExpiryDate() returns no date on timeout, HTTP error or missing expiration", async () => {
+        const domain = DomainExpiry.createByName("example.wiki");
+        for (const response of [
+            () => { throw new DOMException("Timed out", "TimeoutError"); },
+            () => new Response(null, { status: 503 }),
+            () => Response.json({ events: null }),
+            () => Response.json({ events: [{ eventAction: "expiration", eventDate: null }] }),
+            () => Response.json({ events: [{ eventAction: "registration", eventDate: expiration }] }),
+            () => Response.json({ events: [{ eventAction: "expiration", eventDate: "unknown" }] }),
+        ]) {
+            globalThis.fetch.mock.mockImplementation(response);
+            assert.strictEqual(await domain.getExpiryDate(), null);
+        }
+    });
+
+    test("a failed lookup never stores an invalid timestamp", async () => {
+        const name = "unavailable.example.com";
+        globalThis.fetch.mock.mockImplementation(() => new Response(null, { status: 503 }));
+        assert.strictEqual(await DomainExpiry.checkExpiry(name), undefined);
+        assert.strictEqual((await DomainExpiry.findByName(name)).expiry, null);
     });
 
     describe("checkSupport()", () => {
@@ -129,16 +169,14 @@ describe("Domain Expiry", () => {
             });
 
             test("supports multi-level public suffix via RDAP fallback (e.g. com.br)", async () => {
-                await retryExternalService(async () => {
-                    const monitor = {
-                        type: "http",
-                        url: "https://record.com.br",
-                        domainExpiryNotification: true,
-                    };
-                    const supportInfo = await DomainExpiry.checkSupport(monitor);
-                    assert.strictEqual(supportInfo.domain, "record.com.br");
-                    assert.strictEqual(supportInfo.tld, "br");
-                });
+                const monitor = {
+                    type: "http",
+                    url: "https://record.com.br",
+                    domainExpiryNotification: true,
+                };
+                const supportInfo = await DomainExpiry.checkSupport(monitor);
+                assert.strictEqual(supportInfo.domain, "record.com.br");
+                assert.strictEqual(supportInfo.tld, "br");
             });
 
             test("handles complex subdomain correctly", async () => {
@@ -176,20 +214,26 @@ describe("Domain Expiry", () => {
         });
     });
 
-    test("findByDomainNameOrCreate() retrieves expiration date for .com domain from RDAP", async () => {
-        await retryExternalService(async () => {
-            const domain = await DomainExpiry.findByDomainNameOrCreate("google.com");
-            const expiryFromRdap = await domain.getExpiryDate(); // from RDAP
-            assert.deepEqual(expiryFromRdap, new Date("2028-09-14T04:00:00.000Z"));
-        });
+    test("findByDomainNameOrCreate() retrieves the .com expiration date from RDAP", async () => {
+        const domain = await DomainExpiry.findByDomainNameOrCreate("example.com");
+        assert.deepStrictEqual(await domain.getExpiryDate(), new Date(expiration));
+        assert.deepStrictEqual(requests, [ "https://rdap.verisign.com/com/v1/domain/example.com" ]);
     });
 
-    test("checkExpiry() caches expiration date in database", async () => {
-        await retryExternalService(async () => {
-            await DomainExpiry.checkExpiry("google.com"); // RDAP -> Cache
-            const domain = await DomainExpiry.findByName("google.com");
-            assert(dayjs.utc().diff(dayjs.utc(domain.lastCheck), "second") < 5);
-        });
+    test("checkExpiry() reuses the cached date without a second request", async () => {
+        const name = "cache.example.com";
+        assert.deepStrictEqual(await DomainExpiry.checkExpiry(name), new Date(expiration));
+        const domain = await DomainExpiry.findByName(name);
+        assert.ok(domain.lastCheck);
+        assert.strictEqual(dayjs.utc(domain.expiry).toISOString(), expiration);
+        assert.strictEqual(await DomainExpiry.checkExpiry(name), domain.expiry);
+        assert.deepStrictEqual(requests, [ "https://rdap.verisign.com/com/v1/domain/" + name ]);
+    });
+
+    test("live RDAP returns a parseable date after renewals", { skip: process.env.TEST_EXTERNAL !== "1" }, async () => {
+        globalThis.fetch.mock.mockImplementation(url => fetchLive(url, { signal: AbortSignal.timeout(10000) }));
+        const date = await DomainExpiry.createByName("google.com").getExpiryDate();
+        assert.ok(date instanceof Date && Number.isFinite(date.getTime()));
     });
 
     test("sendNotifications() triggers notification for expiring domain", async () => {
