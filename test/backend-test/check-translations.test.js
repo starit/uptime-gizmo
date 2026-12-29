@@ -2,7 +2,6 @@ const { describe, it } = require("node:test");
 const assert = require("node:assert");
 const fs = require("fs/promises");
 const path = require("path");
-const { retryExternalService } = require("./test-util");
 
 /**
  * Recursively walks a directory and yields file paths.
@@ -137,39 +136,30 @@ describe("Check Translations", () => {
         }
     });
 
-    it("en.json translations must not change placeholder parameters", async () => {
-        await retryExternalService(async () => {
-            // Load local reference (the one translators are synced against)
-            const enTranslations = JSON.parse(await fs.readFile("src/lang/en.json", "utf-8"));
-
-            // Fetch upstream version
-            const res = await fetch(UPSTREAM_EN_JSON);
-            assert.equal(res.ok, true, "Failed to fetch upstream en.json");
-
-            const upstreamEn = await res.json();
-
-            for (const [key, upstreamValue] of Object.entries(upstreamEn)) {
-                if (!(key in enTranslations)) {
-                    // deleted keys are fine
-                    continue;
-                }
-
-                const localParams = extractParams(enTranslations[key]);
-                const upstreamParams = extractParams(upstreamValue);
-
-                assert.deepEqual(
-                    localParams,
-                    upstreamParams,
-                    [
-                        `Translation key "${key}" changed placeholder parameters.`,
-                        `This is a breaking change for existing translations.`,
-                        `Please rename the translation key instead of changing placeholders.`,
-                        ``,
-                        `your version: ${[...localParams].join(", ")}`,
-                        `on master:    ${[...upstreamParams].join(", ")}`,
-                    ].join("\n")
-                );
+    it("English placeholders agree with existing translations when locales agree", async () => {
+        const files = (await fs.readdir("src/lang")).filter(name => name.endsWith(".json") && name !== "en.json");
+        const locales = await Promise.all(files.map(async name => JSON.parse(await fs.readFile(path.join("src/lang", name), "utf8"))));
+        const english = JSON.parse(await fs.readFile("src/lang/en.json", "utf8"));
+        for (const [key, value] of Object.entries(english)) {
+            const translations = locales.map(locale => locale[key]).filter(Boolean);
+            if (translations.length < 2) {
+                continue;
             }
-        });
+            const signatures = new Set(translations.map(text => JSON.stringify([...extractParams(text)].sort())));
+            if (signatures.size === 1) {
+                assert.ok(signatures.has(JSON.stringify([...extractParams(value)].sort())), "Placeholder mismatch for " + key);
+            }
+        }
+    });
+
+    it("en.json matches upstream placeholders", { skip: process.env.TEST_EXTERNAL !== "1" }, async () => {
+        const english = JSON.parse(await fs.readFile("src/lang/en.json", "utf8"));
+        const res = await fetch(UPSTREAM_EN_JSON, { signal: AbortSignal.timeout(10000) });
+        assert.ok(res.ok, "Failed to fetch upstream en.json");
+        for (const [key, value] of Object.entries(await res.json())) {
+            if (Object.hasOwn(english, key)) {
+                assert.deepStrictEqual(extractParams(english[key]), extractParams(value), "Placeholder mismatch for " + key);
+            }
+        }
     });
 });

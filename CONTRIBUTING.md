@@ -103,6 +103,11 @@ pnpm test
 
 `pnpm test` runs backend and end-to-end tests and may require additional local services or browser dependencies. If a check cannot be run, state the reason in the pull request.
 
+TCP tests use the `openssl` executable to generate a temporary loopback certificate.
+The default backend suite checks TLS, domain expiry and translation placeholders
+locally. Set `TEST_EXTERNAL=1` to also check public SMTP, RDAP, NTP and upstream
+translations. These checks report network failures as test failures.
+
 Before submitting, review the final diff for accidental changes, stale documentation, debug code, and missing tests.
 
 ## Pull requests
