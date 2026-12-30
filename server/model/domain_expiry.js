@@ -274,7 +274,7 @@ class DomainExpiry extends BeanModel {
     /**
      * @param {string} domainName Monitor object
      * @throws {TranslatableError} If the domain is not supported
-     * @returns {Promise<Date | undefined>} the expiry date
+     * @returns {Promise<Date | string | undefined>} the expiry date, or the last known one if the lookup failed
      */
     static async checkExpiry(domainName) {
         let bean = await DomainExpiry.findByDomainNameOrCreate(domainName);
@@ -286,18 +286,22 @@ class DomainExpiry extends BeanModel {
         } else if (bean) {
             expiryDate = await bean.getExpiryDate();
 
-            if (dayjs.utc(expiryDate).isAfter(dayjs.utc(bean.expiry))) {
-                bean.lastExpiryNotificationSent = null;
+            if (expiryDate) {
+                // Without a known date, a renewal cannot be ruled out.
+                const known = dayjs.utc(bean.expiry);
+                if (!bean.expiry || !known.isValid() || dayjs.utc(expiryDate).isAfter(known)) {
+                    bean.lastExpiryNotificationSent = null;
+                }
+                // daysRemaining and lastCheck both read database timestamps as UTC.
+                bean.expiry = R.isoDateTimeMillis(dayjs.utc(expiryDate));
             }
-
-            // daysRemaining and lastCheck both read database timestamps as UTC.
-            bean.expiry = expiryDate ? R.isoDateTimeMillis(dayjs.utc(expiryDate)) : null;
+            // A failed lookup keeps the known date, so a later renewal is still detected.
             bean.lastCheck = R.isoDateTimeMillis(dayjs.utc());
             await R.store(bean);
-        }
 
-        if (expiryDate === null) {
-            return;
+            if (!expiryDate) {
+                return bean.expiry || undefined;
+            }
         }
 
         return expiryDate;

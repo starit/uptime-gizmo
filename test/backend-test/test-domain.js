@@ -79,6 +79,49 @@ describe("Domain Expiry", () => {
         assert.strictEqual((await DomainExpiry.findByName(name)).expiry, null);
     });
 
+    test("a failed lookup keeps the known date, and a later renewal re-enables reminders", async () => {
+        const name = "renewed.example.com";
+        const oldExpiry = dayjs.utc().add(5, "day").startOf("second");
+        const domain = DomainExpiry.createByName(name);
+        domain.expiry = R.isoDateTimeMillis(oldExpiry);
+        domain.lastExpiryNotificationSent = 7;
+        domain.lastCheck = R.isoDateTimeMillis(dayjs.utc().subtract(2, "day"));
+        await R.store(domain);
+
+        globalThis.fetch.mock.mockImplementation(() => new Response(null, { status: 503 }));
+        const known = await DomainExpiry.checkExpiry(name);
+        let stored = await DomainExpiry.findByName(name);
+        assert.strictEqual(dayjs.utc(known).toISOString(), oldExpiry.toISOString());
+        assert.strictEqual(dayjs.utc(stored.expiry).toISOString(), oldExpiry.toISOString());
+        assert.strictEqual(stored.lastExpiryNotificationSent, 7, "a failure alone must not repeat a reminder");
+        assert.ok(dayjs.utc().diff(dayjs.utc(stored.lastCheck), "minute") < 1, "failures still wait a day before retrying");
+
+        // The next daily check succeeds, first unchanged and then renewed.
+        for (const [ expiry, marker ] of [ [ oldExpiry, 7 ], [ oldExpiry.add(1, "year"), null ] ]) {
+            stored.lastCheck = R.isoDateTimeMillis(dayjs.utc().subtract(2, "day"));
+            await R.store(stored);
+            globalThis.fetch.mock.mockImplementation(() =>
+                Response.json({ events: [{ eventAction: "expiration", eventDate: expiry.toISOString() }] })
+            );
+            await DomainExpiry.checkExpiry(name);
+            stored = await DomainExpiry.findByName(name);
+            assert.strictEqual(dayjs.utc(stored.expiry).toISOString(), expiry.toISOString());
+            assert.strictEqual(stored.lastExpiryNotificationSent, marker);
+        }
+    });
+
+    test("a date found after an older version discarded it re-enables reminders", async () => {
+        const name = "discarded.example.com";
+        const domain = DomainExpiry.createByName(name);
+        domain.expiry = null;
+        domain.lastExpiryNotificationSent = 7;
+        await R.store(domain);
+        await DomainExpiry.checkExpiry(name);
+        const stored = await DomainExpiry.findByName(name);
+        assert.strictEqual(dayjs.utc(stored.expiry).toISOString(), expiration);
+        assert.strictEqual(stored.lastExpiryNotificationSent, null);
+    });
+
     describe("checkSupport()", () => {
         test("allows and correctly parses http monitor with valid domain", async () => {
             const supportInfo = await DomainExpiry.checkSupport(monHttpCom);
